@@ -36,6 +36,12 @@
     risk: (id) => `#risks/${encodeURIComponent(id)}`,
   };
 
+  // Поиск по словам: «ACC0217 → ACC0223» находит операцию между этими счетами.
+  function matcher(query) {
+    const words = query.toLowerCase().split(/[\s→]+/).filter(Boolean);
+    return (text) => { const low = text.toLowerCase(); return words.every((w) => low.includes(w)); };
+  }
+
   // Цвета для графа и карты месяца берутся из styles.css, поэтому они меняются вместе с темой.
   const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 
@@ -43,7 +49,7 @@
   const risk = (item) => `<span class="risk ${item.level}" title="${LEVELS[item.level]}">${item.score}</span>`;
   const accountLink = (id) => `<a href="${esc(link.account(id))}">${esc(id)}</a>`;
   const transactionLink = (id) => `<a href="${esc(link.risk(id))}">${esc(id)}</a>`;
-  const whyList = (details) => `<ul class="why">${details.map((d) => `<li><b>${d.points > 0 ? '+' : '−'}${Math.abs(d.points)}</b><span>${esc(cap(d.text))}</span></li>`).join('')}</ul>`;
+  const whyList = (details) => (details.every((d) => !d.points) ? `<p>${esc(cap(details[0].text))}.</p>` : `<ul class="why">${details.map((d) => `<li><b>${d.points > 0 ? '+' : '−'}${Math.abs(d.points)}</b><span>${esc(cap(d.text))}</span></li>`).join('')}</ul>`);
   const markButton = (id) => `<button type="button" class="button mark" data-action="mark" data-id="${esc(id)}" aria-pressed="${state.marks.has(id)}">${state.marks.has(id) ? 'Отмечено для проверки' : 'Отметить для проверки'}</button>`;
 
   // Шкала от 0 до 100 с границами уровней показывает, насколько оценка далеко от порога.
@@ -83,16 +89,26 @@
 
   // На телефоне карточка с объяснением открывается поверх страницы и закрывается кнопкой «Назад».
   const narrow = matchMedia('(max-width: 900px)');
+  let opener = null; // Куда вернуть фокус, когда карточку закроют.
+  function closed() {
+    if (!document.body.classList.contains('sheet')) return;
+    document.body.classList.remove('sheet');
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  }
   const sheet = {
     open() {
       if (!narrow.matches || document.body.classList.contains('sheet')) return;
+      opener = document.activeElement;
       history.pushState({ sheet: true }, '');
       document.body.classList.add('sheet');
+      const card = document.querySelector('main > :not([hidden]) .card');
+      card.scrollTop = 0;
+      card.focus({ preventScroll: true });
     },
-    close() { if (history.state?.sheet) history.back(); else document.body.classList.remove('sheet'); },
+    close() { if (history.state?.sheet) history.back(); else closed(); },
   };
-  window.addEventListener('popstate', (e) => { if (!e.state?.sheet) document.body.classList.remove('sheet'); });
+  window.addEventListener('popstate', (e) => { if (!e.state?.sheet) closed(); });
   const closeButton = `<button type="button" class="button sheet-close" data-action="close-sheet">${icon('close')}Закрыть</button>`;
 
-  Trace.ui = { state, $, esc, cap, day, when, channel, icon, color, link, risk, scoreLine, accountLink, transactionLink, whyList, markButton, sortHead, nextSort, compare, pager, download, sheet, narrow, closeButton, LEVELS, PAGE };
+  Trace.ui = { state, $, esc, cap, day, when, channel, icon, color, link, risk, scoreLine, accountLink, transactionLink, whyList, markButton, sortHead, nextSort, compare, matcher, pager, download, sheet, narrow, closeButton, LEVELS, PAGE };
 })((globalThis.Trace ??= {}));

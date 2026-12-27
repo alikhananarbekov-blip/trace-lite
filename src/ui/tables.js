@@ -1,6 +1,6 @@
 // Вкладки «Риски» и «Данные».
 (function (Trace) {
-  const { state, $, esc, cap, when, channel, link, risk, scoreLine, accountLink, whyList, markButton, sortHead, compare, pager, sheet, closeButton, PAGE } = Trace.ui;
+  const { state, $, esc, cap, when, channel, link, risk, scoreLine, accountLink, whyList, markButton, sortHead, compare, matcher, pager, sheet, closeButton, PAGE } = Trace.ui;
   const { money, number } = Trace.helpers;
   const UNUSUAL = 95;
   const FILTERS = [['all', 'Все'], ['high', 'Высокий'], ['medium', 'Средний'], ['low', 'Низкий'], ['unusual', 'Заметила модель'], ['marked', 'Отмеченные']];
@@ -13,8 +13,8 @@
     $('stats').innerHTML = [['операций', number.format(transactions.length)], ['счетов', number.format(accounts.length)], ['общая сумма', money(total)]]
       .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     $('problems').innerHTML = p.length ? `<details class="problems" open><summary>Пропущено строк с ошибками: ${p.length}</summary>${p.slice(0, 20).map((x) => `<div>Строка ${x.row}: ${esc(x.text)}</div>`).join('')}${p.length > 20 ? `<div>И ещё ${p.length - 20}</div>` : ''}</details>` : '';
-    const q = $('data-search').value.trim().toLowerCase();
-    const list = transactions.filter((t) => !q || `${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`.toLowerCase().includes(q)).sort((a, b) => compare(a, b, sort));
+    const found = matcher($('data-search').value);
+    const list = transactions.filter((t) => found(`${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`)).sort((a, b) => compare(a, b, sort));
     const rows = list.slice(state.dataPage * PAGE, (state.dataPage + 1) * PAGE);
     const head = (key, label, numeric) => sortHead(key, label, sort, 'sort-data', numeric);
     $('data-table').innerHTML = `<thead><tr>${head('id', 'Операция')}${head('time', 'Время')}${head('from', 'Отправитель')}${head('to', 'Получатель')}${head('amount', 'Сумма', true)}${head('channel', 'Канал')}${head('city', 'Город')}${head('age', 'Возраст счёта, дней', true)}${head('score', 'Риск', true)}</tr></thead><tbody>${rows.map((t, i) => `
@@ -24,9 +24,9 @@
 
   // ---------- Риски ----------
   function riskList() {
-    const q = $('risk-search').value.trim().toLowerCase(), byModel = state.level === 'unusual' && state.riskSort.key === 'score';
+    const found = matcher($('risk-search').value), byModel = state.level === 'unusual' && state.riskSort.key === 'score';
     return state.result[state.kind].filter(fits(state.level))
-      .filter((x) => !q || `${x.id} ${x.from ?? ''} ${x.to ?? ''}`.toLowerCase().includes(q))
+      .filter((x) => found(`${x.id} ${x.from ?? ''} ${x.to ?? ''}`))
       .sort((a, b) => (byModel ? b.unusual - a.unusual : compare(a, b, state.riskSort)) || b.score - a.score || (b.amount ?? b.sentTotal) - (a.amount ?? a.sentTotal));
   }
 

@@ -38,8 +38,10 @@
     timers.set(el, setTimeout(() => el.classList.remove(name), time));
   }
   const arrive = (el) => once(el, 'arriving', 1600);
-  // Карточка оживает, когда в ней другая запись, а не при каждой перерисовке.
-  function card(el, id) { if (el.dataset.shown !== id) { el.dataset.shown = id; once(el, 'fresh', 900); } }
+  // Человек уже действует: таблица обновляется сразу, без повторного появления строк.
+  const finish = () => document.querySelectorAll('.arriving').forEach((el) => el.classList.remove('arriving'));
+  // Карточка оживает и прокручивается наверх, когда в ней другая запись, а не при каждой перерисовке.
+  function card(el, id) { if (el.dataset.shown !== id) { el.dataset.shown = id; el.scrollTop = 0; once(el, 'fresh', 900); } }
 
   // Чёрная подложка меню переезжает к выбранному разделу.
   const tabs = $('tabs');
@@ -60,5 +62,5 @@
     move.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] }, { duration: 520, easing: 'cubic-bezier(.4, 0, .2, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => { /* переход прерван, тема уже сменилась */ });
   }
 
-  Trace.motion = { still, countUp, arrive, card, slideMenu, reveal, once };
+  Trace.motion = { still, countUp, arrive, finish, card, slideMenu, reveal, once };
 })((globalThis.Trace ??= {}));

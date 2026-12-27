@@ -67,13 +67,37 @@ test('одиночная крупная покупка остаётся в ср�
 
 test('CSV с ошибками не роняет программу', () => {
   assert.match(Trace.parseCsv('').error, /пустой/);
-  assert.match(Trace.parseCsv('a,b\n1,2').error, /не хватает колонок/);
+  assert.match(Trace.parseCsv('a,b\n1,2').error, /не похоже на файл с переводами/);
+  assert.match(Trace.parseCsv(HEAD.replace(',city', '')).error, /не хватает колонок: city\./);
   assert.match(Trace.parseCsv(HEAD).error, /ни одной/);
   const good = row('10:00', 'A', 'B', 100);
   const r = Trace.parseCsv([HEAD, good, good, 'Y1,вчера,A,B,100,card,Актобе,5', 'Y2,2026-01-01 10:00,A,B,abc,card,Актобе,5', 'Y3,2026-02-31 10:00,A,,-5,card,Актобе,5', ''].join('\r\n'));
   assert.equal(r.transactions.length, 1);
   assert.equal(r.problems.length, 4);
   assert.equal(Trace.parseCsv('\uFEFF' + [HEAD, good].join('\n').replaceAll(',', ';')).transactions.length, 1);
+});
+
+test('забытая кавычка не проглатывает строки, а номера строк в замечаниях верные', () => {
+  const lines = [HEAD, row('10:00', 'A', 'B', 100), row('10:05', 'A', 'B', 200).replace('Актобе', '"Актобе'), row('10:10', 'A', 'B', 300), row('10:15', 'A', 'B', 400).replace('Актобе', '"Актобе"')];
+  const r = Trace.parseCsv(lines.join('\n'));
+  assert.deepEqual(r.transactions.map((t) => [t.amount, t.city, t.age]), [[100, 'Актобе', 500], [200, 'Актобе', 500], [300, 'Актобе', 500], [400, 'Актобе', 500]]);
+  const quoted = Trace.parseCsv([HEAD, row('10:00', 'A', 'B', 100).replace('Актобе', '"Актобе, ""центр"""')].join('\n'));
+  assert.equal(quoted.transactions[0].city, 'Актобе, "центр"');
+  const gaps = Trace.parseCsv([HEAD, '', '', row('10:00', 'A', 'B', 'abc'), row('10:00', 'A', 'B', 5)].join('\r\n'));
+  assert.deepEqual(gaps.problems.map((p) => [p.row, p.text]), [[4, 'неверная сумма «abc»']]);
+});
+
+test('даты, суммы и кодировки из Excel читаются', () => {
+  const { parseTime, parseAmount, decode } = Trace.csv, expected = Date.UTC(2026, 10, 5, 3, 4);
+  for (const text of ['2026-11-05 03:04', '2026-11-05T03:04:00Z', '2026-11-05T03:04:00.000+05:00', '05.11.2026 3:04', '05.11.2026 03:04:00', '5.11.2026  3:04']) assert.equal(parseTime(text), expected, text);
+  for (const text of ['вчера', '', '31.02.2026 10:00', '2026-13-01 10:00', '05.11.2026 25:00', '05/11/2026 10:00']) assert.ok(Number.isNaN(parseTime(text)), text);
+  assert.deepEqual(['1 234,50', '1234.5', '12,345.67', '12,345', '1,234,567', '0,5'].map(parseAmount), [1234.5, 1234.5, 12345.67, 12345, 1234567, 0.5]);
+  assert.ok(Number.isNaN(parseAmount('')) && Number.isNaN(parseAmount('abc')));
+  const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Алматы', 'utf16le')]);
+  assert.equal(decode(utf16).text, 'Алматы');
+  assert.equal(decode(Buffer.from([0xc0, 0xeb, 0xec, 0xe0, 0xf2, 0xfb])).text, 'Алматы');
+  assert.match(decode(Buffer.from('PK\x03\x04')).error, /файл Excel/);
+  assert.match(Trace.parseCsv([HEAD, 'Y,вчера,A,B,5,card,Актобе,5'].join('\n')).error, /Строка 2: непонятная дата «вчера»/);
 });
 
 test('модель даёт один и тот же ответ и выделяет крупнейший перевод', () => {

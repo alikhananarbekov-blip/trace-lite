@@ -2,7 +2,7 @@
 (function (Trace) {
   const { state, $, esc, cap, day, when, icon, link, risk, scoreLine, transactionLink, whyList, markButton, download, narrow, closeButton, LEVELS } = Trace.ui;
   const { number, money, clock, plural, duration } = Trace.helpers;
-  let steps = [], playing = false, depth = 1;
+  let steps = [], playing = false, depth = 1, centre = null;
 
   // ---------- Список слева ----------
   // Схемы собраны по видам, внутри вида сначала самые крупные.
@@ -146,7 +146,7 @@
   }
 
   function drawAccount(id) {
-    state.caseId = null;
+    state.caseId = null; centre = id;
     begin('account');
     const data = Trace.graph.neighbourhood(state.result, id, depth), n = data.nodes.length - 1;
     $('account-input').value = id;
@@ -159,7 +159,7 @@
     Trace.graphView.draw({ ...data, positions, focus: id, labels: data.nodes.length <= 9, labelAt: pair ? 'above' : '', onSelect: pick });
     selectAccount(id);
   }
-  function setDepth(value) { depth = value; drawAccount($('account-input').value); }
+  function setDepth(value) { depth = value; drawAccount(centre); }
 
   // Нажатие на счёт в графе: на телефоне справка открывается поверх страницы.
   function pick(id) { selectAccount(id); if (narrow.matches) Trace.ui.sheet.open(); }

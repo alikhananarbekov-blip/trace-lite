@@ -73,6 +73,7 @@
     </section>
 
     <section id="panel-risks" hidden>
+      <h1 class="hidden">Риски</h1>
       <div class="toolbar">
         <div class="switch" id="risk-kind" role="group" aria-label="Что показать">
           <button type="button" data-kind="transactions">Операции</button>
@@ -90,11 +91,12 @@
             <p class="keys"><kbd>↑</kbd> <kbd>↓</kbd> выбрать строку <kbd>Пробел</kbd> отметить <kbd>Enter</kbd> открыть граф</p>
           </div>
         </div>
-        <aside class="card" id="risk-card" aria-live="polite"></aside>
+        <aside class="card" tabindex="-1" id="risk-card" aria-live="polite"></aside>
       </div>
     </section>
 
     <section id="panel-graph" hidden>
+      <h1 class="hidden">Граф</h1>
       <div class="graph-layout">
         <aside class="cases">
           <form id="account-form">
@@ -133,11 +135,12 @@
           <div class="legend"><span class="risk high">высокий риск</span><span class="risk medium">средний</span><span class="risk low">низкий</span><span class="key wallet" data-crypto hidden>кошелёк</span><span class="key guess" data-crypto hidden>предположение</span><span>Нажмите на счёт, чтобы открыть справку</span></div>
           <div class="table-wrap" id="trail-wrap" hidden><table id="trail"></table></div>
         </div>
-        <aside class="card" id="account-card" aria-live="polite"></aside>
+        <aside class="card" tabindex="-1" id="account-card" aria-live="polite"></aside>
       </div>
     </section>
 
     <section id="panel-data" hidden>
+      <h1 class="hidden">Данные</h1>
       <div class="box data-head">
         <dl class="stats" id="stats"></dl>
         <input type="search" id="data-search" placeholder="Операция, счёт или город" aria-label="Поиск по операциям">
@@ -148,6 +151,7 @@
     </section>
 
     <section id="panel-method" class="box method" hidden>
+      <h1 class="hidden">Как считаем</h1>
       <h2>Как появляется оценка</h2>
       <p>Оценку 70 и выше даёт только схема, то есть картина из нескольких операций. Одна странность, например крупная сумма или ночное время, поднимает риск максимум до 65. Поэтому город, возраст счёта или канал никогда не становятся единственной причиной высокого риска.</p>
       <div class="table-wrap"><table><thead><tr><th>Схема</th><th>Что в ней подозрительно</th><th class="num">Баллы</th></tr></thead><tbody id="method-schemes"></tbody></table></div>

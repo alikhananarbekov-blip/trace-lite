@@ -21,15 +21,15 @@
     const at = columnsOf(table.header), missing = Object.keys(RU).filter((key) => at[key] < 0);
     if (missing.length) return { error: `В крипто-файле не хватает колонок: ${missing.map((key) => RU[key]).join(', ')}.`, transfers: [], problems: [] };
     const transfers = [], problems = [], ids = new Set();
-    table.rows.forEach((row, i) => {
-      const get = (key) => (at[key] < 0 ? '' : row[at[key]] ?? '').trim();
+    table.rows.forEach(({ cells, line }, i) => {
+      const get = (key) => (at[key] < 0 ? '' : cells[at[key]] ?? '').trim();
       const id = get('id') || `C${i + 1}`, to = get('to'), time = Trace.csv.parseTime(get('time')), amount = Trace.csv.parseAmount(get('amount'));
       const bad = [];
       if (ids.has(id)) bad.push(`номер ${id} уже встречался`);
       if (!to) bad.push('не указан кошелёк');
-      if (!Number.isFinite(time)) bad.push('непонятная дата');
-      if (!Number.isFinite(amount) || amount <= 0) bad.push('неверная сумма');
-      if (bad.length) { problems.push({ row: i + 2, id, text: bad.join(', ') }); return; }
+      if (!Number.isFinite(time)) bad.push(`непонятная дата${Trace.csv.shown(get('time'))}`);
+      if (!Number.isFinite(amount) || amount <= 0) bad.push(`неверная сумма${Trace.csv.shown(get('amount'))}`);
+      if (bad.length) { problems.push({ row: line, id, text: bad.join(', ') }); return; }
       ids.add(id);
       transfers.push({ id, time, from: get('from'), to, amount });
     });

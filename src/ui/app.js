@@ -8,23 +8,22 @@
   // ---------- Файл ----------
   function showMessage(text, more = false) { $('message-text').textContent = text; $('message-link').hidden = !more; $('message').hidden = !text; }
 
-  async function readFile(file) {
-    const bytes = await file.arrayBuffer();
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-    catch { return new TextDecoder('windows-1251').decode(bytes); }
-  }
-
-  async function openFile(file) {
+  async function openFile(file, crypto = false) {
     if (!file) return;
     try {
-      const text = await readFile(file);
-      if (Trace.crypto.looksLike(text)) openCrypto(text, file.name); else openText(text, file.name);
+      const { text, error } = Trace.csv.decode(await file.arrayBuffer());
+      if (error) showMessage(`${file.name}: ${error}`);
+      else if (crypto || Trace.crypto.looksLike(text)) openCrypto(text, file.name);
+      else openText(text, file.name);
     }
     catch (e) { console.error(e); showMessage('Не получилось прочитать файл. Проверьте, что это CSV.'); }
   }
 
   // Файл остаётся в памяти этой вкладки, чтобы обновление страницы его не сбрасывало.
-  const remember = (key, name, text) => { try { sessionStorage.setItem(key, JSON.stringify({ name, text })); } catch { /* слишком большой файл просто не запоминается */ } };
+  // Слишком большой файл не запоминается. Прежний тоже стираем, иначе после обновления открылся бы он.
+  function remember(key, name, text) {
+    try { sessionStorage.removeItem(key); sessionStorage.setItem(key, JSON.stringify({ name, text })); } catch { /* места не хватило */ }
+  }
   const recall = (key) => { try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; } };
 
   function openText(text, name, restored = false) {
@@ -68,13 +67,15 @@
   }
 
   // ---------- Отметки для проверки ----------
-  const marksKey = () => `trace-marks:${state.fileName}`;
+  // Число операций и сумма в ключе отличают разные файлы с одинаковым именем.
+  const marksKey = () => `trace-marks:${state.fileName}:${state.result.transactions.length}:${Math.round(state.result.total)}`;
   function loadMarks() { try { return new Set(JSON.parse(localStorage.getItem(marksKey())) ?? []); } catch { return new Set(); } }
   function showMarks() { $('marked').hidden = !state.marks.size; $('marked').textContent = `Отмечено: ${number.format(state.marks.size)}`; }
   function toggleMark(id) {
     if (!state.marks.delete(id)) state.marks.add(id);
     try { localStorage.setItem(marksKey(), JSON.stringify([...state.marks])); } catch { /* отметки останутся до закрытия страницы */ }
     showMarks();
+    Trace.motion.finish();
     if (state.view === 'risks') tables.renderRisks(); else investigation.selectAccount(id);
   }
   function showMarked() {
@@ -93,7 +94,8 @@
     document.body.classList.remove('sheet');
     document.body.dataset.view = view;
     for (const name of ['start', ...VIEWS]) $(`panel-${name}`).hidden = name !== view;
-    document.querySelectorAll('#tabs a').forEach((a) => { if (a.dataset.tab === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    document.title = 'TRACE Lite: путь денег';
+    document.querySelectorAll('#tabs a').forEach((a) => { if (a.dataset.tab === view) { a.setAttribute('aria-current', 'page'); document.title = `${a.textContent.trim()}, TRACE Lite`; } else a.removeAttribute('aria-current'); });
     if (view !== 'graph') Trace.graphView.stop();
     if (changed) { window.scrollTo(0, 0); Trace.motion.arrive($(`panel-${view}`)); }
   }
@@ -147,10 +149,13 @@
     Trace.graphView.repaint(); Trace.monthMap.repaint();
   }
 
+  // Можно ввести номер целиком в любом регистре или только цифры: 137 найдёт ACC0137.
   function findAccount(typed) {
-    const id = state.accounts.has(typed) ? typed : typed.toUpperCase();
-    if (state.accounts.has(id)) go(link.account(id));
-    else $('account-note').textContent = `Счёта ${typed} нет в файле. Проверьте номер.`;
+    const ids = [...state.accounts.keys()], bare = (text) => /0*(\d+)$/.exec(text)?.[1];
+    let found = state.accounts.has(typed) ? [typed] : ids.filter((id) => id.toLowerCase() === typed.toLowerCase());
+    if (!found.length && /^\d+$/.test(typed)) found = ids.filter((id) => bare(id) === bare(typed));
+    if (found.length === 1) go(link.account(found[0]));
+    else $('account-note').textContent = found.length ? `Подходят несколько счетов: ${found.slice(0, 4).join(', ')}. Введите номер целиком.` : `Счёта ${typed} нет в файле. Проверьте номер.`;
   }
 
   // Для карты месяца.
@@ -171,8 +176,8 @@
     marked: showMarked,
     'data-page': (b) => { state.dataPage += Number(b.dataset.step); tables.renderData(); $('data-table').scrollIntoView({ block: 'start' }); },
     'risk-page': (b) => { state.riskPage += Number(b.dataset.step); state.selected = null; tables.renderRisks(); window.scrollTo(0, 0); },
-    'sort-risk': (b) => { state.riskSort = nextSort(state.riskSort, b.dataset.key); state.riskPage = 0; state.selected = null; tables.renderRisks(); $('risk-table').querySelector(`[data-key="${b.dataset.key}"]`).focus(); },
-    'sort-data': (b) => { state.dataSort = nextSort(state.dataSort, b.dataset.key); state.dataPage = 0; tables.renderData(); $('data-table').querySelector(`[data-key="${b.dataset.key}"]`).focus(); },
+    'sort-risk': (b) => { Trace.motion.finish(); state.riskSort = nextSort(state.riskSort, b.dataset.key); state.riskPage = 0; state.selected = null; tables.renderRisks(); $('risk-table').querySelector(`[data-key="${b.dataset.key}"]`).focus(); },
+    'sort-data': (b) => { Trace.motion.finish(); state.dataSort = nextSort(state.dataSort, b.dataset.key); state.dataPage = 0; tables.renderData(); $('data-table').querySelector(`[data-key="${b.dataset.key}"]`).focus(); },
     'next-case': (b) => go(link.scheme(investigation.nextScheme(Number(b.dataset.step)))),
     play: () => investigation.togglePlay(),
     report: (b) => investigation.reportCsv(b.dataset.id),
@@ -189,8 +194,11 @@
     if (button?.dataset.level) { Object.assign(state, { level: button.dataset.level, riskPage: 0, selected: null }); tables.renderRisks(); Trace.motion.arrive($('risk-table')); return; }
     if (button?.dataset.cases) { state.cases = button.dataset.cases; investigation.renderCases(); Trace.motion.arrive($('case-list')); return; }
     if (button?.dataset.depth) { investigation.setDepth(Number(button.dataset.depth)); return; }
+    // Промах рядом с галочкой ставит отметку, а не открывает справку.
+    const near = event.target.closest('.c-mark');
+    if (near) { if (event.target.tagName !== 'INPUT') near.querySelector('input').click(); return; }
     const row = event.target.closest('tr[data-row]');
-    if (row && !event.target.closest('input')) tables.select(row.dataset.row, { open: true });
+    if (row) tables.select(row.dataset.row, { open: true });
   });
   document.addEventListener('change', (e) => {
     const id = e.target.dataset.mark;
@@ -206,9 +214,9 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('sheet')) sheet.close(); });
   $('month').addEventListener('toggle', (e) => { if (e.target.open) Trace.monthMap.reveal(); });
   $('file-input').addEventListener('change', (e) => { openFile(e.target.files[0]); e.target.value = ''; });
-  $('crypto-input').addEventListener('change', async (e) => { const file = e.target.files[0]; e.target.value = ''; if (file) openCrypto(await readFile(file), file.name); });
-  $('data-search').addEventListener('input', () => { state.dataPage = 0; tables.renderData(); });
-  $('risk-search').addEventListener('input', () => { state.riskPage = 0; tables.renderRisks(); });
+  $('crypto-input').addEventListener('change', (e) => { openFile(e.target.files[0], true); e.target.value = ''; });
+  $('data-search').addEventListener('input', () => { Trace.motion.finish(); state.dataPage = 0; tables.renderData(); });
+  $('risk-search').addEventListener('input', () => { Trace.motion.finish(); state.riskPage = 0; tables.renderRisks(); });
   $('step').addEventListener('input', () => investigation.scrub());
   // Счёт из подсказки открывается сразу, без отдельной кнопки.
   $('account-input').addEventListener('input', (e) => { $('account-note').textContent = ''; if (state.accounts.has(e.target.value.trim())) findAccount(e.target.value.trim()); });

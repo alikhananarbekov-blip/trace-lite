@@ -230,6 +230,7 @@ kbd + kbd { margin-left: 0; }
 /* Карточка с объяснением */
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 344px; gap: 16px; align-items: start; }
 .card { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 24px; border-radius: 24px; background: var(--paper); box-shadow: var(--shadow); scrollbar-width: thin; }
+.card:focus { outline: 0; }
 .card h3 { margin: 24px 0 4px; }
 .card > p + p, .card .muted { margin-top: 8px; }
 .sheet-close, .open-card { display: none; }
@@ -341,9 +342,11 @@ kbd + kbd { margin-left: 0; }
   main { flex: 1; } body:not([data-view=start]) footer { padding-bottom: 104px; }
   .side, [data-view=start] .side { position: static; flex-direction: row; align-items: center; justify-content: space-between; align-self: stretch; gap: 8px; height: auto; min-height: 56px; margin-bottom: 12px; padding: 4px 8px; border-radius: 20px; }
   [data-view=start] .side { margin-bottom: 0; } [data-view=start] main { margin-top: 12px; }
-  .brand { gap: 8px; padding: 4px; font-size: 16px; } .brand svg { width: 24px; height: 24px; }
-  .side-file { display: flex; margin: 0 0 0 auto; padding: 0; } .side-file .button { min-height: 40px; padding: 8px 12px; font-size: 14px; } #file-name { display: none; }
-  .theme span { display: none; } .theme { margin: 0; padding: 8px; }
+  .brand { gap: 8px; min-height: 44px; padding: 4px; font-size: 16px; } .brand svg { width: 24px; height: 24px; }
+  .side-file { display: flex; margin: 0 0 0 auto; padding: 0; } .side-file .button { min-height: 44px; padding: 8px 12px; font-size: 14px; } #file-name { display: none; }
+  .theme span { display: none; } .theme { justify-content: center; min-width: 44px; margin: 0; padding: 8px; }
+  /* Под палец: всё, что нажимают, не ниже 44 пикселей. */
+  .switch { border-radius: 26px; } .switch button, .filters button { min-height: 44px; border-radius: 22px; } .case { align-items: center; min-height: 44px; } summary { padding: 11px 0; } .hop a { padding: 11px 0; } th button { min-height: 44px; }
   #tabs::before { border-radius: 18px; }
   #tabs { position: fixed; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); z-index: 10; grid-template-columns: repeat(4, 1fr); margin: 0; padding: 6px; border-radius: 24px; background: var(--paper); box-shadow: 0 8px 32px rgba(0, 0, 0, .2); }
   [data-theme=dark] #tabs { border: 1px solid var(--edge); }
@@ -365,6 +368,7 @@ kbd + kbd { margin-left: 0; }
   #risk-table tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid var(--hair); }
   #risk-table tr.selected { background: none; } #risk-table tr.empty { display: block; }
   #risk-table td { width: auto; min-width: 0; padding: 0; border: 0; }
+  #risk-table .c-mark { margin: -12px -8px -8px -16px; padding: 12px 8px 8px 16px; } .c-mark input { width: 22px; height: 22px; }
   .c-id span { display: inline; margin-left: 8px; }
   .c-sum { grid-row: 2; grid-column: 4; font-weight: 600; } .c-route { grid-row: 2; grid-column: 1 / 4; text-align: left !important; } .c-id { grid-column: 3 / -1; } .c-why { grid-column: 1 / -1; }
   .toolbar .switch { width: 100%; } .toolbar .switch button { flex: 1; }
@@ -374,6 +378,12 @@ kbd + kbd { margin-left: 0; }
   .stats { gap: 12px 32px; } .stats dd { font-size: 24px; line-height: 28px; } .data-head input { max-width: none; }
   .bars li { grid-template-columns: 1fr 64px; } .bars i { grid-column: 1 / -1; grid-row: 2; }
 }
+/* Узкий телефон: в шапке остаётся место для кнопок, название видно на первом экране. */
+@media (max-width: 420px) {
+  .side:has(#marked:not([hidden])) .brand { width: 32px; overflow: hidden; } .brand svg { flex: none; }
+  .side, [data-view=start] .side { gap: 4px; } .side-file { gap: 4px; } .side-file .button { padding: 8px 10px; }
+}
+@media (max-width: 350px) { .side:has(#marked:not([hidden])) .button { padding: 8px 6px; font-size: 13px; } }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* Движение */

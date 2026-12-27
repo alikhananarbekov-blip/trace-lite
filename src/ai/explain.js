@@ -183,16 +183,19 @@
   // ---------- Отправка ----------
   // На сервер уходит только текст с метками. Инструкцию для модели сервер добавляет сам.
   Trace.aiExplain = async function (facts, signal, send = fetch) {
-    const { server, timeout } = Trace.config.ai, late = AbortSignal.timeout(timeout);
-    let response, body = null;
+    const { server, timeout } = Trace.config.ai, stop = new AbortController(), cancel = () => stop.abort();
+    let response, body = null, late = false;
+    const timer = setTimeout(() => { late = true; cancel(); }, timeout);
+    signal?.addEventListener('abort', cancel);
+    if (signal?.aborted) cancel();
     try {
-      response = await send(server, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: facts.text }), signal: signal ? AbortSignal.any([signal, late]) : late });
+      response = await send(server, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: facts.text }), signal: stop.signal });
       body = await response.json();
     } catch {
       if (signal?.aborted) return null;
-      if (late.aborted) throw new Error('ИИ не ответил вовремя. Попробуйте ещё раз.');
+      if (late) throw new Error('ИИ не ответил вовремя. Попробуйте ещё раз.');
       if (!response) throw new Error('Нет связи с сервером ИИ. Проверьте интернет.');
-    }
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); }
     if (!response.ok || !body) throw new Error(body?.error ?? 'Сервер ИИ не ответил. Попробуйте ещё раз.');
     const checked = Trace.aiCheck(body.answer, facts);
     if (!checked) throw new Error('Ответ ИИ не прошёл проверку: в нём нет фактов со ссылками на операции.');
