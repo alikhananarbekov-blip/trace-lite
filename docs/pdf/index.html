@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>TRACE Lite, команда Lepestok team</title>
+<link rel="stylesheet" href="../../vendor/fonts/fonts.css">
+<style>
+/* Источник docs/TRACE-Lite.pdf: откройте в Chrome и напечатайте в PDF (A4, без полей, с фоном). */
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #18191c; font: 400 10pt/14.5pt "Golos Text Variable", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { position: relative; width: 210mm; height: 297mm; padding: 15mm 17mm 18mm; overflow: hidden; break-after: page; }
+.page:last-child { break-after: auto; }
+.foot { position: absolute; left: 17mm; right: 17mm; bottom: 8mm; display: flex; justify-content: space-between; color: #5f646b; font-size: 8pt; }
+h1 { margin: 0; font-size: 40pt; line-height: 44pt; font-weight: 600; letter-spacing: -.03em; }
+h2 { margin: 0 0 3mm; font-size: 18pt; line-height: 22pt; font-weight: 600; letter-spacing: -.01em; }
+h3 { margin: 0 0 1mm; font-size: 11pt; line-height: 15pt; font-weight: 600; }
+p { margin: 0 0 2.5mm; } a { color: inherit; } b { font-weight: 600; }
+section { margin-bottom: 7mm; }
+.lead { margin: 3mm 0 5mm; font-size: 13pt; line-height: 18pt; }
+.muted { color: #5f646b; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 9mm; }
+.shot { display: block; width: 100%; border: .3mm solid #d9dcdf; border-radius: 3mm; }
+.cap { margin: 1.5mm 0 0; color: #5f646b; font-size: 8.5pt; line-height: 12pt; }
+table { width: 100%; border-collapse: collapse; font-size: 9pt; line-height: 12.5pt; }
+th { text-align: left; font-weight: 500; color: #5f646b; } th, td { padding: 1.6mm 3mm 1.6mm 0; border-bottom: .25mm solid #d9dcdf; vertical-align: top; } td:last-child, th:last-child { padding-right: 0; }
+.num { text-align: right; white-space: nowrap; }
+ul, ol { margin: 0; padding-left: 5mm; } li { margin-bottom: 1.4mm; }
+.dark { padding: 6mm; border-radius: 4mm; background: #18191c; color: #fff; }
+.figures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5mm; } .figures b { display: block; font-size: 23pt; line-height: 28pt; letter-spacing: -.02em; } .figures span { font-size: 9pt; line-height: 12pt; color: #c6cace; display: block; }
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3mm; } .steps div { padding: 3.5mm; border-radius: 3mm; background: #eff0f2; font-size: 8.5pt; line-height: 11.5pt; } .steps b { display: block; margin-bottom: 1mm; font-size: 10pt; line-height: 13pt; }
+.own { padding: 5mm; border-radius: 3mm; background: #eff0f2; } .own p:last-child { margin: 3mm 0 0; }
+.roomy td { padding-top: 2.6mm; padding-bottom: 2.6mm; }
+.red { color: #d12d1f; font-weight: 600; }
+code { font: 500 9pt/12pt Consolas, monospace; }
+</style></head><body>
+
+<div class="page">
+  <h1>TRACE Lite</h1>
+  <p class="lead">Помощник аналитика банка: находит подозрительные переводы, объясняет причины и показывает, куда ушли деньги</p>
+  <p>Команда <b>Lepestok team</b>, QUATATHON 2027<br>
+  Сайт: <a href="https://alikhananarbekov-blip.github.io/trace-lite/">alikhananarbekov-blip.github.io/trace-lite</a><br>
+  Код: <a href="https://github.com/alikhananarbekov-blip/trace-lite">github.com/alikhananarbekov-blip/trace-lite</a></p>
+  <section class="two" style="margin-top:7mm">
+    <div><h2>Задача</h2><p>Украденные деньги редко идут напрямую. Их быстро проводят через подставные счета. Каждый перевод отдельно выглядит обычным, подозрительна только картина целиком.</p><p>Искать такие цепочки глазами в таблице из 1000 строк долго, и легко что-то пропустить.</p></div>
+    <div><h2>Решение</h2><p>Аналитик загружает CSV. Программа ставит каждой операции и каждому счёту оценку от 0 до 100, пишет причины простыми словами и рисует путь денег.</p><p>Программа подсказывает, что проверить. Решение принимает человек.</p></div>
+  </section>
+  <section class="dark figures">
+    <div><b>1000</b><span>операций в демо-файле</span></div><div><b>95</b><span>с высоким риском</span></div><div><b>20</b><span>найденных схем</span></div><div><b>5</b><span>цепочек посредников среди них</span></div>
+  </section>
+  <img class="shot" src="overview.png"><p class="cap">Обзор демо-файла: вместо 1000 строк аналитик начинает с 95 операций, собранных в 20 схем</p>
+  <div class="foot"><span>TRACE Lite, Lepestok team</span><span>1 из 5</span></div>
+</div>
+
+<div class="page">
+  <section><h2>Как устроено решение</h2>
+    <div class="steps"><div><b>1. Файл</b>Проверяем колонки и каждую строку. Строки с ошибкой показываем с причиной</div><div><b>2. Схемы</b>Ищем картины из нескольких операций: цепочки, круги, дробление</div><div><b>3. Признаки</b>Смотрим на саму операцию: сумму, время, получателя</div><div><b>4. Оценка</b>Складываем баллы от 0 до 100 и пишем причины</div><div><b>5. Граф</b>Показываем путь денег, соседей счёта и справку</div></div>
+    <p style="margin-top:4mm">Всё считается в браузере, файл никуда не отправляется. Сайт написан на JavaScript, граф рисует библиотека Cytoscape.js. Поиск схем, оценка и модель написаны в проекте. Тот же код создаёт <code>results.csv</code>, поэтому оценки в файле и на сайте совпадают.</p>
+  </section>
+  <section><img class="shot" src="risks.png"><p class="cap">Риски: операции отсортированы по оценке, справа видно, из чего она сложилась</p></section>
+  <section class="two">
+    <div><h3>Как складывается оценка</h3><p>Высокий риск, 70 и выше, даёт только схема. К её баллам добавляется 30% от одиночных признаков. Сами по себе они дают не больше 65.</p><p>Поэтому город, возраст счёта или канал не могут стать единственной причиной высокого риска.</p></div>
+    <div><h3>Второе мнение модели</h3><p>Рядом с правилами работает Isolation Forest. Он не знает правил и ищет операции, непохожие на остальные. На оценку модель не влияет, но подсказывает, что правила могли пропустить.</p></div>
+  </section>
+  <div class="foot"><span>TRACE Lite, Lepestok team</span><span>2 из 5</span></div>
+</div>
+
+<div class="page">
+  <section><h2>Признаки риска</h2>
+    <table class="roomy"><thead><tr><th style="width:36mm">Схема</th><th>Когда срабатывает</th><th>Почему подозрительно</th><th class="num">Баллы</th></tr></thead><tbody>
+    <tr><td><b>Цепочка посредников</b></td><td>От 3 переводов подряд, на каждом счёте деньги меньше часа, дальше уходит от 85%</td><td>Счета нужны только для того, чтобы запутать след</td><td class="num">80</td></tr>
+    <tr><td><b>Раздали и собрали</b></td><td>Сумму делят на 3 счёта и больше, потом собирают на одном</td><td>У обычного платежа нет причины для такого обхода</td><td class="num">80</td></tr>
+    <tr><td><b>Деньги по кругу</b>, свой</td><td>От 3 переводов, деньги возвращаются на исходный счёт</td><td>Оборот есть, а покупки или услуги нет</td><td class="num">78</td></tr>
+    <tr><td><b>Дробление суммы</b></td><td>От 3 переводов за день чуть ниже круглой суммы</td><td>Похоже на попытку обойти порог проверки</td><td class="num">76</td></tr>
+    <tr><td><b>Ночная серия</b></td><td>От 4 переводов разным людям за 20 минут, с&nbsp;00:00 до 06:00</td><td>Так выводят деньги, пока владелец спит</td><td class="num">76</td></tr>
+    <tr><td><b>Сборщик переводов</b></td><td>От 6 разных отправителей, затем вывод от 80% денег</td><td>Похоже на сбор денег с обманутых людей</td><td class="num">74–85</td></tr>
+    <tr><td><b>Карта в двух городах</b>, свой</td><td>Между оплатами нельзя было успеть доехать или долететь</td><td>Картой, возможно, пользуется кто-то ещё</td><td class="num">72</td></tr>
+    </tbody></table>
+    <p style="margin-top:3mm"><b>Одиночные признаки:</b> сумма намного выше обычной, быстрый транзит, серия переводов, ночь, новый получатель, новый счёт. Массовые выплаты днём со старого счёта, наоборот, снижают оценку: это похоже на зарплату.</p>
+  </section>
+  <section><h2>Наши собственные признаки</h2><p>Этих двух закономерностей нет в примерах кейса, мы нашли их в данных.</p>
+    <div class="two" style="gap:5mm">
+      <div class="own"><h3>Деньги по кругу</h3><p>13 ноября 250 000 ₸ ушли с ACC0071 и меньше чем за 5 часов вернулись туда же. Дошло 98% суммы.</p>
+        <table><tr><td>T000367</td><td>ACC0071 → ACC0144</td><td class="num red">90</td></tr><tr><td>T000380</td><td>ACC0144 → ACC0066</td><td class="num red">92</td></tr><tr><td>T000381</td><td>ACC0066 → ACC0071</td><td class="num red">92</td></tr></table>
+        <p class="cap">Круг собирается из трёх операций. По одной они выглядят как обычные переводы.</p></div>
+      <div class="own"><h3>Карта в двух городах</h3><p>7 ноября картой ACC0058 заплатили в Актобе, а через 18 минут в Алматы. Между городами 1687 км.</p>
+        <table><tr><td>T000178</td><td>Актобе, 19:43</td><td class="num">45</td></tr><tr><td>T000181</td><td>Алматы, 20:01</td><td class="num red">72</td></tr></table>
+        <p class="cap">Высокий риск получает только вторая оплата. Причина не в самом городе, а в невозможной дороге. Возможное честное объяснение: картой платит родственник.</p></div>
+    </div>
+  </section>
+  <div class="foot"><span>TRACE Lite, Lepestok team</span><span>3 из 5</span></div>
+</div>
+
+<div class="page">
+  <section><h2>Что нашли в демо-данных</h2>
+    <div class="two"><table><thead><tr><th>Схема</th><th class="num">Найдено</th><th class="num">Операций</th></tr></thead><tbody>
+      <tr><td>Цепочка посредников</td><td class="num">5</td><td class="num">22</td></tr><tr><td>Карта в двух городах</td><td class="num">4</td><td class="num">8</td></tr><tr><td>Дробление суммы</td><td class="num">3</td><td class="num">16</td></tr><tr><td>Ночная серия</td><td class="num">3</td><td class="num">15</td></tr><tr><td>Сборщик переводов</td><td class="num">2</td><td class="num">24</td></tr><tr><td>Деньги по кругу</td><td class="num">2</td><td class="num">7</td></tr><tr><td>Раздали и собрали</td><td class="num">1</td><td class="num">7</td></tr></tbody></table>
+    <div><p><b>95 операций с высоким риском, 10 со средним, 895 с низким.</b> Среди 205 счетов высокий риск у 49.</p><p>В схемах 99 операций. У четырёх из них риск средний: это первая оплата картой в паре «два города».</p><p><b>Пример цепочки:</b> 683 000 ₸ прошли через 6 счетов за 83 минуты, от ACC0054 до ACC0177.</p></div></div>
+  </section>
+  <section><img class="shot" src="graph.png"><p class="cap">ACC0223 получил 900 000 ₸, раздал 873 000 ₸ трём счетам, и они перевели 846 900 ₸ на ACC0137. Всё заняло 47&nbsp;минут</p></section>
+  <section style="margin:0"><h2>Точность</h2>
+    <div class="two"><div><p>Разметки жюри у нас нет, поэтому точность на демо-файле мы не знаем. Мы проверили себя на 40 учебных месяцах, 38 812 операциях, где ответ известен заранее.</p><p>Учебные данные создала наша же программа, поэтому на разметке жюри результат будет другим.</p></div>
+    <table><thead><tr><th></th><th class="num">Правила</th><th class="num">Модель</th></tr></thead><tbody><tr><td>Верно среди отмеченных (precision)</td><td class="num">99,6%</td><td class="num">65,1%</td></tr><tr><td>Найдено из всех (recall)</td><td class="num">91,6%</td><td class="num">59,9%</td></tr><tr><td>Пропущено операций</td><td class="num">291</td><td class="num">1385</td></tr><tr><td>Отмечено зря</td><td class="num">12</td><td class="num">1106</td></tr></tbody></table></div>
+  </section>
+  <div class="foot"><span>TRACE Lite, Lepestok team</span><span>4 из 5</span></div>
+</div>
+
+<div class="page">
+  <section><h2>Бонусы</h2>
+    <table><tbody>
+    <tr><td style="width:42mm"><b>ИИ-ассистент</b></td><td>Кнопка «Объяснить счёт с ИИ». Claude пишет черновик со ссылками на операции, а программа проверяет ссылки, числа и формулировки</td></tr>
+    <tr><td><b>Крипто-модуль</b></td><td>Второй CSV с кошельками. Связь ищется по сумме и времени. В учебном файле спрятано 8 связей, найдено 6</td></tr>
+    <tr><td><b>Группы счетов</b></td><td>Тесно связанные счета выделяются на графе автоматически</td></tr>
+    <tr><td><b>Отчёт</b></td><td>Справка по счёту в PDF или CSV: причины, операции, что проверить</td></tr>
+    <tr><td><b>Метрики качества</b></td><td>Если в файле есть разметка, программа покажет precision, recall, пропуски и ошибки</td></tr></tbody></table>
+  </section>
+  <section class="two">
+    <div><h2>Где система ошибается</h2><ul><li>Человек купил машину: крупный честный перевод получит средний риск. Например, T000277 на 4&nbsp;200&nbsp;000&nbsp;₸ получила 58</li><li>Семья, которая быстро передаёт деньги друг другу, может выглядеть как цепочка</li><li>Схему, растянутую на несколько дней, можно не заметить</li><li>Связь с кошельком может оказаться случайной</li><li>ИИ может неверно понять признаки</li></ul></div>
+    <div><h2>Этика</h2><ul><li>Оценка не доказывает вину и не повод замораживать деньги</li><li>Кнопки «заблокировать» нет, есть «отметить для проверки»</li><li>У каждой высокой оценки видны причины, а в справке есть возможное честное объяснение</li><li>ИИ получает только обезличенные признаки: без номеров счетов, городов и дат. Ответ подписан как черновик</li><li>Все данные вымышлены</li></ul></div>
+  </section>
+  <section class="two">
+    <div><h2>Запуск</h2><ol><li>Откройте сайт или скачайте репозиторий и дважды щёлкните <code>index.html</code></li><li>Нажмите «Открыть демо-данные» или «Выбрать CSV»</li><li>Откройте «Риски», затем «Граф»</li></ol><p style="margin-top:2mm">Устанавливать ничего не нужно. Без интернета не работает только ИИ.</p><p>С Node.js 22.13 или новее: <code>npm run results</code> пересчитает <code>results.csv</code>, <code>npm test</code> запустит 30 проверок.</p></div>
+    <div><h2>Команда</h2><table><tbody><tr><td><b>Анарбеков Алихан</b></td><td>интерфейс</td></tr><tr><td><b>Жиесов Алдияр</b></td><td>данные и правила риска</td></tr><tr><td><b>Әбілтай Айбол</b></td><td>граф</td></tr><tr><td><b>Абылай Али</b></td><td>документация и видео</td></tr></tbody></table></div>
+  </section>
+  <p class="muted" style="font-size:8.5pt;line-height:12pt">Сторонние компоненты: Cytoscape.js (MIT), Anthropic SDK (Apache-2.0), Cloudflare Workers, шрифт Golos Text (OFL), модель Claude через платный Claude API. При разработке использовался ИИ-помощник Claude Code. Демо-данные выдали организаторы.</p>
+  <div class="foot"><span>TRACE Lite, Lepestok team</span><span>5 из 5</span></div>
+</div>
+</body></html>
