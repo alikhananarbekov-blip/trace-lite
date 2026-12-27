@@ -62,7 +62,7 @@
     const bottom = top + (rows - 1) * rowHeight + (scheme.type === 'loop' ? 72 : 46 * k) + (wide - 1) * 7;
     if (extra >= 0) labels += `<text class="time" x="${extra ? width - 3 : 3}" y="${bottom + 8}" text-anchor="${extra ? 'end' : 'start'}">и ещё ${columns[extra].length - LIMIT}</text>`;
     const lift = (wide - 1) * 7;
-    return { height: bottom + lift + (extra >= 0 ? 20 : 0), body: `<g transform="translate(0 ${lift})"><g class="lines">${lines}</g>${marks}<g class="stations">${stations}</g>${labels}</g>` };
+    return { height: bottom + lift + (extra >= 0 ? 20 : 0), body: `<g transform="translate(0 ${lift})"><g class="lines">${lines}</g><g class="flow">${lines}</g>${marks}<g class="stations">${stations}</g>${labels}</g>` };
   }
 
   // На узком экране маршрут идёт сверху вниз, как список остановок.
@@ -71,7 +71,8 @@
     const stations = ids.map((id, i) => `<rect class="${level(id)}" x="${x - 11}" y="${y(i) - 11}" width="22" height="22" rx="11"/>`).join('');
     const names = ids.map((id, i) => `<text class="name" x="44" y="${y(i) + 5}">${esc(id)}</text>`).join('');
     const sums = list.map((t, i) => `${arrow(x, y(i) + step / 2, 90, 1)}<text x="44" y="${y(i) + step / 2 + 5}"><tspan class="sum">${money(t.amount)}</tspan> <tspan class="time" dx="4">${clock(t.time)}</tspan></text>`).join('');
-    return { height: y(ids.length - 1) + 16, body: `<g class="lines"><path d="M${x} ${y(0)}V${y(ids.length - 1)}"/></g><g class="stations">${stations}</g>${names}${sums}` };
+    const path = `<path d="M${x} ${y(0)}V${y(ids.length - 1)}"/>`;
+    return { height: y(ids.length - 1) + 16, body: `<g class="lines">${path}</g><g class="flow">${path}</g><g class="stations">${stations}</g>${names}${sums}` };
   }
 
   // big: крупный столбик на первом экране.
@@ -84,6 +85,21 @@
     return `<svg class="route-map ${big ? 'big' : ''}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(scheme.summary)}">${body}</svg>`;
   }
 
+  // Порядок появления: чем правее или ниже, тем позже. Там и время операций больше.
+  function trace(box) {
+    if (Trace.motion.still()) return;
+    const total = box.clientWidth, tall = box.querySelector('svg')?.clientHeight || 1, column = box.querySelector('svg')?.classList.contains('big') || total < 500;
+    box.querySelectorAll('.lines path').forEach((path) => {
+      const b = path.getBBox(), length = path.getTotalLength(), at = column ? b.y / tall : b.x / total;
+      path.animate({ strokeDasharray: [`0 ${length}`, `${length} ${length}`] }, { duration: column ? 1500 : 700, delay: at * 1500, easing: column ? 'linear' : 'ease-in-out', fill: 'backwards' });
+    });
+    box.querySelectorAll('.stations rect, .route-map text').forEach((el) => {
+      const b = el.getBBox(), at = column ? b.y / tall : (b.x + b.width / 2) / total;
+      el.animate({ opacity: [0, 1], transform: el.tagName === 'rect' ? ['scale(.3)', 'scale(1.25)', 'scale(1)'] : ['translateY(6px)', 'none', 'none'] }, { duration: 420, delay: at * 1500 + 60, easing: 'ease-out', fill: 'backwards' });
+    });
+    box.querySelectorAll('.flow').forEach((el) => el.animate({ opacity: [0, 1] }, { duration: 500, delay: 2100, fill: 'backwards' }));
+  }
+
   // Рисует схему в блоке и перерисовывает, когда меняется его ширина.
   const drawings = new WeakMap();
   const observer = new ResizeObserver((entries) => entries.forEach((e) => {
@@ -94,7 +110,7 @@
   Trace.routeMap = function (box, scheme, { accounts = state.accounts, big = false } = {}) {
     const width = box.clientWidth;
     drawings.set(box, { scheme, accounts, big, width });
-    if (width) box.innerHTML = svg(scheme, accounts, width, big);
+    if (width) { box.innerHTML = svg(scheme, accounts, width, big); trace(box); }
     observer.observe(box);
   };
 })((globalThis.Trace ??= {}));

@@ -94,7 +94,8 @@
     for (const name of ['start', ...VIEWS]) $(`panel-${name}`).hidden = name !== view;
     document.querySelectorAll('#tabs a').forEach((a) => { if (a.dataset.tab === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     if (view !== 'graph') Trace.graphView.stop();
-    if (changed) window.scrollTo(0, 0);
+    Trace.motion.slideMenu();
+    if (changed) { window.scrollTo(0, 0); Trace.motion.arrive($(`panel-${view}`)); }
   }
 
   function openGraph(kind, id, play) {
@@ -130,10 +131,10 @@
     const [view, a, b, play] = parts;
     if (!state.result || !VIEWS.includes(view)) { show('start'); overview.renderExample(); return; }
     show(view);
-    if (view === 'overview') overview.render();
+    if (view === 'overview') { overview.render(); Trace.motion.countUp('.totals dd, .tiles .risk, .ring b'); }
     if (view === 'risks') { if (a) openRisk(a); else tables.renderRisks(); }
     if (view === 'graph') openGraph(a, b, play === 'play');
-    if (view === 'data') tables.renderData();
+    if (view === 'data') { tables.renderData(); Trace.motion.countUp('#stats dd'); }
     if (view === 'method') Trace.renderMethod();
   }
 
@@ -162,7 +163,7 @@
     'demo-crypto': () => openCrypto(Trace.demoCrypto, 'crypto-demo.csv'),
     'download-results': () => download('results.csv', Trace.resultsCsv(state.result.transactions)),
     'close-message': () => showMessage(''),
-    theme: () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'),
+    theme: (b) => Trace.motion.reveal(b, () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')),
     'show-level': (b) => { Object.assign(state, { kind: b.dataset.of, level: b.dataset.name, riskPage: 0, selected: null, riskSort: { key: 'score', dir: -1 } }); $('risk-search').value = ''; go('#risks'); },
     'close-sheet': () => sheet.close(),
     'open-card': () => sheet.open(),
@@ -183,9 +184,9 @@
   document.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (button?.dataset.action) { actions[button.dataset.action](button); return; }
-    if (button?.dataset.kind) { Object.assign(state, { kind: button.dataset.kind, riskPage: 0, selected: null, riskSort: { key: 'score', dir: -1 } }); tables.renderRisks(); return; }
-    if (button?.dataset.level) { Object.assign(state, { level: button.dataset.level, riskPage: 0, selected: null }); tables.renderRisks(); return; }
-    if (button?.dataset.cases) { state.cases = button.dataset.cases; investigation.renderCases(); return; }
+    if (button?.dataset.kind) { Object.assign(state, { kind: button.dataset.kind, riskPage: 0, selected: null, riskSort: { key: 'score', dir: -1 } }); tables.renderRisks(); Trace.motion.arrive($('risk-table')); return; }
+    if (button?.dataset.level) { Object.assign(state, { level: button.dataset.level, riskPage: 0, selected: null }); tables.renderRisks(); Trace.motion.arrive($('risk-table')); return; }
+    if (button?.dataset.cases) { state.cases = button.dataset.cases; investigation.renderCases(); Trace.motion.arrive($('case-list')); return; }
     if (button?.dataset.depth) { investigation.setDepth(Number(button.dataset.depth)); return; }
     const row = event.target.closest('tr[data-row]');
     if (row && !event.target.closest('input')) tables.select(row.dataset.row, { open: true });

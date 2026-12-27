@@ -5,7 +5,7 @@
   const palette = () => Object.fromEntries(Object.keys(LIGHT).map((name) => [name, Trace.ui.color(name)]));
   const { money, clock } = Trace.helpers;
   const box = document.getElementById('graph-box');
-  let view = null, steps = [], run = 0;
+  let view = null, steps = [], run = 0, entering = 0;
 
   const styles = (c) => [
     { selector: 'node', style: { 'background-color': c.paper, 'border-width': 6, 'border-color': c.low, label: 'data(label)', width: 24, height: 24, 'font-size': 14, 'font-family': FONT, 'font-weight': 500, color: c.ink, 'text-valign': 'bottom', 'text-margin-y': 8, 'text-background-color': c.paper, 'text-background-opacity': 0.9 } },
@@ -34,6 +34,7 @@
   // labelAt: где стоит подпись перевода. above для цепочки в строку, right для цепочки столбиком.
   function draw({ nodes, edges, positions, focus, labels, labelAt = '', onSelect }) {
     run++;
+    clearTimeout(entering); entering = 0;
     view?.destroy();
     const place = positions ?? {}, high = Trace.config.levels.high;
     view = cytoscape({
@@ -55,19 +56,47 @@
       minZoom: 0.2, maxZoom: 2.5, userZoomingEnabled: !positions,
     });
     fit();
+    enter();
     view.on('tap', 'node', (event) => onSelect(event.target.id()));
     view.on('mouseover', 'node', () => { box.style.cursor = 'pointer'; });
     view.on('mouseout', 'node', () => { box.style.cursor = ''; });
   }
 
+  // Счета появляются слева направо или сверху вниз, за ними линии.
+  function enter() {
+    if (Trace.motion.still() || view.nodes().length > 80) return;
+    const box = view.nodes().boundingBox({ includeLabels: false }), tall = box.h > box.w;
+    const at = (n) => (tall ? (n.position('y') - box.y1) / (box.h || 1) : (n.position('x') - box.x1) / (box.w || 1)) * 600;
+    const show = (el, delay) => { el.style('opacity', 0); el.delay(delay).animate({ style: { opacity: 1 } }, { duration: 260 }); };
+    view.nodes().forEach((n) => show(n, at(n)));
+    view.edges().forEach((e) => show(e, Math.max(at(e.source()), at(e.target())) + 160));
+    entering = setTimeout(settle, 1200);
+  }
+  // Убирает временную прозрачность, даже если появление прервали.
+  function settle() {
+    if (!entering) return;
+    clearTimeout(entering); entering = 0;
+    view.elements().stop(true).removeStyle('opacity');
+  }
+
+  // Счёт коротко увеличивается, когда его выбрали или до него дошли деньги.
+  function pulse(node) {
+    if (Trace.motion.still() || !node.length || node.scratch('pulse')) return;
+    const size = node.width(), done = () => { if (!node.removed()) { node.removeStyle('width height'); node.removeScratch('pulse'); } };
+    node.scratch('pulse', true);
+    node.animate({ style: { width: size * 1.45, height: size * 1.45 } }, { duration: 140, queue: false, complete: () => node.animate({ style: { width: size, height: size } }, { duration: 220, queue: false, complete: done }) });
+    setTimeout(done, 600);
+  }
+
   function focus(id) {
     view?.nodes().removeClass('focus');
-    view?.getElementById(id).addClass('focus');
+    if (view) pulse(view.getElementById(id).addClass('focus'));
   }
 
   // Показать состояние после первых n переводов.
   function showStep(n) {
     if (!view) return;
+    settle();
     const done = steps.slice(0, n), reached = new Set([steps[0]?.from, ...done.flatMap((t) => [t.from, t.to])]);
     const edges = new Set(done.map((t) => `${t.from}>${t.to}`));
     view.edges().forEach((e) => { e.toggleClass('waiting', !edges.has(e.id())); });
@@ -92,6 +121,7 @@
       if (mine !== run) return false;
       view.getElementById('money-runner').remove();
       showStep(i + 1);
+      pulse(b);
       onStep(i + 1);
       await new Promise((r) => setTimeout(r, 160));
       if (mine !== run) return false;
@@ -102,7 +132,7 @@
   const setSteps = (list) => { steps = list; };
   const repaint = () => view?.style(styles(palette()));
   // Для отчёта граф всегда рисуется светлым.
-  const image = () => { view.style(styles(LIGHT)); const wait = view.elements('.waiting'); wait.removeClass('waiting'); const png = view.png({ full: true, scale: 2, bg: '#ffffff' }); wait.addClass('waiting'); repaint(); return png; };
+  const image = () => { settle(); view.style(styles(LIGHT)); const wait = view.elements('.waiting'); wait.removeClass('waiting'); const png = view.png({ full: true, scale: 2, bg: '#ffffff' }); wait.addClass('waiting'); repaint(); return png; };
   new ResizeObserver(() => { if (view && box.clientWidth) { view.resize(); fit(); } }).observe(box);
 
   Trace.graphView = { draw, focus, setSteps, showStep, play, stop, repaint, image };

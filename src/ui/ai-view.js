@@ -41,7 +41,7 @@
     const job = jobs.get(id), button = (action, text) => `<button type="button" class="button" data-action="${action}" data-id="${esc(id)}">${text}</button>`;
     if (!job) return button('ai-ask', 'Объяснить счёт с ИИ');
     if (job.status === 'form') return formHtml(id, job.error);
-    if (job.status === 'loading') return `<h3>Объяснить счёт с ИИ</h3><p>ИИ читает признаки и пишет справку…</p><div class="row">${button('ai-close', 'Остановить')}</div>`;
+    if (job.status === 'loading') return `<h3>Объяснить счёт с ИИ</h3><p>ИИ читает признаки и пишет справку…</p><div class="writing" aria-hidden="true"><i></i><i></i><i></i></div><div class="row">${button('ai-close', 'Остановить')}</div>`;
     if (job.status === 'error') return `<h3>Объяснить счёт с ИИ</h3><p class="ai-error" role="alert">${esc(job.error)}</p><div class="row">${button('ai-ask', 'Попробовать ещё раз')}${button('ai-close', 'Закрыть')}</div>`;
     return `<h3>Черновик от ИИ</h3>${draftHtml(job)}<div class="row">${button('ai-ask', 'Написать заново')}${button('ai-close', 'Убрать')}</div>${sent(job.facts, 'Что было отправлено')}`;
   }
@@ -49,7 +49,7 @@
   const html = (id) => `<section class="ai${jobs.has(id) ? ' open' : ''}" data-ai="${esc(id)}" aria-live="polite">${body(id)}</section>`;
   function show(id, job) {
     if (job) jobs.set(id, job); else jobs.delete(id);
-    document.querySelectorAll('[data-ai]').forEach((box) => { if (box.dataset.ai === id) { box.classList.toggle('open', jobs.has(id)); box.innerHTML = body(id); } });
+    document.querySelectorAll('[data-ai]').forEach((box) => { if (box.dataset.ai === id) { box.classList.toggle('open', jobs.has(id)); box.innerHTML = body(id); Trace.motion.arrive(box); } });
   }
 
   // ---------- Действия ----------

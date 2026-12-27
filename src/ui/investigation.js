@@ -42,6 +42,7 @@
 
   function selectAccount(id) {
     state.account = id;
+    Trace.motion.card($('account-card'), id);
     const known = state.accounts.has(id);
     $('account-card').innerHTML = known ? accountHtml(id, false) : Trace.cryptoView.walletHtml(id);
     $('open-card').textContent = `Справка по ${known ? 'счёту' : 'кошельку'} ${id}`;

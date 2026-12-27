@@ -17,8 +17,8 @@
     const list = transactions.filter((t) => !q || `${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`.toLowerCase().includes(q)).sort((a, b) => compare(a, b, sort));
     const rows = list.slice(state.dataPage * PAGE, (state.dataPage + 1) * PAGE);
     const head = (key, label, numeric) => sortHead(key, label, sort, 'sort-data', numeric);
-    $('data-table').innerHTML = `<thead><tr>${head('id', 'Операция')}${head('time', 'Время')}${head('from', 'Отправитель')}${head('to', 'Получатель')}${head('amount', 'Сумма', true)}${head('channel', 'Канал')}${head('city', 'Город')}${head('age', 'Возраст счёта, дней', true)}${head('score', 'Риск', true)}</tr></thead><tbody>${rows.map((t) => `
-      <tr><td><a href="${esc(link.risk(t.id))}">${esc(t.id)}</a></td><td class="nowrap" title="${esc(t.timestamp)}">${when(t.time)}</td><td>${accountLink(t.from)}</td><td>${accountLink(t.to)}</td><td class="num">${money(t.amount)}</td><td>${esc(channel(t.channel))}</td><td>${esc(t.city)}</td><td class="num">${t.age == null ? 'нет данных' : number.format(t.age)}</td><td class="num">${risk(t)}</td></tr>`).join('') || '<tr><td colspan="9">Ничего не найдено. Попробуйте другой номер или город.</td></tr>'}</tbody>`;
+    $('data-table').innerHTML = `<thead><tr>${head('id', 'Операция')}${head('time', 'Время')}${head('from', 'Отправитель')}${head('to', 'Получатель')}${head('amount', 'Сумма', true)}${head('channel', 'Канал')}${head('city', 'Город')}${head('age', 'Возраст счёта, дней', true)}${head('score', 'Риск', true)}</tr></thead><tbody>${rows.map((t, i) => `
+      <tr style="--i:${Math.min(i, 14)}"><td><a href="${esc(link.risk(t.id))}">${esc(t.id)}</a></td><td class="nowrap" title="${esc(t.timestamp)}">${when(t.time)}</td><td>${accountLink(t.from)}</td><td>${accountLink(t.to)}</td><td class="num">${money(t.amount)}</td><td>${esc(channel(t.channel))}</td><td>${esc(t.city)}</td><td class="num">${t.age == null ? 'нет данных' : number.format(t.age)}</td><td class="num">${risk(t)}</td></tr>`).join('') || '<tr><td colspan="9">Ничего не найдено. Попробуйте другой номер или город.</td></tr>'}</tbody>`;
     pager('data-pager', state.dataPage, list.length, 'data-page');
   }
 
@@ -30,9 +30,9 @@
       .sort((a, b) => (byModel ? b.unusual - a.unusual : compare(a, b, state.riskSort)) || b.score - a.score || (b.amount ?? b.sentTotal) - (a.amount ?? a.sentTotal));
   }
 
-  function rowHtml(x, isTx) {
+  function rowHtml(x, isTx, i) {
     const chosen = x.id === state.selected;
-    return `<tr data-row="${esc(x.id)}" class="${chosen ? 'selected' : ''}" tabindex="${chosen ? 0 : -1}" aria-current="${chosen}">
+    return `<tr style="--i:${Math.min(i, 14)}" data-row="${esc(x.id)}" class="${chosen ? 'selected' : ''}" tabindex="${chosen ? 0 : -1}" aria-current="${chosen}">
       <td class="c-mark"><input type="checkbox" data-mark="${esc(x.id)}" ${state.marks.has(x.id) ? 'checked' : ''} aria-label="Отметить ${esc(x.id)} для проверки" title="Отметить для проверки"></td>
       <td class="c-risk">${risk(x)}</td>
       <td class="c-id"><b>${esc(x.id)}</b>${isTx ? `<span>${when(x.time)}</span>` : ''}</td>
@@ -54,7 +54,7 @@
     if (!rows.some((x) => x.id === state.selected)) state.selected = rows[0]?.id ?? null;
     const head = (key, label, numeric) => sortHead(key, label, sort, 'sort-risk', numeric);
     $('risk-table').innerHTML = `<thead><tr><th><span class="hidden">Отметка</span></th>${head('score', 'Риск')}${isTx ? `${head('time', 'Операция')}<th>Откуда и куда</th>${head('amount', 'Сумма', true)}` : `${head('id', 'Счёт')}${head('receivedTotal', 'Получил', true)}${head('sentTotal', 'Отправил', true)}`}<th>Почему</th></tr></thead>
-      <tbody>${rows.map((x) => rowHtml(x, isTx)).join('') || `<tr class="empty"><td colspan="6">${state.level === 'marked' ? 'Пока ничего не отмечено. Поставьте галочку в строке, и запись появится здесь.' : 'Ничего не найдено. Измените фильтр или запрос.'}</td></tr>`}</tbody>`;
+      <tbody>${rows.map((x, i) => rowHtml(x, isTx, i)).join('') || `<tr class="empty"><td colspan="6">${state.level === 'marked' ? 'Пока ничего не отмечено. Поставьте галочку в строке, и запись появится здесь.' : 'Ничего не найдено. Измените фильтр или запрос.'}</td></tr>`}</tbody>`;
     pager('risk-pager', state.riskPage, list.length, 'risk-page');
     renderCard();
     if (index >= 0) document.querySelector('#risk-table tr.selected')?.scrollIntoView({ block: 'center' });
@@ -92,6 +92,7 @@
   }
 
   function renderCard() {
+    Trace.motion.card($('risk-card'), state.selected ?? '');
     if (!state.selected) { $('risk-card').innerHTML = `${closeButton}<p>Выберите строку, чтобы увидеть объяснение.</p>`; return; }
     if (state.kind === 'accounts') { $('risk-card').innerHTML = Trace.investigation.accountHtml(state.selected, true); return; }
     const tx = state.transactions.get(state.selected), side = (id) => state.accounts.get(id).level;

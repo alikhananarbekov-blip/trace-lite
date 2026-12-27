@@ -35,7 +35,7 @@
     const top = Math.max(...bars.map((b) => b.all)), peak = bars.reduce((a, b) => (b.hot > a.hot ? b : a));
     const name = (b) => (size === 1 ? day(b.from * DAY) : `${day(b.from * DAY)} – ${day(Math.min(last, b.from + size - 1) * DAY)}`);
     const height = (n) => `style="height:${(n / top) * 100}%"`;
-    return `<section class="box days"><h2>Операции по дням</h2><ol class="bars-row">${bars.map((b, i) => `<li class="${b === peak && b.hot ? 'peak ' : ''}${i < bars.length / 3 ? 'first' : i > (bars.length * 2) / 3 ? 'last' : ''}">${b.all > b.hot ? `<i ${height(b.all - b.hot)}></i>` : ''}${b.hot ? `<i class="hot" ${height(b.hot)}></i>` : ''}<span>${name(b)}: ${b.hot} из ${b.all}</span></li>`).join('')}</ol>
+    return `<section class="box days"><h2>Операции по дням</h2><ol class="bars-row">${bars.map((b, i) => `<li style="--i:${i}" class="${b === peak && b.hot ? 'peak ' : ''}${i < bars.length / 3 ? 'first' : i > (bars.length * 2) / 3 ? 'last' : ''}">${b.all > b.hot ? `<i ${height(b.all - b.hot)}></i>` : ''}${b.hot ? `<i class="hot" ${height(b.hot)}></i>` : ''}<span>${name(b)}: ${b.hot} из ${b.all}</span></li>`).join('')}</ol>
       <div class="axis"><span>${day(first * DAY)}</span><span>${day(last * DAY)}</span></div><div class="legend"><span class="hot">высокий риск</span><span>остальные</span></div></section>`;
   }
 
@@ -84,6 +84,7 @@
     $('example-title').textContent = `Пример: ${chain.title.toLowerCase()}`;
     $('example-text').textContent = chain.summary.split(':')[0] + '.';
     $('example-stats').innerHTML = [['операций в демо-данных', result.transactions.length], ['с высоким риском', high], [`${plural(result.schemes.length, 'схема', 'схемы', 'схем')} найдено`, result.schemes.length]].map(([k, v]) => `<div><dt>${k}</dt><dd>${number.format(v)}</dd></div>`).join('');
+    Trace.motion.countUp('#example-stats dd');
     Trace.routeMap($('example'), chain, { accounts: new Map(result.accounts.map((a) => [a.id, a])), big: true });
   }
 

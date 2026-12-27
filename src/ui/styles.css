@@ -49,10 +49,14 @@ main { grid-area: main; } footer { grid-area: foot; } .message { grid-area: note
 .brand { display: flex; align-items: center; gap: 12px; padding: 4px 12px; font-size: 18px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .brand svg { width: 28px; height: 28px; fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .brand circle { fill: var(--paper); }
-#tabs { display: grid; gap: 4px; margin-top: 32px; }
+#tabs { position: relative; display: grid; gap: 4px; margin-top: 32px; }
 #tabs a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: 14px; color: var(--second); text-decoration: none; transition: background-color .15s var(--ease); }
 #tabs a:hover { background: var(--raised); color: var(--ink); }
-#tabs a[aria-current] { background: var(--strong); color: var(--on-strong); font-weight: 500; }
+#tabs a[aria-current] { color: var(--on-strong); font-weight: 500; }
+#tabs a[aria-current]:hover { background: none; }
+#tabs::before { content: ""; position: absolute; top: 0; left: 0; width: var(--w); height: var(--h); border-radius: 14px; background: var(--strong); opacity: 0; transform: translate(var(--x), var(--y)); }
+#tabs.placed::before { opacity: 1; transition: transform .45s var(--ease); }
+#tabs a { position: relative; }
 .side-file { display: grid; gap: 8px; margin-top: auto; padding-top: 16px; }
 #file-name { overflow: hidden; padding: 0 12px; color: var(--muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .theme { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 8px; padding: 8px 12px; border: 0; border-radius: 14px; background: none; color: var(--second); cursor: pointer; }
@@ -118,8 +122,6 @@ body[data-view=start] { display: flex; flex-direction: column; max-width: 1328px
 .example { display: flex; flex-direction: column; gap: 32px; padding: 40px; }
 .example p { margin-top: 8px; color: var(--second); }
 #example { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 320px; }
-.example .route-map { animation: arrive .9s var(--ease) both; }
-@keyframes arrive { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
 .dropping::after { content: "Отпустите файл, чтобы открыть его"; position: fixed; inset: 16px; z-index: 30; display: grid; place-items: center; border: 3px dashed var(--ink); border-radius: 24px; background: var(--paper); font-size: 32px; opacity: .95; }
 
 /* Маршрут */
@@ -343,6 +345,7 @@ kbd + kbd { margin-left: 0; }
   .brand { gap: 8px; padding: 4px; font-size: 16px; } .brand svg { width: 24px; height: 24px; }
   .side-file { display: flex; margin: 0 0 0 auto; padding: 0; } .side-file .button { min-height: 40px; padding: 8px 12px; font-size: 14px; } #file-name { display: none; }
   .theme span { display: none; } .theme { margin: 0; padding: 8px; }
+  #tabs::before { border-radius: 18px; }
   #tabs { position: fixed; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); z-index: 10; grid-template-columns: repeat(4, 1fr); margin: 0; padding: 6px; border-radius: 24px; background: var(--paper); box-shadow: 0 8px 32px rgba(0, 0, 0, .2); }
   [data-theme=dark] #tabs { border: 1px solid var(--edge); }
   #tabs a { flex-direction: column; justify-content: center; gap: 2px; padding: 6px 4px; border-radius: 18px; font-size: 12px; line-height: 16px; } #tabs a[data-tab=method] { display: none; }
@@ -373,4 +376,57 @@ kbd + kbd { margin-left: 0; }
   .bars li { grid-template-columns: 1fr 64px; } .bars i { grid-column: 1 / -1; grid-row: 2; }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* Движение */
+@keyframes appear { from { opacity: 0; transform: translateY(20px); } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(16px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes grow-up { from { transform: scaleY(0); } }
+@keyframes grow-right { from { transform: scaleX(0); } }
+@keyframes ring { from { stroke-dasharray: 0 377; } }
+@keyframes pop { 0% { opacity: 0; transform: scale(.7); } 60% { transform: scale(1.06); } }
+@keyframes flow { to { stroke-dashoffset: -26; } }
+@keyframes marker { from { left: 0; } }
+@keyframes writing { 50% { opacity: .35; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-12px); } }
+
+.arriving :is(.hero > *, .page-head, .board .box, .toolbar, .data-head, .graph-main > *, .cases > *, .table-wrap, .under-table), .arriving.method > * { animation: appear .6s var(--ease) backwards; }
+.arriving .hero > :nth-child(2) { animation-delay: .08s; } .arriving .hero > :nth-child(3) { animation-delay: .16s; } .arriving .hero > :nth-child(n + 4) { animation-delay: .24s; }
+.arriving .example { animation: appear .7s .1s var(--ease) backwards; }
+.arriving .board .days { animation-delay: .07s; } .arriving .board .levels { animation-delay: .14s; } .arriving .board .lead-case { animation-delay: .21s; }
+.arriving .board .next-case { animation-delay: .28s; } .arriving .board .next-case + .next-case { animation-delay: .35s; } .arriving .board .next-case.add { animation-delay: .42s; } .arriving .board .month { animation-delay: .49s; }
+.arriving .graph-main > :nth-child(n + 3) { animation-delay: .1s; }
+.arriving .days i { transform-origin: bottom; animation: grow-up .6s calc(.15s + var(--i) * 18ms) var(--ease) backwards; }
+.arriving .days .peak span { animation: fade .3s .95s backwards; }
+.arriving .ring circle { animation: ring 1s .3s var(--ease) backwards; }
+.arriving .tiles button { animation: pop .45s .25s var(--ease) backwards; } .arriving .tiles button:nth-child(2) { animation-delay: .33s; } .arriving .tiles button:nth-child(3) { animation-delay: .41s; }
+.arriving .bars em { transform-origin: left; animation: grow-right .9s .2s var(--ease) backwards; }
+.arriving :is(#risk-table, #data-table) tbody tr, #risk-table.arriving tbody tr { animation: appear .4s calc(var(--i, 0) * 28ms) var(--ease) backwards; }
+#case-list.arriving > * { animation: slide-in .4s var(--ease) backwards; }
+
+.fresh > * { animation: slide-in .4s var(--ease) backwards; }
+.fresh > :nth-child(n + 4) { animation-delay: .06s; } .fresh > :nth-child(n + 6) { animation-delay: .12s; } .fresh > :nth-child(n + 9) { animation-delay: .18s; }
+.fresh .scale i { animation: marker .8s var(--ease); }
+.fresh .score b { display: inline-block; animation: pop .45s var(--ease); }
+.fresh .hop::before { transform-origin: top; animation: grow-up .6s .2s var(--ease) backwards; }
+.ai.arriving.open > * { animation: appear .45s var(--ease) backwards; } .ai.arriving.open > :nth-child(3) { animation-delay: .08s; } .ai.arriving.open > :nth-child(n + 4) { animation-delay: .16s; }
+.writing { display: grid; gap: 8px; margin-top: 12px; }
+.writing i { height: 12px; border-radius: 6px; background: var(--edge); animation: writing 1.2s ease-in-out infinite; } .writing i:nth-child(2) { width: 86%; animation-delay: .15s; } .writing i:nth-child(3) { width: 62%; animation-delay: .3s; }
+.message:not([hidden]) { animation: drop .4s var(--ease); }
+
+/* По маршруту бегут деньги: точки идут туда же, куда переводы. */
+.route-map .flow { fill: none; stroke: var(--paper); stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: .1 25.9; animation: flow 1.1s linear infinite; }
+.route-map .dir { display: none; }
+.route-map .stations rect { transform-box: fill-box; transform-origin: center; }
+.lead-case:hover .flow { animation-duration: .6s; }
+.next-case .glyph { transition: transform .35s var(--ease); } .next-case:hover .glyph { transform: translateX(8px); }
+.next-case.add .icon { transition: transform .35s var(--ease); } .next-case.add:hover .icon { transform: rotate(90deg); }
+.box.next-case, .tiles button, .hero .button { transition: transform .25s var(--ease), box-shadow .25s var(--ease), background-color .15s var(--ease), border-color .15s var(--ease); }
+.box.next-case:not(.add):hover { box-shadow: 0 2px 4px rgba(24, 25, 28, .05), 0 16px 32px rgba(24, 25, 28, .1); transform: translateY(-4px); }
+.tiles button:hover, .hero .button:hover { transform: translateY(-2px); } .tiles button:active, .hero .button:active { transform: scale(.98); }
+#tabs .icon, .theme .icon { transition: transform .35s var(--ease); } #tabs a:hover .icon { transform: scale(1.15); } .theme:hover .icon { transform: rotate(-20deg); }
+.button.mark[aria-pressed=true] { animation: pop .3s var(--ease); }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+@media (prefers-reduced-motion: reduce) { .route-map .flow { display: none; } .route-map .dir { display: block; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
