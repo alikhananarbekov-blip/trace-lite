@@ -1,4 +1,5 @@
-// Справка от ИИ: собирает обезличенный запрос, отправляет его в Claude API и проверяет ответ.
+// Справка от ИИ: собирает обезличенный запрос, отправляет его на сервер проекта и проверяет ответ.
+// Ключ Claude API лежит только на сервере (папка server), на сайте его нет.
 // Текст запроса складывается только из готовых формулировок и посчитанных чисел. Ничего из файла
 // (номера, города, даты, каналы) в него не копируется, поэтому и вырезать нечего.
 (function (Trace) {
@@ -86,7 +87,7 @@
     return { text: lines.join('\n'), labels: new Map([...back(accounts, 'account'), ...back(operations, 'operation'), ...back(wallets, 'wallet')]) };
   };
 
-  // ---------- Запрос ----------
+  // ---------- Запрос к модели. Его собирает сервер ----------
   const SYSTEM = `Ты помогаешь аналитику банка разобраться со счётом A1. По посчитанным признакам напиши короткую справку на русском языке.
 
 Аналитик читает её рядом с графом переводов и решает, что проверить первым. Все признаки он уже видит, поэтому не пересказывай их подряд, а свяжи: что происходило с деньгами и почему это необычно.
@@ -180,34 +181,21 @@
   };
 
   // ---------- Отправка ----------
-  class AiError extends Error { constructor(message, badKey = false) { super(message); this.badKey = badKey; } }
-
-  function explainError(error, SDK) {
-    if (error instanceof AiError) return error;
-    if (error instanceof SDK.APIConnectionTimeoutError) return new AiError('Claude не ответил вовремя. Попробуйте ещё раз.');
-    if (error instanceof SDK.APIConnectionError) return new AiError('Нет связи с Claude API. Проверьте интернет.');
-    if (error instanceof SDK.AuthenticationError) return new AiError('Claude API не принял ключ. Проверьте, что он скопирован целиком и не истёк.', true);
-    if (error instanceof SDK.PermissionDeniedError) return new AiError('У этого ключа нет доступа к модели.', true);
-    if (error instanceof SDK.RateLimitError) return new AiError('Превышен лимит запросов по этому ключу. Подождите минуту и попробуйте ещё раз.');
-    if (error instanceof SDK.InternalServerError) return new AiError('Claude API сейчас перегружен. Попробуйте ещё раз через минуту.');
-    if (error instanceof SDK.APIError) return new AiError(`Claude API отклонил запрос: ${error.error?.error?.message ?? error.message}`, error.status === 402);
-    return new AiError('Не получилось получить справку. Попробуйте ещё раз.');
-  }
-
-  Trace.aiExplain = async function (SDK, options, facts, signal) {
+  // На сервер уходит только текст с метками. Инструкцию для модели сервер добавляет сам.
+  Trace.aiExplain = async function (facts, signal, send = fetch) {
+    const { server, timeout } = Trace.config.ai, late = AbortSignal.timeout(timeout);
+    let response, body = null;
     try {
-      const client = new SDK({ timeout: Trace.config.ai.timeout, maxRetries: 1, ...options, dangerouslyAllowBrowser: true });
-      const response = await client.beta.messages.create(Trace.aiRequest(facts), { signal });
-      if (response.stop_reason === 'refusal') throw new AiError('Модель отказалась отвечать на этот запрос. Справка, составленная программой, остаётся ниже.');
-      if (response.stop_reason !== 'end_turn') throw new AiError('Ответ оборвался или пришёл не в том виде. Попробуйте ещё раз.');
-      let answer = null;
-      try { answer = JSON.parse(response.content.filter((b) => b.type === 'text').map((b) => b.text).join('')); } catch { /* ниже сработает проверка */ }
-      const checked = Trace.aiCheck(answer, facts);
-      if (!checked) throw new AiError('Ответ модели не прошёл проверку: в нём нет фактов со ссылками на операции. Попробуйте ещё раз.');
-      return { ...checked, model: response.model };
-    } catch (error) {
-      if (error instanceof SDK.APIUserAbortError) return null;
-      throw explainError(error, SDK);
+      response = await send(server, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: facts.text }), signal: signal ? AbortSignal.any([signal, late]) : late });
+      body = await response.json();
+    } catch {
+      if (signal?.aborted) return null;
+      if (late.aborted) throw new Error('ИИ не ответил вовремя. Попробуйте ещё раз.');
+      if (!response) throw new Error('Нет связи с сервером ИИ. Проверьте интернет.');
     }
+    if (!response.ok || !body) throw new Error(body?.error ?? 'Сервер ИИ не ответил. Попробуйте ещё раз.');
+    const checked = Trace.aiCheck(body.answer, facts);
+    if (!checked) throw new Error('Ответ ИИ не прошёл проверку: в нём нет фактов со ссылками на операции.');
+    return { ...checked, model: body.model, saved: body.saved === true };
   };
 })((globalThis.Trace ??= {}));

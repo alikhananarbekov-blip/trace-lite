@@ -1,0 +1,15 @@
+{
+  // Настройки Cloudflare Workers. Ключа здесь нет: он хранится в секретах Cloudflare.
+  "name": "trace-lite-ai",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "vars": {
+    "SITE": "https://alikhananarbekov-blip.github.io", // откуда разрешены запросы, кроме файла на своём компьютере
+    "PER_PERSON": 10, // новых справок на одного человека в сутки
+    "PER_DAY": 40 // новых справок на всех в сутки
+  },
+  "durable_objects": { "bindings": [{ "name": "DESK", "class_name": "Desk" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }]
+}

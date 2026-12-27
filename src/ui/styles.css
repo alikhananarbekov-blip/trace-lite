@@ -74,7 +74,7 @@ main { grid-area: main; } footer { grid-area: foot; } .message { grid-area: note
 .button.primary:hover { background: color-mix(in srgb, var(--strong) 86%, var(--paper)); }
 .button.square { width: 44px; padding: 8px; }
 .button.mark[aria-pressed=true] { border-color: var(--ink); background: var(--raised); }
-input[type=search], #account-input, .ai-form input { width: 100%; min-height: 44px; padding: 8px 16px; border: 1px solid var(--edge); border-radius: 22px; background: var(--paper); }
+input[type=search], #account-input { width: 100%; min-height: 44px; padding: 8px 16px; border: 1px solid var(--edge); border-radius: 22px; background: var(--paper); }
 input::placeholder { color: var(--muted); opacity: 1; }
 input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); cursor: pointer; }
 .switch { display: inline-flex; padding: 4px; border-radius: 22px; background: var(--raised); }
@@ -262,7 +262,6 @@ kbd + kbd { margin-left: 0; }
 .ai.open { padding: 16px; border-radius: 16px; background: var(--raised); }
 .card .ai h3 { margin: 0 0 8px; } .ai h4 { margin: 12px 0 4px; font-size: 15px; line-height: 22px; font-weight: 600; }
 .ai p + p, .ai .facts, .ai .row { margin-top: 12px; }
-.ai-form label { display: grid; gap: 4px; }
 .ai-error { padding-left: 12px; border-left: 3px solid var(--ink); }
 .ai pre { margin: 8px 0 0; font: inherit; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .card .ai details { margin-top: 12px; }

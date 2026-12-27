@@ -40,7 +40,8 @@
     },
 
     // Справка от ИИ по кнопке. Модель и цены: https://platform.claude.com/docs/en/about-claude/pricing
-    ai: { model: 'claude-opus-5-6', effort: 'medium', maxTokens: 16000, maxOperations: 24, timeout: 3 * MINUTE },
+    // server: адрес после публикации папки server. Пустая строка убирает кнопку с сайта.
+    ai: { server: 'https://trace-lite-ai.trace-lite-team.workers.dev/', model: 'claude-opus-5-6', effort: 'medium', maxTokens: 8000, maxOperations: 24, timeout: 2 * MINUTE },
 
     // Смягчающие признаки: похоже на обычную жизнь.
     calming: {

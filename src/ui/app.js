@@ -192,7 +192,6 @@
     const row = event.target.closest('tr[data-row]');
     if (row && !event.target.closest('input')) tables.select(row.dataset.row, { open: true });
   });
-  document.addEventListener('submit', (e) => { if (e.target.dataset.aiForm !== undefined) { e.preventDefault(); Trace.aiView.submit(e.target); } });
   document.addEventListener('change', (e) => {
     const id = e.target.dataset.mark;
     if (id) { toggleMark(id); document.querySelector(`[data-mark="${CSS.escape(id)}"]`)?.focus(); }
