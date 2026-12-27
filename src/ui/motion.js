@@ -7,22 +7,25 @@
   // Числа набегают от нуля до настоящего значения. В конце всегда стоит исходный текст.
   function countUp(selector) {
     if (still()) return;
-    for (const el of document.querySelectorAll(selector)) {
+    // Ширина сразу такая, как у готового числа: иначе по ходу счёта строка переносится и карточка прыгает.
+    const list = [...document.querySelectorAll(selector)], widths = list.map((el) => Math.ceil(el.getBoundingClientRect().width));
+    list.forEach((el, i) => {
       const node = [...el.childNodes].find((n) => n.nodeType === 3 && /\d/.test(n.data));
       const found = node?.data.match(/\d[\d\s]*(?:,\d+)?/);
-      if (!found) continue;
-      const text = node.data, shown = found[0].trimEnd(), goal = Number(shown.replace(/\s/g, '').replace(',', '.')), scale = shown.includes(',') ? 10 : 1;
-      const begin = performance.now(), end = () => { node.data = text; };
+      if (!found) return;
+      const text = node.data, shown = found[0].trimEnd(), goal = Number(shown.replace(/\s/g, '').replace(',', '.')), tenths = shown.includes(',');
+      Object.assign(el.style, { width: `${widths[i]}px`, whiteSpace: 'nowrap' });
+      const begin = performance.now(), end = () => { node.data = text; Object.assign(el.style, { width: '', whiteSpace: '' }); };
       const tick = (now) => {
         const part = Math.min(1, Math.max(0, now - begin) / 900);
         if (part === 1 || !el.isConnected) { end(); return; }
-        const value = Math.round(goal * (1 - (1 - part) ** 4) * scale) / scale;
-        node.data = text.replace(shown, () => number.format(value));
+        const value = goal * (1 - (1 - part) ** 4);
+        node.data = text.replace(shown, () => (tenths ? value.toFixed(1).replace('.', ',') : number.format(Math.round(value))));
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
       setTimeout(end, 1100); // Если браузер приостановил кадры, число всё равно верное.
-    }
+    });
   }
 
   // Класс включает появление только на время, чтобы поиск и отметки не запускали его снова.

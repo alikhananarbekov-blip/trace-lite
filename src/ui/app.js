@@ -28,11 +28,12 @@
   const recall = (key) => { try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; } };
 
   function openText(text, name, restored = false) {
-    const parsed = Trace.parseCsv(text);
+    const demo = text === Trace.demoCsv ? overview.demo() : null; // Уже посчитано для первого экрана.
+    const parsed = demo?.parsed ?? Trace.parseCsv(text);
     if (parsed.error) { showMessage(`${name}: ${parsed.error}`); return; }
     const p = parsed.problems.length;
     showMessage(p && !restored ? `Пропущено строк с ошибками: ${p}.` : '', true);
-    const result = Trace.analyze(parsed.transactions);
+    const result = demo?.result ?? Trace.analyze(parsed.transactions);
     Object.assign(state, {
       fileName: name, result, crypto: null, quality: Trace.measure(result.transactions), demo: text.replace(/\r/g, '') === Trace.demoCsv.replace(/\r/g, ''), problems: parsed.problems, groups: Trace.graph.findGroups(result),
       accounts: new Map(result.accounts.map((a) => [a.id, a])), transactions: new Map(result.transactions.map((t) => [t.id, t])),
@@ -94,7 +95,6 @@
     for (const name of ['start', ...VIEWS]) $(`panel-${name}`).hidden = name !== view;
     document.querySelectorAll('#tabs a').forEach((a) => { if (a.dataset.tab === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     if (view !== 'graph') Trace.graphView.stop();
-    Trace.motion.slideMenu();
     if (changed) { window.scrollTo(0, 0); Trace.motion.arrive($(`panel-${view}`)); }
   }
 
@@ -129,13 +129,14 @@
     let parts = [];
     try { parts = location.hash.slice(1).split('/').map(decodeURIComponent); } catch { /* испорченный адрес откроет начало */ }
     const [view, a, b, play] = parts;
-    if (!state.result || !VIEWS.includes(view)) { show('start'); overview.renderExample(); return; }
+    if (!state.result || !VIEWS.includes(view)) { show('start'); overview.renderExample(); Trace.motion.slideMenu(); return; }
     show(view);
     if (view === 'overview') { overview.render(); Trace.motion.countUp('.totals dd, .tiles .risk, .ring b'); }
     if (view === 'risks') { if (a) openRisk(a); else tables.renderRisks(); }
     if (view === 'graph') openGraph(a, b, play === 'play');
     if (view === 'data') { tables.renderData(); Trace.motion.countUp('#stats dd'); }
     if (view === 'method') Trace.renderMethod();
+    Trace.motion.slideMenu();
   }
 
   // ---------- Тема ----------

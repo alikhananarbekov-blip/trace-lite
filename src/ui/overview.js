@@ -73,10 +73,17 @@
     if (main) Trace.routeMap($('lead-route'), main);
   }
 
+  // Демо-данные считаются один раз: и для первого экрана, и для кнопки «Открыть демо-данные».
+  let demoReady = null;
+  function demo() {
+    if (!demoReady) { const parsed = Trace.parseCsv(Trace.demoCsv); demoReady = { parsed, result: Trace.analyze(parsed.transactions) }; }
+    return demoReady;
+  }
+
   // На первом экране настоящая цепочка из демо-данных, посчитанная той же программой.
   function renderExample() {
     if ($('example').dataset.ready) return;
-    const result = Trace.analyze(Trace.parseCsv(Trace.demoCsv).transactions);
+    const { result } = demo();
     const chain = result.schemes.filter((s) => s.type === 'chain').sort((a, b) => b.amount - a.amount)[0];
     if (!chain) return;
     $('example').dataset.ready = '1';
@@ -88,5 +95,5 @@
     Trace.routeMap($('example'), chain, { accounts: new Map(result.accounts.map((a) => [a.id, a])), big: true });
   }
 
-  Trace.overview = { render, renderExample };
+  Trace.overview = { render, renderExample, demo };
 })((globalThis.Trace ??= {}));

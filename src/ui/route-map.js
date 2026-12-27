@@ -89,18 +89,17 @@
   function trace(box) {
     if (Trace.motion.still()) return;
     const total = box.clientWidth, tall = box.querySelector('svg')?.clientHeight || 1, column = box.querySelector('svg')?.classList.contains('big') || total < 500;
-    box.querySelectorAll('.lines path').forEach((path) => {
-      const b = path.getBBox(), length = path.getTotalLength(), at = column ? b.y / tall : b.x / total;
-      path.animate({ strokeDasharray: [`0 ${length}`, `${length} ${length}`] }, { duration: column ? 1500 : 700, delay: at * 1500, easing: column ? 'linear' : 'ease-in-out', fill: 'backwards' });
-    });
-    box.querySelectorAll('.stations rect, .route-map text').forEach((el) => {
-      const b = el.getBBox(), at = column ? b.y / tall : (b.x + b.width / 2) / total;
-      el.animate({ opacity: [0, 1], transform: el.tagName === 'rect' ? ['scale(.3)', 'scale(1.25)', 'scale(1)'] : ['translateY(6px)', 'none', 'none'] }, { duration: 420, delay: at * 1500 + 60, easing: 'ease-out', fill: 'backwards' });
-    });
+    // Сначала все замеры, потом все анимации: так браузер считает раскладку один раз.
+    const paths = [...box.querySelectorAll('.lines path')].map((el) => { const b = el.getBBox(); return { el, length: el.getTotalLength(), at: column ? b.y / tall : b.x / total }; });
+    const marks = [...box.querySelectorAll('.stations rect, .route-map text')].map((el) => { const b = el.getBBox(); return { el, at: column ? b.y / tall : (b.x + b.width / 2) / total }; });
+    for (const { el, length, at } of paths) el.animate({ strokeDasharray: [`0 ${length}`, `${length} ${length}`] }, { duration: column ? 1500 : 700, delay: at * 1500, easing: column ? 'linear' : 'ease-in-out', fill: 'backwards' });
+    for (const { el, at } of marks) el.animate({ opacity: [0, 1], transform: el.tagName === 'rect' ? ['scale(.3)', 'scale(1.25)', 'scale(1)'] : ['translateY(6px)', 'none', 'none'] }, { duration: 420, delay: at * 1500 + 60, easing: 'ease-out', fill: 'backwards' });
     box.querySelectorAll('.flow').forEach((el) => el.animate({ opacity: [0, 1] }, { duration: 500, delay: 2100, fill: 'backwards' }));
   }
 
   // Рисует схему в блоке и перерисовывает, когда меняется его ширина.
+  // Точки бегут, только пока схему видно: за краем экрана они зря нагружают телефон.
+  const seen = new IntersectionObserver((entries) => entries.forEach((e) => e.target.classList.toggle('away', !e.isIntersecting)));
   const drawings = new WeakMap();
   const observer = new ResizeObserver((entries) => entries.forEach((e) => {
     const d = drawings.get(e.target), width = Math.floor(e.contentRect.width);
@@ -111,6 +110,6 @@
     const width = box.clientWidth;
     drawings.set(box, { scheme, accounts, big, width });
     if (width) { box.innerHTML = svg(scheme, accounts, width, big); trace(box); }
-    observer.observe(box);
+    observer.observe(box); seen.observe(box);
   };
 })((globalThis.Trace ??= {}));

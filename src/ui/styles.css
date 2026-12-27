@@ -391,12 +391,17 @@ kbd + kbd { margin-left: 0; }
 @keyframes drop { from { opacity: 0; transform: translateY(-12px); } }
 
 .arriving :is(.hero > *, .page-head, .board .box, .toolbar, .data-head, .graph-main > *, .cases > *, .table-wrap, .under-table), .arriving.method > * { animation: appear .6s var(--ease) backwards; }
+/* Главное видно с первого кадра и только сдвигается, поэтому пустого экрана между разделами нет. */
+@keyframes settle { from { transform: translateY(12px); } }
+.arriving :is(.page-head, .board .totals, .hero > h1) { animation-name: settle; }
+.away .route-map .flow { animation-play-state: paused; }
 .arriving .hero > :nth-child(2) { animation-delay: .08s; } .arriving .hero > :nth-child(3) { animation-delay: .16s; } .arriving .hero > :nth-child(n + 4) { animation-delay: .24s; }
 .arriving .example { animation: appear .7s .1s var(--ease) backwards; }
 .arriving .board .days { animation-delay: .07s; } .arriving .board .levels { animation-delay: .14s; } .arriving .board .lead-case { animation-delay: .21s; }
 .arriving .board .next-case { animation-delay: .28s; } .arriving .board .next-case + .next-case { animation-delay: .35s; } .arriving .board .next-case.add { animation-delay: .42s; } .arriving .board .month { animation-delay: .49s; }
 .arriving .graph-main > :nth-child(n + 3) { animation-delay: .1s; }
 .arriving .days i { transform-origin: bottom; animation: grow-up .6s calc(.15s + var(--i) * 18ms) var(--ease) backwards; }
+@media (max-width: 900px) { .arriving .days i { animation: none; } .arriving .bars-row { transform-origin: bottom; animation: grow-up .6s .15s var(--ease) backwards; } }
 .arriving .days .peak span { animation: fade .3s .95s backwards; }
 .arriving .ring circle { animation: ring 1s .3s var(--ease) backwards; }
 .arriving .tiles button { animation: pop .45s .25s var(--ease) backwards; } .arriving .tiles button:nth-child(2) { animation-delay: .33s; } .arriving .tiles button:nth-child(3) { animation-delay: .41s; }
