@@ -27,7 +27,7 @@
         <tr><td>Только модель</td>${cells(e.model)}</tr></tbody></table></div>
       <h3>Сколько операций каждой схемы находят правила</h3>
       <ul class="bars">${Object.entries(e.schemes).sort((a, b) => b[1].recall - a[1].recall).map(([key, s]) => `<li><span>${NAMES[key]}</span><i><em style="width:${s.recall}%"></em></i><b>${number.format(s.recall)}%</b></li>`).join('')}</ul>
-      <p class="muted">Учебные данные создали мы сами, поэтому на настоящих результат будет другим. Чаще всего теряются цепочки, где деньги лежали на счёте дольше часа.</p>`;
+      <p class="muted">Учебные данные создали мы сами, поэтому на настоящих результат будет другим. Чаще всего теряются круги и сборщики, где по дороге осталось много денег.</p>`;
     const c = Trace.config.crypto;
     $('method-crypto').innerHTML = `<p>Номера счёта в крипто-файле нет, поэтому программа ищет совпадение: на счёт пришли деньги, и не позже чем через ${c.window / 3600000} часа на кошельке появилось от ${number.format(c.keep * 100)}% этой суммы. Связь показывается, если случайно она нашлась бы не чаще чем в ${number.format(c.maxChance * 100)}% случаев. На оценку риска она не влияет.</p>
       <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Связи с кошельками</b></td>${cells(e.crypto)}</tr></tbody></table></div>

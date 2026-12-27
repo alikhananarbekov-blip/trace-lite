@@ -13,7 +13,7 @@
   Trace.findSignals = function (transactions, config = Trace.config) {
     const index = buildIndex(transactions), c = config.signals, pay = config.calming.payroll;
     const allAmounts = transactions.map((t) => t.amount).sort((a, b) => a - b);
-    const top5 = allAmounts[Math.floor(allAmounts.length * 0.95)];
+    const common = allAmounts[allAmounts.length >> 1]; // обычная сумма по всему файлу
     const result = new Map();
 
     for (const acc of index.senders) {
@@ -23,12 +23,12 @@
         const list = [], add = (points, text, code, value) => list.push({ points, text, code, value });
 
         const hasHistory = sent.length > c.amount.minHistory;
-        const usual = hasHistory ? usualAmount(amounts, tx.amount) : null;
-        const times = usual ? tx.amount / usual : 0;
+        const usual = hasHistory ? usualAmount(amounts, tx.amount) : common;
+        const times = tx.amount / usual;
         if (tx.amount >= c.amount.min) {
-          const step = c.amount.steps.find(([min]) => times >= min);
+          const step = hasHistory && c.amount.steps.find(([min]) => times >= min);
           if (step) add(step[1], `сумма в ${number.format(Math.round(times))} ${plural(Math.round(times), "раз", "раза", "раз")} выше обычной для счёта (${money(usual)})`, 'amount', Math.round(times));
-          else if (!hasHistory && tx.amount >= top5) add(c.amount.noHistoryPoints, 'сумма больше, чем у 95% операций, а у счёта почти нет истории', 'noHistory');
+          else if (!hasHistory && times >= c.amount.noHistoryTimes) add(c.amount.noHistoryPoints, `сумма в ${number.format(Math.round(times))} ${plural(Math.round(times), "раз", "раза", "раз")} выше обычной по файлу (${money(usual)}), а своей истории у счёта почти нет`, 'noHistory');
         }
 
         const source = tx.amount >= c.transit.minAmount && index.receivedBetween(acc, tx.time - c.transit.maxGap, tx.time)

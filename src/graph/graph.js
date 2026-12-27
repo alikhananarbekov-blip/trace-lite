@@ -48,10 +48,11 @@
     if (scheme.type === 'chain') { ids.forEach((id, i) => { positions[id] = vertical ? { x: 0, y: i * 92, side: 'beside' } : { x: i * 148, y: 0 }; }); return positions; }
     // Много отправителей слева, сборщик в середине, справа счёт, куда ушли деньги.
     if (scheme.type === 'collector') {
-      const out = list[list.length - 1], incoming = list.slice(0, -1).filter((t, i, all) => all.findIndex((x) => x.from === t.from) === i);
+      const middle = list[list.length - 1].from, incoming = list.filter((t, i) => t.from !== middle && list.findIndex((x) => x.from === t.from) === i);
+      const ends = [...new Set(list.filter((t) => t.from === middle).map((t) => t.to))];
       incoming.forEach((t, i) => { positions[t.from] = { x: 0, y: row(i, incoming.length, 34), side: 'left', note: money(t.amount) }; });
-      positions[out.from] = { x: vertical ? 130 : 260, y: 0 };
-      positions[out.to] = { x: vertical ? 230 : 440, y: 0 };
+      positions[middle] = { x: vertical ? 130 : 260, y: 0 };
+      ends.forEach((id, i) => { positions[id] ??= { x: vertical ? 230 : 440, y: row(i, ends.length, 78) }; });
       return positions;
     }
     // Один счёт слева, получатели столбиком справа.

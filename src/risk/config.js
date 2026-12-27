@@ -8,20 +8,22 @@
 
     // Схемы: картина из нескольких операций. Только схема может поднять оценку до 70 и выше.
     schemes: {
-      chain: { points: 80, minHops: 3, maxGap: HOUR, keep: 0.85, minAmount: 20000 },
-      scatter: { points: 80, minMiddle: 3, maxGap: 2 * HOUR, keep: 0.85, minAmount: 20000 },
-      loop: { points: 78, minHops: 3, maxHops: 6, maxGap: 24 * HOUR, keep: 0.95, minAmount: 20000 },
-      collector: { points: 74, cashOutPoints: 85, minSenders: 6, window: 72 * HOUR, keep: 0.8 },
-      splitting: { points: 76, minCount: 3, window: 24 * HOUR, near: 0.985, limits: [50000, 100000, 200000, 500000, 1000000] },
-      nightBurst: { points: 76, minCount: 4, window: 20 * MINUTE, untilHour: 6 },
-      cardJump: { points: 72, carSpeed: 130, planeSpeed: 800, airportHours: 2, unknownGap: HOUR },
+      chain: { points: 80, minHops: 3, maxGap: 2 * HOUR, keep: 0.8, minAmount: 20000 },
+      scatter: { points: 80, minMiddle: 3, maxGap: 2 * HOUR, window: 6 * HOUR, keep: 0.8, minAmount: 20000 },
+      loop: { points: 78, minHops: 3, maxHops: 6, maxGap: 24 * HOUR, keep: 0.9, minAmount: 20000 },
+      // calm: старый счёт, а суммы одинаковые или потрачены картой. Так собирают на подарок, это средний уровень.
+      collector: { points: 74, cashOutPoints: 85, minSenders: 6, window: 72 * HOUR, keep: 0.8, maxParts: 3, partsWindow: 6 * HOUR, minPart: 0.05, maxSpent: 0.2, calm: { points: 45, minAge: 180, sameAmounts: 0.7 } },
+      splitting: { points: 76, minCount: 3, window: 24 * HOUR, near: 0.97, maxReceivers: 7, limits: [50000, 100000, 200000, 500000, 1000000] },
+      nightBurst: { points: 76, minCount: 4, window: 20 * MINUTE, fromHour: 23, untilHour: 6, minTotal: 50000 },
+      cardJump: { points: 72, carSpeed: 130, planeSpeed: 800, airportHours: 2, unknownGap: HOUR, unknownPoints: 45 },
     },
 
     // Одиночные признаки: повод присмотреться, но не больше среднего уровня.
     signals: {
       cap: 65,
       addToScheme: 0.3, // какая часть одиночных признаков добавляется к баллам схемы
-      amount: { min: 30000, minHistory: 3, steps: [[50, 50], [20, 40], [10, 30], [5, 20]], noHistoryPoints: 25 },
+      // Если у счёта меньше трёх других операций, сравниваем с обычной суммой по всему файлу.
+      amount: { min: 30000, minHistory: 3, steps: [[50, 50], [10, 40], [5, 20]], noHistoryTimes: 10, noHistoryPoints: 40 },
       transit: { points: 35, maxGap: HOUR, keep: 0.8, minAmount: 20000 },
       dayBurst: { points: 25, minCount: 4, window: 15 * MINUTE },
       night: { points: 10, untilHour: 6 },

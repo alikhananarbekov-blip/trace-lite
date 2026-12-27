@@ -60,6 +60,43 @@ test('карта в двух городах: 20 минут подозрител�
   assert.deepEqual(types(run(row('10:00', 'A', 'B', 5000, 'card'), row('18:20', 'A', 'C', 9000, 'card', 'Алматы'))), []);
 });
 
+test('цепочка: 90 минут на шаг находится, порядок строк не важен, круг не считается дважды', () => {
+  const hops = [row('10:00', 'A', 'B', 300000), row('11:30', 'B', 'C', 290000), row('13:00', 'C', 'D', 280000), row('13:00', 'D', 'E', 270000)];
+  assert.deepEqual(types(run(...hops)), ['chain']);
+  assert.equal(run(...hops.reverse()).schemes[0].transactions.length, 4);
+  assert.deepEqual(types(run(row('10:00', 'A', 'B', 100000), row('10:30', 'B', 'C', 99000), row('11:00', 'C', 'D', 98000), row('11:30', 'D', 'A', 97000))), ['loop']);
+});
+
+test('раздача находится, даже если тот же посредник уже переводил раньше', () => {
+  const day = (line) => line.replace('2026-01-10', '2026-01-07');
+  const r = run(day(row('10:00', 'A', 'B', 100000)), day(row('10:30', 'B', 'E', 97000)), ...['B', 'C', 'D'].map((x, i) => row(`10:0${i}`, 'A', x, 110000)), ...['B', 'C', 'D'].map((x, i) => row(`10:3${i}`, x, 'E', 105000)));
+  assert.deepEqual(types(r), ['scatter']);
+  assert.equal(r.schemes[0].transactions.length, 6);
+});
+
+test('сборщик: вывод частями находится, сбор на подарок остаётся средним', () => {
+  const paid = (amount) => Array.from({ length: 8 }, (_, i) => row(`1${i}:00`, `P${i}`, 'M', amount(i)));
+  const cash = run(...paid((i) => 20000 + i * 1000), row('19:00', 'M', 'X', 90000, 'atm', 'Актобе', 7), row('19:30', 'M', 'Y', 85000, 'mobile', 'Актобе', 7));
+  assert.deepEqual(types(cash), ['collector']);
+  assert.ok(cash.transactions.every((t) => t.level === 'high'));
+  const place = Trace.graph.schemeLayout(cash.schemes[0]);
+  assert.ok(place.M && place.X && place.Y && place.X.y !== place.Y.y);
+  const gift = run(...paid(() => 5000), row('19:00', 'M', 'SHOP', 38000, 'card', 'Актобе', 900));
+  assert.ok(gift.transactions.every((t) => t.level !== 'high'));
+});
+
+test('честные случаи: ночью разделили счёт, зарплата по 49 500, один город под разными именами, пригород', () => {
+  const calm = (...rows) => assert.ok(run(...rows).transactions.every((t) => t.level !== 'high'), rows[0]);
+  calm(...['B', 'C', 'D', 'E'].map((x, i) => row(`01:0${i}`, 'A', x, 3500)));
+  calm(...Array.from({ length: 10 }, (_, i) => row(`11:0${i}`, 'A', `W${i}`, 49500)));
+  calm(row('10:00', 'A', 'B', 5000, 'card', 'г. Алматы'), row('10:20', 'A', 'C', 9000, 'card', 'Almaty'));
+  calm(row('10:00', 'A', 'B', 5000, 'card', 'Астана'), row('10:30', 'A', 'C', 9000, 'card', 'Косшы'));
+});
+
+test('семь крупных переводов демо-файла в 10 и больше раз выше обычного получают один уровень', () => {
+  for (const id of ['T000315', 'T000365', 'T000507', 'T000569', 'T000753', 'T000904', 'T000927']) assert.equal(demo.transactions.find((t) => t.id === id).score, 48, id);
+});
+
 test('одиночная крупная покупка остаётся в среднем уровне', () => {
   const r = run(...[1, 2, 3, 4, 5].map((i) => row(`1${i}:00`, 'A', 'SHOP', 5000)), row('17:00', 'A', 'AUTO', 4000000));
   assert.equal(r.transactions.at(-1).level, 'medium');

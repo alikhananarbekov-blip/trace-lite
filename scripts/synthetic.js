@@ -57,5 +57,15 @@ module.exports = function makeMonth(seed) {
   for (let k = 0; k < 4; k++) { const a = pick(people), t = day(9, 21), far = pick(CITIES.filter((c) => c !== a.city));
     send(t, a, pick(shops), a.typical, null, 'card'); send(t + between(12, 70) * MIN, a, pick(shops), between(9000, 40000), 'cardJump', 'card', far); }
 
+  // Случаи потруднее: вывод частями, круг с большей комиссией и честные ситуации, похожие на схему.
+  { const c = mule(), t = day(8, 14), span = between(14, 48), from = others(whole(7, 12)), parts = whole(2, 3); let sum = 0;
+    from.forEach((p) => { const a = between(12000, 45000); sum += a; send(t + between(0, span) * HOUR, p, c, a, 'collector'); });
+    for (let i = 0; i < parts; i++) send(t + (span + 0.5 + i * between(0.2, 1.5)) * HOUR, c, mule(), (sum * between(0.84, 0.99)) / parts, 'collector', pick(['mobile', 'atm'])); }
+  { const ring = others(whole(3, 5)); let t = day(9, 14), sum = between(80000, 400000);
+    ring.forEach((p, i) => { send(t, p, ring[(i + 1) % ring.length], sum, 'loop', 'web'); t += between(0.3, 6) * HOUR; sum *= between(0.89, 0.97); }); }
+  { const host = pick(people); let t = day(0.2, 3); others(whole(4, 6), host).forEach((p) => { send(t, host, p, between(1500, 9000)); t += between(1, 4) * MIN; }); }
+  { const p = pick(people), t = day(9, 12), n = whole(8, 13); others(n, p).forEach((x) => send(t + between(0, 30) * HOUR, x, p, 5000)); send(t + between(31, 40) * HOUR, p, pick(shops), n * 5000 * between(0.85, 1), null, 'card'); }
+  { const boss = pick(people), t = day(9, 11), pay = pick([48000, 49500, 98000]); others(whole(9, 14), boss).forEach((p) => send(t + between(0, 40) * MIN, boss, p, pay, null, 'web')); }
+
   return list.sort((a, b) => a.time - b.time).map((t, i) => ({ id: `E${i}`, timestamp: '', ...t }));
 };

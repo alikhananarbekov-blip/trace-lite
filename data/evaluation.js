@@ -1,27 +1,27 @@
 // Создано командой npm run evaluate
 (globalThis.Trace ??= {}).evaluation = {
   "months": 40,
-  "operations": 38812,
+  "operations": 40574,
   "rules": {
-    "precision": 99.6,
-    "recall": 91.6,
-    "found": 3159,
-    "missed": 291,
-    "falseAlarm": 12
+    "precision": 99.8,
+    "recall": 96.3,
+    "found": 3951,
+    "missed": 150,
+    "falseAlarm": 7
   },
   "model": {
-    "precision": 65.1,
-    "recall": 59.9,
-    "found": 2065,
-    "missed": 1385,
-    "falseAlarm": 1106
+    "precision": 59.7,
+    "recall": 57.6,
+    "found": 2362,
+    "missed": 1739,
+    "falseAlarm": 1596
   },
   "crypto": {
-    "precision": 87.7,
-    "recall": 68.6,
-    "found": 164,
-    "missed": 75,
-    "falseAlarm": 23
+    "precision": 89.8,
+    "recall": 61.8,
+    "found": 212,
+    "missed": 131,
+    "falseAlarm": 24
   },
   "schemes": {
     "nightBurst": {
@@ -31,23 +31,23 @@
     },
     "splitting": {
       "total": 538,
-      "found": 493,
-      "recall": 91.6
+      "found": 538,
+      "recall": 100
     },
     "loop": {
-      "total": 328,
-      "found": 328,
-      "recall": 100
+      "total": 489,
+      "found": 446,
+      "recall": 91.2
     },
     "chain": {
       "total": 631,
-      "found": 492,
-      "recall": 78
+      "found": 631,
+      "recall": 100
     },
     "collector": {
-      "total": 836,
-      "found": 730,
-      "recall": 87.3
+      "total": 1326,
+      "found": 1220,
+      "recall": 92
     },
     "cardJump": {
       "total": 160,
