@@ -182,6 +182,7 @@
 
   function printReport(id) {
     const b = Trace.briefing(state.result, id), list = ownTransactions(id).slice(0, 25), crypto = Trace.cryptoView.accountLinks(id);
+    const picture = Trace.graphView.image();
     $('print-report').innerHTML = `<h1>Счёт ${esc(id)}</h1><p><b>Оценка ${b.account.score} из 100, ${LEVELS[b.account.level]}.</b> ${b.flow}</p>
       <p>Файл: ${esc(state.fileName)}. Оценка не доказывает вину, решение принимает аналитик.</p>
       ${b.facts.length ? `<h2>Что произошло</h2><ul>${b.facts.map((f) => `<li><b>${esc(f.title)}.</b> ${esc(cap(f.text))}. Операции: ${f.transactions.map(esc).join(', ')}.</li>`).join('')}</ul>` : ''}
@@ -189,10 +190,10 @@
       ${b.checks.length ? `<h2>Что проверить</h2><ul>${b.checks.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${b.honest.length ? `<p>Возможное честное объяснение: ${b.honest.map(esc).join('; ')}.</p>` : ''}
       ${Trace.aiView.printHtml(id)}
-      <h2>${esc($('graph-title').textContent)}</h2><p>${esc($('graph-caption').textContent)}</p><img alt="Граф переводов" src="${Trace.graphView.image()}">
+      <h2>${esc($('graph-title').textContent)}</h2><p>${esc($('graph-caption').textContent)}</p>${picture ? `<img alt="Граф переводов" src="${picture}">` : ''}
       <h2>Операции</h2><table><thead><tr><th>Операция</th><th>Время</th><th>Откуда и куда</th><th>Сумма</th><th>Риск</th></tr></thead><tbody>${list.map((t) => `<tr><td>${esc(t.id)}</td><td>${esc(t.timestamp)}</td><td>${esc(t.from)} → ${esc(t.to)}</td><td>${money(t.amount)}</td><td>${t.score}</td></tr>`).join('')}</tbody></table>`;
     const image = $('print-report').querySelector('img');
-    image.decode().catch(() => {}).then(() => window.print());
+    (image ? image.decode().catch(() => {}) : Promise.resolve()).then(() => window.print());
   }
 
   Trace.investigation = { begin, showPath, pick, accountHtml, selectAccount, drawScheme, drawGroup, drawAccount, setDepth, nextScheme, firstScheme: () => [...state.result.schemes].sort((a, b) => b.amount - a.amount)[0]?.id, renderCases, togglePlay, scrub, reportCsv, printReport };

@@ -4,6 +4,7 @@
   "private": true,
   "description": "TRACE Lite: помощник аналитика, который ищет подозрительные переводы и цепочки посредников",
   "scripts": {
+    "build": "node scripts/build.js",
     "results": "node scripts/make-results.js",
     "crypto": "node scripts/make-crypto.js",
     "evaluate": "node scripts/evaluate.js",

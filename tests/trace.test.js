@@ -314,3 +314,8 @@ test('ошибки ИИ объясняются словами, ответ не �
   const stop = new AbortController(); stop.abort();
   assert.equal(await Trace.aiExplain(facts, stop.signal, async () => { throw new Error('stopped'); }), null);
 });
+
+test('собранные файлы сайта свежие: иначе выполните npm run build', () => {
+  const { build } = require('../scripts/build.js');
+  for (const [name, text] of Object.entries(build())) assert.equal(file(name).replace(/\r/g, ''), text, name);
+});

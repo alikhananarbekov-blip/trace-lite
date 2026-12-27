@@ -7,8 +7,20 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="vendor/fonts/fonts.css">
-  <link rel="stylesheet" href="src/ui/styles.css">
+  <link rel="stylesheet" href="dist/styles.css?v=7eb4b334">
+  <script id="program" src="dist/app.js?v=4604ca5f" defer></script>
+  <script>
+    // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
+    addEventListener('click', (e) => { if (!window.Trace?.started && e.target.closest?.('[data-action=demo]')) window.earlyDemo = true; });
+    [5, 12, 25].forEach((seconds, i) => setTimeout(() => {
+      if (window.Trace?.started) return;
+      const wait = document.getElementById('example-wait');
+      if (wait) wait.textContent = i < 2 ? 'Интернет отвечает медленно, пробую ещё раз…' : 'Программа не загрузилась. Проверьте интернет и обновите страницу.';
+      const again = document.createElement('script');
+      again.src = `${document.getElementById('program').src}&again=${i + 1}`;
+      document.head.append(again);
+    }, seconds * 1000));
+  </script>
 </head>
 <body data-view="start">
   <header class="side">
@@ -49,7 +61,7 @@
       </div>
       <div class="box feature example">
         <div><h2 id="example-title"></h2><p id="example-text"></p></div>
-        <div id="example"></div>
+        <div id="example"><p id="example-wait">Загружаю пример…</p></div>
       </div>
     </section>
 
@@ -180,34 +192,5 @@
   <footer>Оценка риска не доказывает вину. Решение принимает аналитик. <a id="method-link" href="#method" hidden>Как считается оценка</a></footer>
   <div id="print-report" class="print-report"></div>
 
-  <script src="vendor/cytoscape.min.js"></script>
-  <script src="data/demo-data.js"></script>
-  <script src="data/crypto-demo.js"></script>
-  <script src="data/evaluation.js"></script>
-  <script src="src/risk/config.js"></script>
-  <script src="src/risk/csv.js"></script>
-  <script src="src/risk/helpers.js"></script>
-  <script src="src/risk/schemes.js"></script>
-  <script src="src/risk/signals.js"></script>
-  <script src="src/risk/forest.js"></script>
-  <script src="src/risk/score.js"></script>
-  <script src="src/risk/briefing.js"></script>
-  <script src="src/risk/quality.js"></script>
-  <script src="src/crypto/links.js"></script>
-  <script src="src/graph/graph.js"></script>
-  <script src="src/ai/explain.js"></script>
-  <script src="src/ui/common.js"></script>
-  <script src="src/ui/motion.js"></script>
-  <script src="src/ui/glyph.js"></script>
-  <script src="src/ui/route-map.js"></script>
-  <script src="src/ui/month-map.js"></script>
-  <script src="src/ui/overview.js"></script>
-  <script src="src/ui/graph-view.js"></script>
-  <script src="src/ui/ai-view.js"></script>
-  <script src="src/ui/investigation.js"></script>
-  <script src="src/ui/crypto-view.js"></script>
-  <script src="src/ui/tables.js"></script>
-  <script src="src/ui/method.js"></script>
-  <script src="src/ui/app.js"></script>
 </body>
 </html>

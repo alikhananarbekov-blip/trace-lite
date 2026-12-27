@@ -1,0 +1,27 @@
+// Собирает скрипты и стили в два файла: сайт открывается за несколько запросов, а не за сорок.
+// После правок в src/, data/*.js или vendor/fonts выполните npm run build.
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const root = path.join(__dirname, '..'), read = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
+const NOTE = 'Собрано командой npm run build. Правьте файлы в src/, а не этот.';
+const SCRIPTS = [
+  'data/demo-data', 'data/crypto-demo', 'data/evaluation',
+  ...['config', 'csv', 'helpers', 'schemes', 'signals', 'forest', 'score', 'briefing', 'quality'].map((f) => `src/risk/${f}`),
+  'src/crypto/links', 'src/graph/graph', 'src/ai/explain',
+  ...['common', 'motion', 'glyph', 'route-map', 'month-map', 'overview', 'graph-view', 'ai-view', 'investigation', 'crypto-view', 'tables', 'method', 'app'].map((f) => `src/ui/${f}`),
+];
+
+function build() {
+  // Повторно загруженный файл ничего не делает: программа уже запущена.
+  const js = `// ${NOTE}\n(() => {\nif (globalThis.Trace?.started) return;\n(globalThis.Trace ??= {}).started = true;\n${SCRIPTS.map((f) => `\n// ===== ${f}.js =====\n${read(`${f}.js`)}`).join('')}\n})();\n`;
+  const css = `/* ${NOTE} */\n${read('vendor/fonts/fonts.css').replaceAll('./files/', '../vendor/fonts/files/')}\n${read('src/ui/styles.css')}`;
+  // Версия в адресе не даёт браузеру смешать новую страницу со старым скриптом из памяти.
+  const version = (text) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 8);
+  const html = read('index.html').replace(/dist\/app\.js\?v=\w*/g, `dist/app.js?v=${version(js)}`).replace(/dist\/styles\.css\?v=\w*/g, `dist/styles.css?v=${version(css)}`);
+  return { 'dist/app.js': js, 'dist/styles.css': css, 'index.html': html };
+}
+
+module.exports = { build, SCRIPTS };
+if (require.main === module) {
+  fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
+  for (const [file, text] of Object.entries(build())) { fs.writeFileSync(path.join(root, file), text); console.log(`${file}: ${Math.round(text.length / 1024)} КБ`); }
+}

@@ -6,6 +6,25 @@
   const { money, clock } = Trace.helpers;
   const box = document.getElementById('graph-box');
   let view = null, steps = [], run = 0, entering = 0;
+  let last = null, shown = null, waiting = [], tries = 0, timer = 0;
+
+  // Библиотека графа большая, поэтому загружается после первого экрана. Зависшую загрузку повторяем.
+  function loadLibrary() {
+    if (window.cytoscape || timer) return;
+    const script = document.createElement('script'), attempt = ++tries;
+    const next = () => { if (attempt !== tries || window.cytoscape) return; clearTimeout(timer); timer = 0; if (tries % 3) loadLibrary(); else if (last) box.textContent = 'Граф не загрузился. Проверьте интернет и обновите страницу.'; };
+    script.src = `vendor/cytoscape.min.js${attempt > 1 ? `?again=${attempt}` : ''}`;
+    script.onload = ready; script.onerror = next;
+    timer = setTimeout(next, 8000 * attempt);
+    document.head.append(script);
+  }
+  function ready() {
+    clearTimeout(timer); timer = 0;
+    if (view || !last) return;
+    render(last);
+    if (shown !== null) showStep(shown);
+    waiting.splice(0).forEach((go) => go());
+  }
 
   const styles = (c) => [
     { selector: 'node', style: { 'background-color': c.paper, 'border-width': 6, 'border-color': c.low, label: 'data(label)', width: 24, height: 24, 'font-size': 14, 'font-family': FONT, 'font-weight': 500, color: c.ink, 'text-valign': 'bottom', 'text-margin-y': 8, 'text-background-color': c.paper, 'text-background-opacity': 0.9 } },
@@ -32,8 +51,17 @@
   }
 
   // labelAt: где стоит подпись перевода. above для цепочки в строку, right для цепочки столбиком.
-  function draw({ nodes, edges, positions, focus, labels, labelAt = '', onSelect }) {
+  function draw(data) {
     run++;
+    last = data; shown = null;
+    if (window.cytoscape) { render(data); return; }
+    box.classList.add('loading');
+    box.textContent = 'Граф загружается…';
+    loadLibrary();
+  }
+
+  function render({ nodes, edges, positions, focus, labels, labelAt = '', onSelect }) {
+    if (box.classList.contains('loading')) { box.classList.remove('loading'); box.textContent = ''; }
     clearTimeout(entering); entering = 0;
     view?.destroy();
     const place = positions ?? {}, high = Trace.config.levels.high;
@@ -89,12 +117,14 @@
   }
 
   function focus(id) {
+    if (last) last.focus = id;
     view?.nodes().removeClass('focus');
     if (view) pulse(view.getElementById(id).addClass('focus'));
   }
 
   // Показать состояние после первых n переводов.
   function showStep(n) {
+    shown = n;
     if (!view) return;
     settle();
     const done = steps.slice(0, n), reached = new Set([steps[0]?.from, ...done.flatMap((t) => [t.from, t.to])]);
@@ -110,6 +140,7 @@
     stop();
     const mine = run, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     showStep(from);
+    if (!view) { await new Promise((go) => waiting.push(go)); if (mine !== run) return false; }
     for (let i = from; i < steps.length; i++) {
       const a = view.getElementById(steps[i].from), b = view.getElementById(steps[i].to);
       a.removeClass('waiting');
@@ -132,8 +163,8 @@
   const setSteps = (list) => { steps = list; };
   const repaint = () => view?.style(styles(palette()));
   // Для отчёта граф всегда рисуется светлым.
-  const image = () => { settle(); view.style(styles(LIGHT)); const wait = view.elements('.waiting'); wait.removeClass('waiting'); const png = view.png({ full: true, scale: 2, bg: '#ffffff' }); wait.addClass('waiting'); repaint(); return png; };
+  const image = () => { if (!view) return ''; settle(); view.style(styles(LIGHT)); const wait = view.elements('.waiting'); wait.removeClass('waiting'); const png = view.png({ full: true, scale: 2, bg: '#ffffff' }); wait.addClass('waiting'); repaint(); return png; };
   new ResizeObserver(() => { if (view && box.clientWidth) { view.resize(); fit(); } }).observe(box);
 
-  Trace.graphView = { draw, focus, setSteps, showStep, play, stop, repaint, image };
+  Trace.graphView = { loadLibrary, draw, focus, setSteps, showStep, play, stop, repaint, image };
 })((globalThis.Trace ??= {}));

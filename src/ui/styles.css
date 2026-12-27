@@ -287,6 +287,7 @@ kbd + kbd { margin-left: 0; }
 #graph-caption { margin: 4px 0 12px; color: var(--second); }
 #graph-box { height: clamp(320px, calc(100vh - 440px), 520px); border-radius: 24px; background: var(--paper); box-shadow: var(--shadow); }
 #graph-box.flat { height: 232px; }
+#graph-box.loading { display: grid; place-items: center; padding: 24px; color: var(--second); text-align: center; }
 .player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; }
 .player .button { min-width: 224px; }
 .player input { flex: 0 1 176px; height: 44px; accent-color: var(--ink); }

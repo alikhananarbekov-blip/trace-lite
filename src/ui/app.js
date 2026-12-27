@@ -233,4 +233,6 @@
   if (saved) openText(saved.text, saved.name, true);
   if (saved && savedCrypto) openCrypto(savedCrypto.text, savedCrypto.name, true);
   route();
+  if (window.earlyDemo && !saved) openText(Trace.demoCsv, 'transactions.csv');
+  Trace.graphView.loadLibrary();
 })((globalThis.Trace ??= {}));
