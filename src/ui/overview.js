@@ -1,0 +1,91 @@
+// Первый экран с живым примером и вкладка «Обзор»: главный вывод и три схемы, с которых начать.
+(function (Trace) {
+  const { state, $, esc, day, link, icon } = Trace.ui;
+  const { number, money, plural } = Trace.helpers;
+
+  // С чего начать: самая крупная схема каждого вида, не больше трёх.
+  function firstCases(schemes) {
+    const byType = new Map();
+    for (const s of [...schemes].sort((a, b) => b.amount - a.amount)) if (!byType.has(s.type)) byType.set(s.type, s);
+    return [...byType.values()].slice(0, 3);
+  }
+
+  function period(transactions) {
+    const times = transactions.map((t) => t.time), first = times.reduce((a, b) => Math.min(a, b)), last = times.reduce((a, b) => Math.max(a, b));
+    const a = day(first), b = day(last), sameMonth = a.split(' ')[1] === b.split(' ')[1];
+    return `${a === b ? a : sameMonth ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`} ${new Date(last).getUTCFullYear()}`;
+  }
+
+  const LEVELS = [['high', 'высокий риск'], ['medium', 'средний'], ['low', 'низкий']];
+  const countBy = (list, level) => list.filter((x) => x.level === level).length;
+
+  function totalsHtml() {
+    const { transactions, schemes, total } = state.result;
+    return `<section class="box feature totals"><h2>Операции</h2>
+      <dl><div><dt>всего</dt><dd>${number.format(transactions.length)}</dd></div><div><dt>${plural(schemes.length, 'схема', 'схемы', 'схем')} найдено</dt><dd>${number.format(schemes.length)}</dd></div><div><dt>общая сумма</dt><dd>${number.format(Math.round(total / 1e5) / 10)} млн ₸</dd></div></dl>
+      <div class="tiles">${LEVELS.map(([level, name]) => `<button type="button" data-action="show-level" data-of="transactions" data-name="${level}"><span class="risk ${level}">${number.format(countBy(transactions, level))}</span>${name}</button>`).join('')}</div></section>`;
+  }
+
+  // Столбик это день. Если файл длинный, в столбик попадает несколько дней.
+  function daysHtml() {
+    const DAY = 86400000, list = state.result.transactions, days = list.map((t) => Math.floor(t.time / DAY));
+    const first = days.reduce((a, b) => Math.min(a, b)), last = days.reduce((a, b) => Math.max(a, b)), size = Math.ceil((last - first + 1) / 31);
+    const bars = Array.from({ length: Math.ceil((last - first + 1) / size) }, (_, i) => ({ from: first + i * size, all: 0, hot: 0 }));
+    list.forEach((t, i) => { const bar = bars[Math.floor((days[i] - first) / size)]; bar.all++; if (t.level === 'high') bar.hot++; });
+    const top = Math.max(...bars.map((b) => b.all)), peak = bars.reduce((a, b) => (b.hot > a.hot ? b : a));
+    const name = (b) => (size === 1 ? day(b.from * DAY) : `${day(b.from * DAY)} – ${day(Math.min(last, b.from + size - 1) * DAY)}`);
+    const height = (n) => `style="height:${(n / top) * 100}%"`;
+    return `<section class="box days"><h2>Операции по дням</h2><ol class="bars-row">${bars.map((b, i) => `<li class="${b === peak && b.hot ? 'peak ' : ''}${i < bars.length / 3 ? 'first' : i > (bars.length * 2) / 3 ? 'last' : ''}">${b.all > b.hot ? `<i ${height(b.all - b.hot)}></i>` : ''}${b.hot ? `<i class="hot" ${height(b.hot)}></i>` : ''}<span>${name(b)}: ${b.hot} из ${b.all}</span></li>`).join('')}</ol>
+      <div class="axis"><span>${day(first * DAY)}</span><span>${day(last * DAY)}</span></div><div class="legend"><span class="hot">высокий риск</span><span>остальные</span></div></section>`;
+  }
+
+  function levelsHtml() {
+    const { accounts } = state.result, R = 60, length = 2 * Math.PI * R, GAP = 4;
+    let from = 0;
+    const arcs = LEVELS.map(([level]) => {
+      const part = (countBy(accounts, level) / accounts.length) * length, at = from;
+      from += part;
+      return part ? `<circle cx="74" cy="74" r="${R}" stroke="var(--${level})" stroke-dasharray="${Math.max(1, part - GAP)} ${length}" stroke-dashoffset="${-at}"/>` : '';
+    }).join('');
+    const high = countBy(accounts, 'high');
+    return `<section class="box levels"><h2>Счета по риску</h2><div class="ring"><svg viewBox="0 0 148 148" role="img" aria-label="${LEVELS.map(([l, n]) => `${n}: ${countBy(accounts, l)}`).join(', ')}">${arcs}</svg><p><b>${number.format(high)}</b>из ${number.format(accounts.length)}<br>высокий</p></div>
+      <button type="button" class="button" data-action="show-level" data-of="accounts" data-name="${high ? 'high' : 'all'}">Открыть счета</button></section>`;
+  }
+
+  function render() {
+    const { transactions, accounts, schemes, total } = state.result;
+    const high = transactions.filter((t) => t.level === 'high').length;
+    $('verdict').textContent = high
+      ? `${number.format(high)} ${plural(high, 'операцию', 'операции', 'операций')} из ${number.format(transactions.length)} стоит проверить`
+      : 'Операций с высоким риском не найдено';
+    $('verdict-text').textContent = `${number.format(accounts.length)} ${plural(accounts.length, 'счёт', 'счёта', 'счетов')}, ${money(total)}, ${period(transactions)}`;
+    const q = state.quality;
+    $('verdict-quality').hidden = !q;
+    if (q) $('verdict-quality').innerHTML = `По разметке в файле: найдено ${q.found.length} из ${q.found.length + q.missed.length} подозрительных, отмечено зря ${q.falseAlarm.length}. <a href="#method">Подробнее</a>`;
+    const [main, ...rest] = firstCases(schemes);
+    $('board-cards').innerHTML = totalsHtml() + daysHtml() + levelsHtml() + (!main ? '' : `
+      <article class="box lead-case">
+        <header><div><h2>${esc(main.title)}</h2><p>${esc(main.summary)}</p></div><a class="button primary" href="${link.scheme(main.id, true)}">Показать путь денег</a></header>
+        <div id="lead-route"></div>
+      </article>
+      ${rest.map((s) => `<a class="box next-case" href="${link.scheme(s.id)}">${Trace.glyph(s)}<h2>${esc(s.title)}</h2><p>${esc(Trace.advice[s.type].about)}</p><p><span>${day(s.transactions[0].tx.time)}</span><strong>${money(s.amount)}</strong></p></a>`).join('')}
+      <a class="box next-case add" href="#graph/crypto">${icon('plus')}<h2>Связь с криптой</h2><p>Добавьте файл с крипто-переводами, чтобы увидеть, на какие кошельки могли уйти деньги.</p></a>`);
+    if (main) Trace.routeMap($('lead-route'), main);
+  }
+
+  // На первом экране настоящая цепочка из демо-данных, посчитанная той же программой.
+  function renderExample() {
+    if ($('example').dataset.ready) return;
+    const result = Trace.analyze(Trace.parseCsv(Trace.demoCsv).transactions);
+    const chain = result.schemes.filter((s) => s.type === 'chain').sort((a, b) => b.amount - a.amount)[0];
+    if (!chain) return;
+    $('example').dataset.ready = '1';
+    const high = result.transactions.filter((t) => t.level === 'high').length;
+    $('example-title').textContent = `Пример: ${chain.title.toLowerCase()}`;
+    $('example-text').textContent = chain.summary.split(':')[0] + '.';
+    $('example-stats').innerHTML = [['операций в демо-данных', result.transactions.length], ['с высоким риском', high], [`${plural(result.schemes.length, 'схема', 'схемы', 'схем')} найдено`, result.schemes.length]].map(([k, v]) => `<div><dt>${k}</dt><dd>${number.format(v)}</dd></div>`).join('');
+    Trace.routeMap($('example'), chain, { accounts: new Map(result.accounts.map((a) => [a.id, a])), big: true });
+  }
+
+  Trace.overview = { render, renderExample };
+})((globalThis.Trace ??= {}));

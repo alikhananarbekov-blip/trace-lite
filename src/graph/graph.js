@@ -1,0 +1,96 @@
+// Граф: соседи счёта, группы связанных счетов и расположение узлов. Рисует его src/ui/graph-view.js.
+(function (Trace) {
+  // Переводы между одной парой счетов складываются в одну стрелку.
+  function mergeEdges(transactions) {
+    const edges = new Map();
+    for (const tx of transactions) {
+      const key = `${tx.from}>${tx.to}`;
+      const e = edges.get(key) ?? { id: key, from: tx.from, to: tx.to, count: 0, amount: 0, score: 0, first: tx.time };
+      e.count++; e.amount += tx.amount; e.score = Math.max(e.score, tx.score); e.first = Math.min(e.first, tx.time);
+      edges.set(key, e);
+    }
+    return [...edges.values()];
+  }
+
+  // Счёт и его соседи на 1–2 шага. Если узлов слишком много, остаются самые рискованные.
+  function neighbourhood(result, center, steps, limit = 45) {
+    const score = new Map(result.accounts.map((a) => [a.id, a.score]));
+    const links = new Map();
+    const link = (a, b) => (links.has(a) ? links.get(a).add(b) : links.set(a, new Set([b])));
+    result.transactions.forEach((t) => { link(t.from, t.to); link(t.to, t.from); });
+    const depth = new Map([[center, 0]]);
+    let hidden = 0, ring = [center];
+    for (let step = 1; step <= steps; step++) {
+      const next = [...new Set(ring.flatMap((id) => [...(links.get(id) ?? [])]))].filter((id) => !depth.has(id)).sort((a, b) => score.get(b) - score.get(a));
+      const shown = next.slice(0, Math.max(0, limit - depth.size));
+      hidden += next.length - shown.length;
+      shown.forEach((id) => depth.set(id, step));
+      ring = shown;
+    }
+    const edges = mergeEdges(result.transactions.filter((t) => depth.has(t.from) && depth.has(t.to)));
+    return { nodes: [...depth].map(([id, d]) => ({ id, depth: d, score: score.get(id) ?? 0 })), edges, hidden };
+  }
+
+  // Счета схемы стоят слева направо по ходу денег, на узком экране сверху вниз. Круг рисуется кругом.
+  // side и note нужны счетам, у которых подпись с суммой стоит сбоку, а не под кружком.
+  function schemeLayout(scheme, vertical = false) {
+    const { money, clock } = Trace.helpers;
+    const list = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time);
+    const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))], positions = {};
+    const row = (i, n, gap) => (i - (n - 1) / 2) * gap;
+    if (scheme.type === 'loop') {
+      ids.forEach((id, i) => {
+        const angle = (i / ids.length) * 2 * Math.PI - Math.PI / 2;
+        positions[id] = { x: (vertical ? 110 : 190) * Math.cos(angle), y: 120 * Math.sin(angle) };
+      });
+      return positions;
+    }
+    if (scheme.type === 'chain') { ids.forEach((id, i) => { positions[id] = vertical ? { x: 0, y: i * 92, side: 'beside' } : { x: i * 148, y: 0 }; }); return positions; }
+    // Много отправителей слева, сборщик в середине, справа счёт, куда ушли деньги.
+    if (scheme.type === 'collector') {
+      const out = list[list.length - 1], incoming = list.slice(0, -1).filter((t, i, all) => all.findIndex((x) => x.from === t.from) === i);
+      incoming.forEach((t, i) => { positions[t.from] = { x: 0, y: row(i, incoming.length, 34), side: 'left', note: money(t.amount) }; });
+      positions[out.from] = { x: vertical ? 130 : 260, y: 0 };
+      positions[out.to] = { x: vertical ? 230 : 440, y: 0 };
+      return positions;
+    }
+    // Один счёт слева, получатели столбиком справа.
+    if (scheme.type === 'nightBurst' || scheme.type === 'cardJump') {
+      positions[list[0].from] = { x: 0, y: 0 };
+      list.forEach((t, i) => { positions[t.to] = { x: vertical ? 130 : 260, y: row(i, list.length, 52), side: 'right', note: `${money(t.amount)}, ${clock(t.time)}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}` }; });
+      return positions;
+    }
+    const column = new Map();
+    for (const t of list) {
+      if (!column.has(t.from)) column.set(t.from, 0);
+      column.set(t.to, Math.max(column.get(t.to) ?? 0, column.get(t.from) + 1));
+    }
+    const columns = new Map();
+    ids.forEach((id) => { const c = column.get(id); columns.set(c, [...(columns.get(c) ?? []), id]); });
+    for (const [c, members] of columns) members.forEach((id, i) => { positions[id] = vertical ? { x: row(i, members.length, 150), y: c * 112, side: 'beside' } : { x: c * 196, y: row(i, members.length, 100) }; });
+    return positions;
+  }
+
+  // Группы: счета, связанные между собой операциями высокого риска (связные компоненты).
+  function findGroups(result) {
+    const parent = new Map();
+    const root = (id) => { while (parent.get(id) !== id) id = parent.get(id); return id; };
+    const risky = result.transactions.filter((t) => t.level === 'high');
+    for (const t of risky) {
+      for (const id of [t.from, t.to]) if (!parent.has(id)) parent.set(id, id);
+      parent.set(root(t.from), root(t.to));
+    }
+    const groups = new Map();
+    for (const t of risky) {
+      const key = root(t.from);
+      const g = groups.get(key) ?? { accounts: new Set(), schemes: new Set(), transactions: [], amount: 0 };
+      g.accounts.add(t.from).add(t.to); t.schemes.forEach((s) => g.schemes.add(s)); g.transactions.push(t); g.amount += t.amount;
+      groups.set(key, g);
+    }
+    return [...groups.values()].filter((g) => g.accounts.size > 2)
+      .sort((a, b) => b.accounts.size - a.accounts.size)
+      .map((g, i) => ({ id: `G${i + 1}`, accounts: [...g.accounts], schemes: [...g.schemes], transactions: g.transactions, amount: g.amount }));
+  }
+
+  Trace.graph = { mergeEdges, neighbourhood, schemeLayout, findGroups };
+})((globalThis.Trace ??= {}));

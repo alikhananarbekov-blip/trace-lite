@@ -1,0 +1,77 @@
+// Справка по счёту: собирает факты из расчёта в короткий текст. Языковая модель не используется,
+// поэтому справка не может придумать операцию или сумму.
+(function (Trace) {
+  const { money, plural } = Trace.helpers;
+
+  // Что проверить и как это может объясняться честно. Для каждого вида схемы.
+  const ADVICE = {
+    chain: {
+      about: 'Деньги быстро проходят через несколько счетов и почти не уменьшаются.',
+      check: ['Уточнить у владельца первого счёта, сам ли он отправил деньги', 'Проверить, связаны ли владельцы промежуточных счетов: телефон, адрес, устройство', 'Посмотреть, снимали ли деньги с последнего счёта наличными'],
+      honest: 'родственники или коллеги могли быстро передать деньги друг другу, например на общую покупку',
+    },
+    scatter: {
+      about: 'Счёт делит сумму между посредниками, а они собирают её в одном месте.',
+      check: ['Узнать, почему сумму разделили, а потом собрали на одном счёте', 'Проверить, кто открыл промежуточные счета и когда'],
+      honest: 'это могли быть расчёты внутри одной фирмы или бригады',
+    },
+    loop: {
+      about: 'Деньги проходят несколько счетов и возвращаются к отправителю.',
+      check: ['Запросить основание для каждого перевода: договор или счёт', 'Проверить, связаны ли участники круга между собой'],
+      honest: 'это мог быть возврат долга или отменённая сделка',
+    },
+    collector: {
+      about: 'Много людей переводят на один счёт, затем почти всё уходит одной операцией.',
+      check: ['Связаться с несколькими отправителями и узнать, за что они платили', 'Проверить, куда ушли собранные деньги'],
+      honest: 'это мог быть сбор на подарок, поездку или лечение',
+    },
+    splitting: {
+      about: 'Вместо одной крупной суммы идёт несколько чуть ниже круглого порога.',
+      check: ['Узнать, почему сумму отправили частями', 'Проверить, есть ли у получателя такие же серии от других людей'],
+      honest: 'у отправителя мог быть лимит на один перевод',
+    },
+    nightBurst: {
+      about: 'Ночью за несколько минут деньги уходят нескольким разным людям.',
+      check: ['Связаться с владельцем и узнать, он ли делал переводы', 'Проверить, с какого устройства вошли в приложение'],
+      honest: 'владелец мог сам раздать долги или быть в другом часовом поясе',
+    },
+    cardJump: {
+      about: 'Одной картой платят в двух городах быстрее, чем можно доехать или долететь.',
+      check: ['Уточнить у владельца, где находится карта', 'Проверить, была ли вторая оплата с физической картой'],
+      honest: 'картой мог пользоваться родственник, или магазин зарегистрирован в другом городе',
+    },
+  };
+
+  Trace.advice = ADVICE;
+
+  Trace.briefing = function (result, id) {
+    const account = result.accounts.find((a) => a.id === id);
+    const own = result.transactions.filter((t) => t.from === id || t.to === id);
+    const facts = [], checks = [], honest = [];
+    for (const schemeId of account.schemes) {
+      const scheme = result.schemes.find((s) => s.id === schemeId);
+      const role = scheme.accounts.find((a) => a.id === id);
+      const ids = scheme.transactions.map((h) => h.tx).filter((t) => t.from === id || t.to === id).map((t) => t.id);
+      facts.push({ title: scheme.title, text: role.role, transactions: ids, scheme: schemeId });
+      const advice = ADVICE[scheme.type];
+      if (role.points < 60) checks.push('Связаться с владельцем: возможно, его обманули');
+      else checks.push(...advice.check.slice(0, account.schemes.length > 1 ? 1 : 3));
+      honest.push(advice.honest);
+    }
+    if (!facts.length) {
+      const top = own.filter((t) => t.from === id).sort((a, b) => b.score - a.score)[0];
+      if (top && top.score >= 20) {
+        facts.push({ title: 'Необычная операция', text: top.reasons[0], transactions: [top.id] });
+        checks.push('Узнать, за что был этот перевод');
+        honest.push('это могла быть крупная покупка, например машина, техника или жильё');
+      }
+    }
+    const share = account.receivedTotal ? Math.round((account.sentTotal / account.receivedTotal) * 100) : null;
+    const flow = account.sentCount && account.receivedCount
+      ? `Получил ${money(account.receivedTotal)} и отправил ${money(account.sentTotal)}${share >= 80 && share <= 105 ? `: ${share}% денег прошли насквозь` : ''}.`
+      : account.sentCount
+        ? `Только отправлял: ${account.sentCount} ${plural(account.sentCount, 'операция', 'операции', 'операций')} на ${money(account.sentTotal)}.`
+        : `Только получал: ${account.receivedCount} ${plural(account.receivedCount, 'операция', 'операции', 'операций')} на ${money(account.receivedTotal)}.`;
+    return { account, flow, facts, checks: [...new Set(checks)].slice(0, 4), honest: [...new Set(honest)] };
+  };
+})((globalThis.Trace ??= {}));

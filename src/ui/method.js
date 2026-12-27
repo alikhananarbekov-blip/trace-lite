@@ -1,0 +1,36 @@
+// Вкладка «Как считаем»: правила из config.js, проверка точности и ограничения.
+(function (Trace) {
+  const { state, $, esc, transactionLink } = Trace.ui;
+  const { number } = Trace.helpers;
+  const NAMES = { chain: 'Цепочка посредников', scatter: 'Раздали и собрали', loop: 'Деньги по кругу', collector: 'Сборщик переводов', splitting: 'Дробление суммы', nightBurst: 'Ночная серия', cardJump: 'Карта в двух городах' };
+
+  const share = (v) => (v === null ? 'нет данных' : `${number.format(v)}%`);
+  const HEAD = '<th class="num">Верных среди отмеченных (precision)</th><th class="num">Найдено из всех (recall)</th><th class="num">Пропущено</th><th class="num">Отмечено зря</th>';
+  const cells = (s) => `<td class="num">${share(s.precision)}</td><td class="num">${share(s.recall)}</td><td class="num">${number.format(s.missed)}</td><td class="num">${number.format(s.falseAlarm)}</td>`;
+
+  // Если в загруженном файле есть разметка, показываем и ошибки, и пропуски со ссылками.
+  function ownFile(q) {
+    if (!q) return '';
+    const list = (title, items) => `<h3>${title}: ${items.length}</h3>${items.length ? `<p>${items.slice(0, 20).map((t) => transactionLink(t.id)).join(', ')}${items.length > 20 ? ` и ещё ${items.length - 20}` : ''}</p>` : ''}`;
+    return `<h3>По разметке в файле ${esc(state.fileName)}</h3><div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Наши правила</b></td>${cells({ precision: q.precision, recall: q.recall, missed: q.missed.length, falseAlarm: q.falseAlarm.length })}</tr></tbody></table></div>
+      ${list('Пропустили', q.missed)}${list('Отметили зря', q.falseAlarm)}<h3>На учебных данных</h3>`;
+  }
+
+  Trace.renderMethod = function () {
+    const schemes = Object.entries(Trace.config.schemes).sort((a, b) => b[1].points - a[1].points);
+    $('method-schemes').innerHTML = schemes.map(([key, s]) => `<tr><td class="nowrap"><b>${NAMES[key]}</b></td><td>${esc(Trace.advice[key].about)}</td><td class="num">${s.points}</td></tr>`).join('');
+    const e = Trace.evaluation;
+    $('method-check').innerHTML = `${ownFile(state.quality)}
+      <p>Мы создали ${e.months} учебных месяцев, ${number.format(e.operations)} операций, где заранее известно, что подозрительно. Среди них есть зарплаты, сборы на подарок, крупные покупки и поездки.</p>
+      <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody>
+        <tr><td><b>Наши правила</b></td>${cells(e.rules)}</tr>
+        <tr><td>Только модель</td>${cells(e.model)}</tr></tbody></table></div>
+      <h3>Сколько операций каждой схемы находят правила</h3>
+      <ul class="bars">${Object.entries(e.schemes).sort((a, b) => b[1].recall - a[1].recall).map(([key, s]) => `<li><span>${NAMES[key]}</span><i><em style="width:${s.recall}%"></em></i><b>${number.format(s.recall)}%</b></li>`).join('')}</ul>
+      <p class="muted">Учебные данные создали мы сами, поэтому на настоящих результат будет другим. Чаще всего теряются цепочки, где деньги лежали на счёте дольше часа.</p>`;
+    const c = Trace.config.crypto;
+    $('method-crypto').innerHTML = `<p>Номера счёта в крипто-файле нет, поэтому программа ищет совпадение: на счёт пришли деньги, и не позже чем через ${c.window / 3600000} часа на кошельке появилось от ${number.format(c.keep * 100)}% этой суммы. Связь показывается, если случайно она нашлась бы не чаще чем в ${number.format(c.maxChance * 100)}% случаев. На оценку риска она не влияет.</p>
+      <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Связи с кошельками</b></td>${cells(e.crypto)}</tr></tbody></table></div>
+      <p class="muted">Проверено на тех же учебных месяцах. Теряются покупки с большой задержкой или комиссией.</p>`;
+  };
+})((globalThis.Trace ??= {}));
