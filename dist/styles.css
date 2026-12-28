@@ -345,7 +345,7 @@ kbd + kbd { margin-left: 0; }
 
 /* Как считается оценка */
 .method { max-width: 1000px; padding: 40px; }
-.method h2 { margin: 48px 0 12px; } .method h2:first-child { margin-top: 0; }
+.method h2 { margin: 48px 0 12px; } .method h1 + h2 { margin-top: 0; }
 .method p, .method li { max-width: 44em; } .method .table-wrap { margin-top: 16px; border: 1px solid var(--hair); border-radius: 16px; box-shadow: none; }
 .method .table-wrap + .muted { margin-top: 12px; } .method h3 { margin: 24px 0 8px; } .method ul:not(.bars) { padding-left: 20px; }
 .compare th { white-space: normal; vertical-align: bottom; }
@@ -404,7 +404,7 @@ kbd + kbd { margin-left: 0; }
   .hero h1 { font-size: 40px; line-height: 44px; } .hero > p { margin-top: 16px; font-size: 16px; line-height: 24px; } .hero .row { margin-top: 24px; } .hero .button { width: 100%; } .hero dl { margin-top: 24px; gap: 12px 24px; } .hero dd { font-size: 24px; line-height: 32px; }
   .board { grid-template-columns: minmax(0, 1fr); gap: 12px; } .board .box.box { grid-column: 1; }
   .lead-case .button { width: 100%; } .totals dd { font-size: 28px; line-height: 36px; } .tiles button { padding: 12px; }
-  .cases { position: static; } #case-list { max-height: 224px; } #case-list:has(.crypto-start) { max-height: none; }
+  .cases { position: static; } #case-list { max-height: 168px; } #case-list:has(.crypto-start) { max-height: none; }
   /* Объяснение открывается поверх страницы, а не под длинной таблицей. */
   .card { display: none; }
   .sheet { overflow: hidden; }
@@ -421,11 +421,20 @@ kbd + kbd { margin-left: 0; }
   .toolbar .switch { width: 100%; } .toolbar .switch button { flex: 1; }
   .toolbar input { flex: 1 1 160px; max-width: none; margin: 0; }
   .filters { flex-wrap: nowrap; max-width: calc(100% + 24px); margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
-  .player .button { width: 100%; } .player input { flex: 1 1 100%; } #graph-box { height: 440px; }
+  /* Кнопка показа и шаг стоят над графом, чтобы всё движение денег помещалось на один экран. */
+  .graph-main { display: flex; flex-direction: column; scroll-margin-top: 12px; }
+  .player { order: 1; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 12px; } .player .button { flex: none; min-width: 0; } .player input { flex: 1 1 96px; min-width: 0; } .player output { flex: 1 1 100%; min-height: 40px; }
+  #graph-box { order: 2; flex: none; height: clamp(360px, calc(100svh - 284px), 440px); } #graph-caption { order: 3; margin: 12px 0 0; }
+  .graph-main > :is(.open-card, .legend, .table-wrap) { order: 4; }
   .stats { gap: 12px 32px; } .stats dd { font-size: 24px; line-height: 28px; } .data-head input { max-width: none; }
   .bars li { grid-template-columns: 1fr 64px; } .bars i { grid-column: 1 / -1; grid-row: 2; }
 }
 /* Узкий телефон: в шапке остаётся место для кнопок, название видно на первом экране. */
+@media (max-width: 600px) {
+  .scheme-table, .scheme-table tbody { display: block; } .scheme-table thead { display: none; }
+  .scheme-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 16px; } .scheme-table tr + tr { border-top: 1px solid var(--hair); }
+  .scheme-table td { padding: 0; border: 0; } .scheme-table td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; } .scheme-table .num::before { content: 'баллы '; color: var(--second); }
+}
 @media (max-width: 420px) {
   .side:has(#marked:not([hidden])) .brand { width: 32px; overflow: hidden; } .brand svg { flex: none; }
   .side, [data-view=start] .side { gap: 4px; } .side-file { gap: 4px; } .side-file .button { padding: 8px 10px; }

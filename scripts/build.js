@@ -8,6 +8,7 @@ const SCRIPTS = [
   ...['config', 'csv', 'helpers', 'schemes', 'signals', 'forest', 'score', 'briefing', 'quality'].map((f) => `src/risk/${f}`),
   'src/crypto/links', 'src/graph/graph', 'src/ai/explain',
   ...[
+    'search',
     'common',
     'motion',
     'glyph',

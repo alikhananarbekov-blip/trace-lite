@@ -52,7 +52,14 @@
       )
     ).join('') || '<p class="muted">Ничего не найдено. Можно открыть любой счёт по номеру.</p>';
     const current = $('case-list').querySelector('[aria-current=true]'), box = $('case-list');
-    if (current) box.scrollTop = Math.max(0, current.offsetTop - box.offsetTop - box.clientHeight / 2);
+    if (current) box.scrollTop += current.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2;
+  }
+
+  // На телефоне список стоит над графом. Когда выбрана схема или счёт, экран сам переходит к графу.
+  function bringUp(atOnce) {
+    if (!narrow.matches || document.body.classList.contains('sheet')) return;
+    const still = atOnce || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.querySelector('.graph-main').scrollIntoView({ block: 'start', behavior: still ? 'instant' : 'smooth' });
   }
 
   // ---------- Справка справа ----------
@@ -285,6 +292,7 @@
 
   Trace.investigation = {
     begin,
+    bringUp,
     showPath,
     pick,
     accountHtml,

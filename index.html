@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="dist/styles.css?v=accc6e14">
-  <script id="program" src="dist/app.js?v=ef3b4a3a" defer></script>
+  <link rel="stylesheet" href="dist/styles.css?v=f0353f03">
+  <script id="program" src="dist/app.js?v=51508d5f" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
     addEventListener('click', (e) => { if (!window.Trace?.started && e.target.closest?.('[data-action=demo]')) window.earlyDemo = true; });
@@ -93,7 +93,7 @@
           <button type="button" data-kind="accounts">Счета</button>
         </div>
         <div class="filters" id="risk-level" role="group" aria-label="Уровень риска"></div>
-        <input type="search" id="risk-search" placeholder="Операция или счёт" aria-label="Поиск по рискам">
+        <input type="search" id="risk-search" placeholder="Номер или сумма" aria-label="Поиск по рискам">
         <button type="button" class="button" data-action="download-results">Скачать results.csv</button>
       </div>
       <div class="split">
@@ -156,7 +156,7 @@
       <h1 class="hidden">Данные</h1>
       <div class="box data-head">
         <dl class="stats" id="stats"></dl>
-        <input type="search" id="data-search" placeholder="Операция, счёт или город" aria-label="Поиск по операциям">
+        <input type="search" id="data-search" placeholder="Номер, город или сумма" aria-label="Поиск по операциям">
       </div>
       <div id="problems"></div>
       <div class="table-wrap"><table id="data-table"></table></div>
@@ -167,7 +167,7 @@
       <h1 class="hidden">Как считаем</h1>
       <h2>Как появляется оценка</h2>
       <p>Оценку 70 и выше даёт только схема, то есть картина из нескольких операций. Одна странность, например крупная сумма или ночное время, поднимает риск максимум до 65. Поэтому город, возраст счёта или канал никогда не становятся единственной причиной высокого риска.</p>
-      <div class="table-wrap"><table><thead><tr><th>Схема</th><th>Что в ней подозрительно</th><th class="num">Баллы</th></tr></thead><tbody id="method-schemes"></tbody></table></div>
+      <div class="table-wrap"><table class="scheme-table"><thead><tr><th>Схема</th><th>Что в ней подозрительно</th><th class="num">Баллы</th></tr></thead><tbody id="method-schemes"></tbody></table></div>
       <h2>Второе мнение модели</h2>
       <p>Рядом с правилами работает модель Isolation Forest. Она не знает наших правил и ищет операции, непохожие на остальные. На оценку риска модель не влияет: она подсказывает, где правила могли что-то пропустить.</p>
       <h2>Насколько это точно</h2>

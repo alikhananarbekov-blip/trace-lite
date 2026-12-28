@@ -39,12 +39,6 @@
     risk: (id) => `#risks/${encodeURIComponent(id)}`,
   };
 
-  // Поиск по словам: «ACC0217 → ACC0223» находит операцию между этими счетами.
-  function matcher(query) {
-    const words = query.toLowerCase().split(/[\s→]+/).filter(Boolean);
-    return (text) => { const low = text.toLowerCase(); return words.every((w) => low.includes(w)); };
-  }
-
   // Цвета для графа и карты месяца берутся из styles.css, поэтому они меняются вместе с темой.
   const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 
@@ -138,7 +132,6 @@
     sortHead,
     nextSort,
     compare,
-    matcher,
     pager,
     download,
     sheet,

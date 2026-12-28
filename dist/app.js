@@ -1828,6 +1828,53 @@ if (globalThis.Trace?.started) return;
   };
 })((globalThis.Trace ??= {}));
 
+// ===== src/ui/search.js =====
+// Поиск, который понимает номер так, как его набирают люди: русскими буквами, в русской раскладке,
+// с пробелом или без нулей. Сумму можно ввести с пробелами и без них.
+(function (Trace) {
+  const LOOKS = { а: 'a', в: 'b', е: 'e', ё: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x' };
+  const KEYS = Object.fromEntries([...'йцукенгшщзфывапролдячсмить'].map((letter, i) => [letter, 'qwertyuiopasdfghjklzxcvbnm'[i]]));
+  const swap = (text, map) => text.toLowerCase().replace(/[а-яё]/g, (letter) => map[letter] ?? letter);
+
+  // Русские буквы, похожие на латинские, считаются одинаковыми: «АСС0223» и «ACC0223».
+  const fold = (text) => swap(text, LOOKS);
+  // То же слово, если забыли переключить раскладку: «ФСС0223» вместо «ACC0223».
+  const forms = (text) => [...new Set([fold(text), swap(text, KEYS)])];
+
+  // Сумма целиком: «683000», «683 000» или «683 000 ₸».
+  function sumOf(query) {
+    const text = query.replace(/₸|тенге|тг\.?/gi, '').trim();
+    return /^(\d+|\d{1,3}(\s\d{3})+)([.,]\d{1,2})?$/.test(text) ? Number(text.replace(/\s/g, '').replace(',', '.')) : null;
+  }
+
+  // Ищет по словам: «ACC0217 → ACC0223» находит операцию между этими счетами.
+  function matcher(query) {
+    const words = query.split(/[\s→]+/).filter(Boolean).map(forms), sum = sumOf(query);
+    const onlySum = sum !== null && (/\s/.test(query.trim()) || /[₸т]/i.test(query));
+    return (text, ...sums) => {
+      if (sum !== null && sums.includes(sum)) return true;
+      if (onlySum) return false;
+      const low = fold(text);
+      return words.every((word) => word.some((form) => low.includes(form)));
+    };
+  }
+
+  // Номера, которые подходят к набранному: целиком в любом регистре, без нулей («ACC223») или одни цифры («223»).
+  function findIds(typed, ids) {
+    const list = [...ids], squeeze = (text) => text.replace(/[\s-]/g, '');
+    if (list.includes(typed)) return [typed];
+    const wanted = forms(squeeze(typed)), whole = list.filter((id) => wanted.includes(squeeze(fold(id))));
+    if (whole.length) return whole;
+    const cut = (text) => /^(\D*)0*(\d+)$/.exec(text)?.slice(1), parts = wanted.map(cut).filter(Boolean);
+    return list.filter((id) => {
+      const own = cut(squeeze(fold(id)));
+      return own && parts.some(([letters, digits]) => digits === own[1] && (!letters || letters === own[0]));
+    });
+  }
+
+  Trace.search = { matcher, findIds };
+})((globalThis.Trace ??= {}));
+
 // ===== src/ui/common.js =====
 // Общее состояние страницы и мелкие кусочки разметки.
 (function (Trace) {
@@ -1869,12 +1916,6 @@ if (globalThis.Trace?.started) return;
     wallet: (id) => `#graph/crypto/${encodeURIComponent(id)}`,
     risk: (id) => `#risks/${encodeURIComponent(id)}`,
   };
-
-  // Поиск по словам: «ACC0217 → ACC0223» находит операцию между этими счетами.
-  function matcher(query) {
-    const words = query.toLowerCase().split(/[\s→]+/).filter(Boolean);
-    return (text) => { const low = text.toLowerCase(); return words.every((w) => low.includes(w)); };
-  }
 
   // Цвета для графа и карты месяца берутся из styles.css, поэтому они меняются вместе с темой.
   const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
@@ -1969,7 +2010,6 @@ if (globalThis.Trace?.started) return;
     sortHead,
     nextSort,
     compare,
-    matcher,
     pager,
     download,
     sheet,
@@ -2950,7 +2990,14 @@ if (globalThis.Trace?.started) return;
       )
     ).join('') || '<p class="muted">Ничего не найдено. Можно открыть любой счёт по номеру.</p>';
     const current = $('case-list').querySelector('[aria-current=true]'), box = $('case-list');
-    if (current) box.scrollTop = Math.max(0, current.offsetTop - box.offsetTop - box.clientHeight / 2);
+    if (current) box.scrollTop += current.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2;
+  }
+
+  // На телефоне список стоит над графом. Когда выбрана схема или счёт, экран сам переходит к графу.
+  function bringUp(atOnce) {
+    if (!narrow.matches || document.body.classList.contains('sheet')) return;
+    const still = atOnce || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.querySelector('.graph-main').scrollIntoView({ block: 'start', behavior: still ? 'instant' : 'smooth' });
   }
 
   // ---------- Справка справа ----------
@@ -3183,6 +3230,7 @@ if (globalThis.Trace?.started) return;
 
   Trace.investigation = {
     begin,
+    bringUp,
     showPath,
     pick,
     accountHtml,
@@ -3335,13 +3383,13 @@ if (globalThis.Trace?.started) return;
     markButton,
     sortHead,
     compare,
-    matcher,
     pager,
     sheet,
     closeButton,
     PAGE
   } = Trace.ui;
   const { money, number } = Trace.helpers;
+  const { matcher } = Trace.search;
   const UNUSUAL = 95;
   const FILTERS = [
     ['all', 'Все'],
@@ -3368,7 +3416,7 @@ if (globalThis.Trace?.started) return;
       : '';
     const found = matcher($('data-search').value);
     const list = transactions.filter(
-      (t) => found(`${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`)
+      (t) => found(`${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`, t.amount)
     ).sort((a, b) => compare(a, b, sort));
     const rows = list.slice(state.dataPage * PAGE, (state.dataPage + 1) * PAGE);
     const head = (key, label, numeric) => sortHead(key, label, sort, 'sort-data', numeric);
@@ -3381,7 +3429,7 @@ if (globalThis.Trace?.started) return;
   function riskList() {
     const found = matcher($('risk-search').value), byModel = state.level === 'unusual' && state.riskSort.key === 'score';
     return state.result[state.kind].filter(fits(state.level))
-      .filter((x) => found(`${x.id} ${x.from ?? ''} ${x.to ?? ''}`))
+      .filter((x) => found(`${x.id} ${x.from ?? ''} ${x.to ?? ''}`, x.amount, x.receivedTotal, x.sentTotal))
       .sort(
         (a, b) =>
           (byModel ? b.unusual - a.unusual : compare(a, b, state.riskSort)) ||
@@ -3535,7 +3583,7 @@ if (globalThis.Trace?.started) return;
 // ===== src/ui/app.js =====
 // Загрузка файла, адреса страниц и все события.
 (function (Trace) {
-  const { state, $, download, nextSort, sheet, link } = Trace.ui;
+  const { state, $, esc, download, nextSort, sheet, narrow, link } = Trace.ui;
   const { tables, overview, investigation } = Trace;
   const VIEWS = ['overview', 'risks', 'graph', 'data', 'method'];
   const { number } = Trace.helpers;
@@ -3665,6 +3713,7 @@ if (globalThis.Trace?.started) return;
     });
     if (view !== 'graph') Trace.graphView.stop();
     if (changed) { window.scrollTo(0, 0); Trace.motion.arrive($(`panel-${view}`)); }
+    return changed;
   }
 
   function openGraph(kind, id, play) {
@@ -3708,10 +3757,10 @@ if (globalThis.Trace?.started) return;
     try { parts = location.hash.slice(1).split('/').map(decodeURIComponent); } catch { /* испорченный адрес откроет начало */ }
     const [view, a, b, play] = parts;
     if (!state.result || !VIEWS.includes(view)) { show('start'); overview.renderExample(); Trace.motion.slideMenu(); return; }
-    show(view);
+    const changed = show(view);
     if (view === 'overview') { overview.render(); Trace.motion.countUp('.totals dd, .tiles .risk, .ring b'); }
     if (view === 'risks') { if (a) openRisk(a); else tables.renderRisks(); }
-    if (view === 'graph') openGraph(a, b, play === 'play');
+    if (view === 'graph') { openGraph(a, b, play === 'play'); if (b) investigation.bringUp(changed); }
     if (view === 'data') { tables.renderData(); Trace.motion.countUp('#stats dd'); }
     if (view === 'method') Trace.renderMethod();
     Trace.motion.slideMenu();
@@ -3727,13 +3776,18 @@ if (globalThis.Trace?.started) return;
 
   // Можно ввести номер целиком в любом регистре или только цифры: 137 найдёт ACC0137.
   function findAccount(typed) {
-    const ids = [...state.accounts.keys()], bare = (text) => /0*(\d+)$/.exec(text)?.[1];
-    let found = state.accounts.has(typed) ? [typed] : ids.filter((id) => id.toLowerCase() === typed.toLowerCase());
-    if (!found.length && /^\d+$/.test(typed)) found = ids.filter((id) => bare(id) === bare(typed));
-    if (found.length === 1) go(link.account(found[0]));
-    else $('account-note').textContent = found.length
-      ? `Подходят несколько счетов: ${found.slice(0, 4).join(', ')}. Введите номер целиком.`
-      : `Счёта ${typed} нет в файле. Проверьте номер.`;
+    const found = Trace.search.findIds(typed, state.accounts.keys());
+    if (found.length === 1) {
+      if (narrow.matches) $('account-input').blur(); // клавиатура телефона не закрывает граф
+      go(link.account(found[0]));
+      return;
+    }
+    const operations = found.length ? [] : Trace.search.findIds(typed, state.transactions.keys());
+    $('account-note').innerHTML = found.length
+      ? `Подходят несколько счетов: ${found.slice(0, 4).map(esc).join(', ')}. Введите номер целиком.`
+      : operations.length === 1 && /\D/.test(typed)
+      ? `${esc(operations[0])} это номер операции. <a href="${esc(link.risk(operations[0]))}">Открыть операцию</a>`
+      : `Счёта ${esc(typed)} нет в файле. Проверьте номер.`;
   }
 
   // Для карты месяца.

@@ -1,6 +1,6 @@
 // Загрузка файла, адреса страниц и все события.
 (function (Trace) {
-  const { state, $, download, nextSort, sheet, link } = Trace.ui;
+  const { state, $, esc, download, nextSort, sheet, narrow, link } = Trace.ui;
   const { tables, overview, investigation } = Trace;
   const VIEWS = ['overview', 'risks', 'graph', 'data', 'method'];
   const { number } = Trace.helpers;
@@ -130,6 +130,7 @@
     });
     if (view !== 'graph') Trace.graphView.stop();
     if (changed) { window.scrollTo(0, 0); Trace.motion.arrive($(`panel-${view}`)); }
+    return changed;
   }
 
   function openGraph(kind, id, play) {
@@ -173,10 +174,10 @@
     try { parts = location.hash.slice(1).split('/').map(decodeURIComponent); } catch { /* испорченный адрес откроет начало */ }
     const [view, a, b, play] = parts;
     if (!state.result || !VIEWS.includes(view)) { show('start'); overview.renderExample(); Trace.motion.slideMenu(); return; }
-    show(view);
+    const changed = show(view);
     if (view === 'overview') { overview.render(); Trace.motion.countUp('.totals dd, .tiles .risk, .ring b'); }
     if (view === 'risks') { if (a) openRisk(a); else tables.renderRisks(); }
-    if (view === 'graph') openGraph(a, b, play === 'play');
+    if (view === 'graph') { openGraph(a, b, play === 'play'); if (b) investigation.bringUp(changed); }
     if (view === 'data') { tables.renderData(); Trace.motion.countUp('#stats dd'); }
     if (view === 'method') Trace.renderMethod();
     Trace.motion.slideMenu();
@@ -192,13 +193,18 @@
 
   // Можно ввести номер целиком в любом регистре или только цифры: 137 найдёт ACC0137.
   function findAccount(typed) {
-    const ids = [...state.accounts.keys()], bare = (text) => /0*(\d+)$/.exec(text)?.[1];
-    let found = state.accounts.has(typed) ? [typed] : ids.filter((id) => id.toLowerCase() === typed.toLowerCase());
-    if (!found.length && /^\d+$/.test(typed)) found = ids.filter((id) => bare(id) === bare(typed));
-    if (found.length === 1) go(link.account(found[0]));
-    else $('account-note').textContent = found.length
-      ? `Подходят несколько счетов: ${found.slice(0, 4).join(', ')}. Введите номер целиком.`
-      : `Счёта ${typed} нет в файле. Проверьте номер.`;
+    const found = Trace.search.findIds(typed, state.accounts.keys());
+    if (found.length === 1) {
+      if (narrow.matches) $('account-input').blur(); // клавиатура телефона не закрывает граф
+      go(link.account(found[0]));
+      return;
+    }
+    const operations = found.length ? [] : Trace.search.findIds(typed, state.transactions.keys());
+    $('account-note').innerHTML = found.length
+      ? `Подходят несколько счетов: ${found.slice(0, 4).map(esc).join(', ')}. Введите номер целиком.`
+      : operations.length === 1 && /\D/.test(typed)
+      ? `${esc(operations[0])} это номер операции. <a href="${esc(link.risk(operations[0]))}">Открыть операцию</a>`
+      : `Счёта ${esc(typed)} нет в файле. Проверьте номер.`;
   }
 
   // Для карты месяца.

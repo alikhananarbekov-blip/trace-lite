@@ -15,13 +15,13 @@
     markButton,
     sortHead,
     compare,
-    matcher,
     pager,
     sheet,
     closeButton,
     PAGE
   } = Trace.ui;
   const { money, number } = Trace.helpers;
+  const { matcher } = Trace.search;
   const UNUSUAL = 95;
   const FILTERS = [
     ['all', 'Все'],
@@ -48,7 +48,7 @@
       : '';
     const found = matcher($('data-search').value);
     const list = transactions.filter(
-      (t) => found(`${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`)
+      (t) => found(`${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`, t.amount)
     ).sort((a, b) => compare(a, b, sort));
     const rows = list.slice(state.dataPage * PAGE, (state.dataPage + 1) * PAGE);
     const head = (key, label, numeric) => sortHead(key, label, sort, 'sort-data', numeric);
@@ -61,7 +61,7 @@
   function riskList() {
     const found = matcher($('risk-search').value), byModel = state.level === 'unusual' && state.riskSort.key === 'score';
     return state.result[state.kind].filter(fits(state.level))
-      .filter((x) => found(`${x.id} ${x.from ?? ''} ${x.to ?? ''}`))
+      .filter((x) => found(`${x.id} ${x.from ?? ''} ${x.to ?? ''}`, x.amount, x.receivedTotal, x.sentTotal))
       .sort(
         (a, b) =>
           (byModel ? b.unusual - a.unusual : compare(a, b, state.riskSort)) ||

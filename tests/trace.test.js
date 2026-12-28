@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const Trace = require('../scripts/load.js');
+require('../src/ui/search.js');
 
 const file = (name) => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 const HEAD = 'transaction_id,timestamp,sender_account,receiver_account,amount,channel,city,sender_account_age_days';
@@ -105,6 +106,12 @@ test('круг, раздача со сбором, дробление и ночн
 test('карта в двух городах: 20 минут подозрительно, 8 часов нет', () => {
   assert.deepEqual(types(run(row('10:00', 'A', 'B', 5000, 'card'), row('10:20', 'A', 'C', 9000, 'card', 'Алматы'))), ['cardJump']);
   assert.deepEqual(types(run(row('10:00', 'A', 'B', 5000, 'card'), row('18:20', 'A', 'C', 9000, 'card', 'Алматы'))), []);
+  // Короткая поездка: Астана и Караганда за 40 минут подозрительно, за 3 часа нет.
+  assert.deepEqual(
+    types(run(row('10:00', 'A', 'B', 5000, 'card', 'Астана'), row('10:40', 'A', 'C', 9000, 'card', 'Караганда'))),
+    ['cardJump']
+  );
+  assert.deepEqual(types(run(row('10:00', 'A', 'B', 5000, 'card', 'Астана'), row('13:00', 'A', 'C', 9000, 'card', 'Караганда'))), []);
 });
 
 test('цепочка: 90 минут на шаг находится, порядок строк не важен, круг не считается дважды', () => {
@@ -273,12 +280,18 @@ test('справка ссылается только на операции эт�
   assert.equal(note.transactions.length, 13);
 });
 
-test('короткая поездка: Астана и Караганда за 40 минут подозрительно, за 3 часа нет', () => {
-  assert.deepEqual(
-    types(run(row('10:00', 'A', 'B', 5000, 'card', 'Астана'), row('10:40', 'A', 'C', 9000, 'card', 'Караганда'))),
-    ['cardJump']
-  );
-  assert.deepEqual(types(run(row('10:00', 'A', 'B', 5000, 'card', 'Астана'), row('13:00', 'A', 'C', 9000, 'card', 'Караганда'))), []);
+test('поиск понимает русские буквы, русскую раскладку, пробелы и сумму', () => {
+  const ids = demo.accounts.map((a) => a.id), find = (typed) => Trace.search.findIds(typed, ids);
+  for (const typed of ['ACC0223', 'acc0223', 'АСС0223', 'асс0223', 'ФСС0223', 'ACC 0223', 'ACC-0223', 'ACC223', '0223', '223']) assert.deepEqual(find(typed), ['ACC0223'], typed);
+  for (const typed of ['ACC9999', 'BCC0223', 'T000803', '', 'constructor']) assert.deepEqual(find(typed), [], typed);
+  const count = (query) => demo.transactions.filter((t) => Trace.search.matcher(query)(`${t.id} ${t.from} ${t.to} ${t.city}`, t.amount)).length;
+  assert.equal(count('АСС0223'), count('ACC0223'));
+  assert.equal(count('Т000803'), 1);
+  assert.equal(count(''), 1000);
+  assert.equal(count('астана'), demo.transactions.filter((t) => t.city === 'Астана').length);
+  const same = demo.transactions.filter((t) => t.amount === 683000).length;
+  assert.ok(same > 0);
+  for (const query of ['683000', '683 000', '683\u00a0000 ₸', '683000 тг']) assert.equal(count(query), same, query);
 });
 
 test('на графе видны все счета схемы и ни один не закрывает другой', () => {
