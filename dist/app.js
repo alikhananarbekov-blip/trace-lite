@@ -499,13 +499,13 @@ if (globalThis.Trace?.started) return;
             type: 'collector', title: 'Сборщик переводов', amount: total,
             summary: `${acc} собрал ${money(total)} от ${senders.length} разных людей, затем ${outs.length > 1 ? `за ${outs.length} ${plural(outs.length, 'перевод', 'перевода', 'переводов')} ` : ''}отправил ${away} на ${to.join(', ')}${maybe}.`,
             transactions: [
-              ...incoming.map((t) => ({ tx: t, points: points(cfg.points), text: `один из ${incoming.length} переводов от разных людей на ${acc}, затем почти все деньги ушли дальше${maybe}` })),
-              ...outs.map((t) => ({ tx: t, points: points(cfg.cashOutPoints), text: `вывод ${Math.round((t.amount / total) * 100)}% денег, собранных от ${senders.length} разных людей${maybe}` })),
+              ...incoming.map((t) => ({ tx: t, points: points(cfg.points), medium: calm, text: `один из ${incoming.length} переводов от разных людей на ${acc}, затем почти все деньги ушли дальше${maybe}` })),
+              ...outs.map((t) => ({ tx: t, points: points(cfg.cashOutPoints), medium: calm, text: `вывод ${Math.round((t.amount / total) * 100)}% денег, собранных от ${senders.length} разных людей${maybe}` })),
             ],
             accounts: [
-              ...senders.map((id) => ({ id, points: points(42), role: `перевёл деньги на счёт-сборщик ${acc}, возможно, пострадал` })),
-              { id: acc, points: points(90), role: `собрал ${money(total)} от ${senders.length} людей и сразу вывел${maybe}` },
-              ...to.map((id) => ({ id, points: points(74), role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}` })),
+              ...senders.map((id) => ({ id, points: points(42), medium: calm, role: `перевёл деньги на счёт-сборщик ${acc}, возможно, пострадал` })),
+              { id: acc, points: points(90), medium: calm, role: `собрал ${money(total)} от ${senders.length} людей и сразу вывел${maybe}` },
+              ...to.map((id) => ({ id, points: points(74), medium: calm, role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}` })),
             ],
           });
           break;
@@ -610,10 +610,10 @@ if (globalThis.Trace?.started) return;
           type: 'cardJump', title: 'Карта в двух городах', amount: b.amount,
           summary: `Картой ${acc} заплатили в городе ${a.city}, а через ${duration(gap)} в городе ${b.city}${way}.`,
           transactions: [
-            { tx: a, points: 45, text: `через ${duration(gap)} той же картой заплатили в другом городе: ${b.city}` },
-            { tx: b, points, text: `карта «переместилась»: ${a.city} → ${b.city} за ${duration(gap)}${way}` },
+            { tx: a, points: 45, medium: true, text: `через ${duration(gap)} той же картой заплатили в другом городе: ${b.city}` },
+            { tx: b, points, medium: km === null, text: `карта «переместилась»: ${a.city} → ${b.city} за ${duration(gap)}${way}` },
           ],
-          accounts: [{ id: acc, points, role: `карта сработала в двух городах за ${duration(gap)}, возможно, её данные украдены` }],
+          accounts: [{ id: acc, points, medium: km === null, role: `карта сработала в двух городах за ${duration(gap)}, возможно, её данные украдены` }],
         });
       }
     }
@@ -799,8 +799,8 @@ if (globalThis.Trace?.started) return;
     const signals = hits.some((h) => ['chain', 'scatter', 'loop'].includes(h.type)) ? allSignals.filter((s) => s.code !== 'transit') : allSignals;
     const single = signals.reduce((a, s) => a + s.points, 0);
     const best = hits.length ? Math.max(...hits.map((h) => h.points)) : 0;
-    // Одиночные признаки и медленные схемы сами по себе не поднимают риск выше среднего.
-    const top = hits.every((h) => h.slow) ? config.signals.cap : 100;
+    // Одиночные признаки и сомнительные находки (medium) сами по себе не поднимают риск выше среднего.
+    const top = hits.every((h) => h.medium) ? config.signals.cap : 100;
     const score = clamp(Math.min(top, best ? best + Math.max(0, single) * config.signals.addToScheme + (hits.length - 1) * 5 : single));
     const all = [...hits].sort(byPoints).concat([...signals].sort(byPoints));
     const details = all.length ? all : [{ points: 0, text: NOTHING }];
@@ -813,7 +813,7 @@ if (globalThis.Trace?.started) return;
     // Без роли в схеме счёт получает часть оценки своей самой рискованной операции.
     const worst = sent.filter((t) => !t.schemes.length).reduce((a, t) => (!a || t.score > a.score ? t : a), null);
     const own = worst ? worst.score * 0.9 : 0;
-    const top = roles.every((r) => r.slow) ? config.signals.cap : 100;
+    const top = roles.every((r) => r.medium) ? config.signals.cap : 100;
     const score = clamp(Math.min(top, Math.max(best + Math.max(0, extra) * 4, own)));
     const details = [...roles].sort(byPoints).map((r) => ({ points: r.points, text: r.role, scheme: r.scheme }));
     if (worst && worst.score >= 20) worst.details.filter((d) => d.points > 0).slice(0, 2).forEach((d) => details.push({ points: d.points, text: `${worst.id}: ${d.text}` }));
@@ -832,8 +832,8 @@ if (globalThis.Trace?.started) return;
     const hits = new Map(), roles = new Map();
     const push = (map, key, value) => (map.has(key) ? map.get(key).push(value) : map.set(key, [value]));
     for (const s of schemes) {
-      s.transactions.forEach((h) => push(hits, h.tx.id, { points: h.points, text: h.text, scheme: s.id, type: s.type, slow: s.slow }));
-      s.accounts.forEach((a) => push(roles, a.id, { points: a.points, role: a.role, scheme: s.id, slow: s.slow }));
+      s.transactions.forEach((h) => push(hits, h.tx.id, { points: h.points, text: h.text, scheme: s.id, type: s.type, medium: s.slow || h.medium }));
+      s.accounts.forEach((a) => push(roles, a.id, { points: a.points, role: a.role, scheme: s.id, medium: s.slow || a.medium }));
     }
     const scored = transactions.map((tx) => ({ ...scoreTransaction(tx, hits.get(tx.id) ?? [], signals.get(tx.id) ?? [], config), unusual: unusual.get(tx.id) }));
     const sent = new Map(), received = new Map();
@@ -2583,7 +2583,7 @@ if (globalThis.Trace?.started) return;
       <div class="actions">${tx.schemes.length ? `<a class="button primary" href="${link.scheme(tx.schemes[0], true)}">Показать путь денег</a>` : ''}${markButton(tx.id)}</div>
       <div class="hop"><i class="${side(tx.from)}"></i>${accountLink(tx.from)}<p><b>${money(tx.amount)}</b> ${when(tx.time)}<br>${esc(cap(channel(tx.channel)))}, ${esc(tx.city)}</p><i class="${side(tx.to)}"></i>${accountLink(tx.to)}</div>
       <h3>Почему такая оценка</h3>${whyList(tx.details)}
-      ${tx.schemes.length && tx.details.length > 1 ? '<p class="muted">К баллам схемы добавляется 30% от одиночных признаков.</p>' : ''}
+      ${tx.schemes.length && tx.details.length > 1 ? `<p class="muted">К баллам схемы добавляется 30% от одиночных признаков.${tx.score === Trace.config.signals.cap ? ` Совпадение может быть случайным, поэтому оценка не выше ${Trace.config.signals.cap}.` : ''}</p>` : ''}
       ${secondOpinion(tx)}`;
   }
 

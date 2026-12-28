@@ -171,13 +171,13 @@
             type: 'collector', title: 'Сборщик переводов', amount: total,
             summary: `${acc} собрал ${money(total)} от ${senders.length} разных людей, затем ${outs.length > 1 ? `за ${outs.length} ${plural(outs.length, 'перевод', 'перевода', 'переводов')} ` : ''}отправил ${away} на ${to.join(', ')}${maybe}.`,
             transactions: [
-              ...incoming.map((t) => ({ tx: t, points: points(cfg.points), text: `один из ${incoming.length} переводов от разных людей на ${acc}, затем почти все деньги ушли дальше${maybe}` })),
-              ...outs.map((t) => ({ tx: t, points: points(cfg.cashOutPoints), text: `вывод ${Math.round((t.amount / total) * 100)}% денег, собранных от ${senders.length} разных людей${maybe}` })),
+              ...incoming.map((t) => ({ tx: t, points: points(cfg.points), medium: calm, text: `один из ${incoming.length} переводов от разных людей на ${acc}, затем почти все деньги ушли дальше${maybe}` })),
+              ...outs.map((t) => ({ tx: t, points: points(cfg.cashOutPoints), medium: calm, text: `вывод ${Math.round((t.amount / total) * 100)}% денег, собранных от ${senders.length} разных людей${maybe}` })),
             ],
             accounts: [
-              ...senders.map((id) => ({ id, points: points(42), role: `перевёл деньги на счёт-сборщик ${acc}, возможно, пострадал` })),
-              { id: acc, points: points(90), role: `собрал ${money(total)} от ${senders.length} людей и сразу вывел${maybe}` },
-              ...to.map((id) => ({ id, points: points(74), role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}` })),
+              ...senders.map((id) => ({ id, points: points(42), medium: calm, role: `перевёл деньги на счёт-сборщик ${acc}, возможно, пострадал` })),
+              { id: acc, points: points(90), medium: calm, role: `собрал ${money(total)} от ${senders.length} людей и сразу вывел${maybe}` },
+              ...to.map((id) => ({ id, points: points(74), medium: calm, role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}` })),
             ],
           });
           break;
@@ -282,10 +282,10 @@
           type: 'cardJump', title: 'Карта в двух городах', amount: b.amount,
           summary: `Картой ${acc} заплатили в городе ${a.city}, а через ${duration(gap)} в городе ${b.city}${way}.`,
           transactions: [
-            { tx: a, points: 45, text: `через ${duration(gap)} той же картой заплатили в другом городе: ${b.city}` },
-            { tx: b, points, text: `карта «переместилась»: ${a.city} → ${b.city} за ${duration(gap)}${way}` },
+            { tx: a, points: 45, medium: true, text: `через ${duration(gap)} той же картой заплатили в другом городе: ${b.city}` },
+            { tx: b, points, medium: km === null, text: `карта «переместилась»: ${a.city} → ${b.city} за ${duration(gap)}${way}` },
           ],
-          accounts: [{ id: acc, points, role: `карта сработала в двух городах за ${duration(gap)}, возможно, её данные украдены` }],
+          accounts: [{ id: acc, points, medium: km === null, role: `карта сработала в двух городах за ${duration(gap)}, возможно, её данные украдены` }],
         });
       }
     }

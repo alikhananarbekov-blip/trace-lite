@@ -11,8 +11,8 @@
     const signals = hits.some((h) => ['chain', 'scatter', 'loop'].includes(h.type)) ? allSignals.filter((s) => s.code !== 'transit') : allSignals;
     const single = signals.reduce((a, s) => a + s.points, 0);
     const best = hits.length ? Math.max(...hits.map((h) => h.points)) : 0;
-    // Одиночные признаки и медленные схемы сами по себе не поднимают риск выше среднего.
-    const top = hits.every((h) => h.slow) ? config.signals.cap : 100;
+    // Одиночные признаки и сомнительные находки (medium) сами по себе не поднимают риск выше среднего.
+    const top = hits.every((h) => h.medium) ? config.signals.cap : 100;
     const score = clamp(Math.min(top, best ? best + Math.max(0, single) * config.signals.addToScheme + (hits.length - 1) * 5 : single));
     const all = [...hits].sort(byPoints).concat([...signals].sort(byPoints));
     const details = all.length ? all : [{ points: 0, text: NOTHING }];
@@ -25,7 +25,7 @@
     // Без роли в схеме счёт получает часть оценки своей самой рискованной операции.
     const worst = sent.filter((t) => !t.schemes.length).reduce((a, t) => (!a || t.score > a.score ? t : a), null);
     const own = worst ? worst.score * 0.9 : 0;
-    const top = roles.every((r) => r.slow) ? config.signals.cap : 100;
+    const top = roles.every((r) => r.medium) ? config.signals.cap : 100;
     const score = clamp(Math.min(top, Math.max(best + Math.max(0, extra) * 4, own)));
     const details = [...roles].sort(byPoints).map((r) => ({ points: r.points, text: r.role, scheme: r.scheme }));
     if (worst && worst.score >= 20) worst.details.filter((d) => d.points > 0).slice(0, 2).forEach((d) => details.push({ points: d.points, text: `${worst.id}: ${d.text}` }));
@@ -44,8 +44,8 @@
     const hits = new Map(), roles = new Map();
     const push = (map, key, value) => (map.has(key) ? map.get(key).push(value) : map.set(key, [value]));
     for (const s of schemes) {
-      s.transactions.forEach((h) => push(hits, h.tx.id, { points: h.points, text: h.text, scheme: s.id, type: s.type, slow: s.slow }));
-      s.accounts.forEach((a) => push(roles, a.id, { points: a.points, role: a.role, scheme: s.id, slow: s.slow }));
+      s.transactions.forEach((h) => push(hits, h.tx.id, { points: h.points, text: h.text, scheme: s.id, type: s.type, medium: s.slow || h.medium }));
+      s.accounts.forEach((a) => push(roles, a.id, { points: a.points, role: a.role, scheme: s.id, medium: s.slow || a.medium }));
     }
     const scored = transactions.map((tx) => ({ ...scoreTransaction(tx, hits.get(tx.id) ?? [], signals.get(tx.id) ?? [], config), unusual: unusual.get(tx.id) }));
     const sent = new Map(), received = new Map();
