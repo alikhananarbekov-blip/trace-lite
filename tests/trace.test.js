@@ -173,7 +173,7 @@ test('честные случаи: ночью разделили счёт, за�
   const far = (city) =>
     run(
       ...['B', 'C', 'D', 'E'].map((x, i) => row(`0${i}:00`, 'A', x, 2000, 'card', 'Астана', 20)),
-      row('03:20', 'A', 'F', 900000, 'card', city, 20)
+      row('03:20', 'A', 'B', 900000, 'card', city, 20)
     ).transactions.at(-1);
   assert.equal(far('Косшы').score, Trace.config.signals.cap);
   assert.equal(far('Алматы').level, 'high');
@@ -182,12 +182,68 @@ test('честные случаи: ночью разделили счёт, за�
 test('семь крупных переводов демо-файла в 10 и больше раз выше обычного получают один уровень', () => {
   for (
     const id of ['T000315', 'T000365', 'T000507', 'T000569', 'T000753', 'T000904', 'T000927']
-  ) assert.equal(demo.transactions.find((t) => t.id === id).score, 48, id);
+  ) assert.equal(demo.transactions.find((t) => t.id === id).score, 70, id);
 });
 
-test('одиночная крупная покупка остаётся в среднем уровне', () => {
-  const r = run(...[1, 2, 3, 4, 5].map((i) => row(`1${i}:00`, 'A', 'SHOP', 5000)), row('17:00', 'A', 'AUTO', 4000000));
+test('крупный перевод незнакомцу: высокий риск только без прошлых переводов и если получатель не магазин', () => {
+  const usual = [1, 2, 3, 4].map((i) => row(`1${i}:00`, 'A', 'SHOP', 5000)), big = (to) => row('17:00', 'A', to, 300000);
+  const last = (...rows) => run(...usual, ...rows).transactions.at(-1);
+  const found = run(...usual, big('B'));
+  assert.deepEqual(types(found), ['stranger']);
+  assert.equal(found.transactions.at(-1).level, 'high');
+  // Отправителя могли обмануть, поэтому оба счёта остаются со средним риском.
+  assert.deepEqual(found.accounts.filter((a) => a.schemes.length).map((a) => a.level), ['medium', 'medium']);
+  assert.equal(last(row('09:00', 'A', 'B', 2000), big('B')).level, 'medium');
+  assert.equal(last(row('09:00', 'B', 'A', 2000), big('B')).level, 'medium');
+  assert.equal(last(...Array.from({ length: 10 }, (_, i) => row(`08:${10 + i}`, `P${i}`, 'B', 5000)), big('B')).level, 'medium');
+  assert.notEqual(last(row('17:00', 'A', 'B', 45000)).level, 'high');
+  // Первая операция счёта: сравнивать не с чем.
+  assert.equal(run(big('B')).transactions[0].level, 'low');
+});
+
+test('крупная покупка там, где платят многие, остаётся в среднем уровне', () => {
+  const r = run(
+    ...Array.from({ length: 10 }, (_, i) => row(`09:${10 + i}`, `P${i}`, 'AUTO', 5000)),
+    ...[1, 2, 3, 4, 5].map((i) => row(`1${i}:00`, 'A', 'SHOP', 5000)),
+    row('17:00', 'A', 'AUTO', 4000000)
+  );
   assert.equal(r.transactions.at(-1).level, 'medium');
+});
+
+test('учебный месяц открывается как обычный файл, и сайт сам считает по нему свои ошибки', () => {
+  const month = Trace.parseCsv(Trace.monthCsv(4821));
+  assert.deepEqual([month.problems.length, month.labelColumn], [0, 'is_fraud']);
+  const q = Trace.measure(Trace.analyze(month.transactions).transactions);
+  assert.ok(q.precision > 90 && q.recall > 85, JSON.stringify([q.precision, q.recall]));
+  assert.equal(Trace.monthCsv(4821), Trace.monthCsv(4821));
+  assert.notEqual(Trace.monthCsv(4821), Trace.monthCsv(4822));
+});
+
+test('путь перевода: деньги прослеживаются в обе стороны и нигде не появляются лишние', () => {
+  const r = run(
+    row('10:00', 'A', 'B', 100000),
+    row('10:30', 'B', 'C', 60000),
+    row('11:00', 'B', 'D', 30000),
+    row('11:30', 'C', 'E', 60000),
+    row('12:00', 'X', 'C', 5000)
+  );
+  const [first, second, , last, other] = r.transactions.map((t) => t.id);
+  const path = Trace.graph.follow(r, second);
+  assert.deepEqual([path.before.map((x) => [x.tx.id, x.amount]), path.after.map((x) => [x.tx.id, x.amount])], [[[first, 60000]], [[last, 60000]]]);
+  const whole = Trace.graph.follow(r, first);
+  assert.deepEqual(whole.rest, [{ account: 'E', amount: 60000 }, { account: 'D', amount: 30000 }, { account: 'B', amount: 10000 }]);
+  assert.deepEqual([Trace.graph.follow(r, other).before, Trace.graph.follow(r, other).after], [[], []]);
+  for (const t of demo.transactions) {
+    const p = Trace.graph.follow(demo, t.id), { positions } = Trace.graph.followLayout(p);
+    assert.ok(Math.abs(p.rest.reduce((a, x) => a + x.amount, 0) - t.amount) <= p.rest.length, t.id);
+    for (const x of [...p.before, ...p.after]) assert.ok(x.amount <= x.tx.amount + 1 && positions[x.tx.from] && positions[x.tx.to], t.id);
+  }
+});
+
+test('группа называет счёт, через который связано больше всего схем', () => {
+  const groups = Trace.graph.findGroups(demo), big = groups[0];
+  assert.deepEqual([big.shared[0], big.schemes.length], [{ id: 'ACC0188', count: 3 }, 11]);
+  for (const g of groups) assert.equal(g.schemes.length > 1, g.shared.length > 0, g.id);
 });
 
 test('CSV с ошибками не роняет программу', () => {
@@ -317,8 +373,8 @@ test('разметка в файле не меняет оценки, а точн
   assert.equal(Trace.resultsCsv(labelled.transactions), Trace.resultsCsv(demo.transactions));
   assert.deepEqual(labelled.transactions.map((x) => x.unusual), demo.transactions.map((x) => x.unusual));
   const q = Trace.measure(labelled.transactions);
-  assert.deepEqual([q.found.length, q.missed.map((x) => x.id), q.falseAlarm.map((x) => x.id)], [94, ['T000001'], [wrong]]);
-  assert.equal(q.precision, 98.9);
+  assert.deepEqual([q.found.length, q.missed.map((x) => x.id), q.falseAlarm.map((x) => x.id)], [101, ['T000001'], [wrong]]);
+  assert.equal(q.precision, 99);
   assert.equal(Trace.measure(demo.transactions), null);
 });
 
@@ -466,7 +522,7 @@ test('справка от ИИ проходит путь сайт → серве
 });
 
 test('сервер узнаёт все запросы сайта, в том числе на учебных месяцах', async () => {
-  const { isOurs } = await import('../server/handle.js'), makeMonth = require('../scripts/synthetic.js');
+  const { isOurs } = await import('../server/handle.js'), { makeMonth } = Trace;
   assert.equal(
     fs.readFileSync(path.join(__dirname, '../server/words.js'), 'utf8').replace(/\r/g, ''),
     require('../scripts/make-words.js'),

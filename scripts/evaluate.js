@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const Trace = require('./load.js');
-const makeMonth = require('./synthetic.js');
+const { makeMonth } = Trace;
 const makeCrypto = require('./make-crypto.js');
 
 const MONTHS = 40;

@@ -38,6 +38,8 @@
         .map((y) => station(W - 8, y, true))
         .join('');
     },
+    // Один перевод, но очень крупный: линия толще обычной.
+    stranger: () => `<line x1="8" y1="${M}" x2="${W - 8}" y2="${M}" stroke-width="10"/>` + station(8, M) + station(W - 8, M),
     cardJump: () => `<line x1="8" y1="${M}" x2="${W - 8}" y2="${M}" stroke-dasharray="2 8"/>` + station(8, M) + station(W - 8, M),
   };
 

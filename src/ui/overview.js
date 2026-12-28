@@ -1,14 +1,12 @@
 // Первый экран с живым примером и вкладка «Обзор»: главный вывод и три схемы, с которых начать.
 (function (Trace) {
-  const { state, $, esc, day, link, icon } = Trace.ui;
+  const { state, $, esc, day, link, icon, bySize, isScheme } = Trace.ui;
   const { number, money, plural } = Trace.helpers;
 
   // С чего начать: самая крупная схема каждого вида, не больше трёх.
   function firstCases(schemes) {
     const byType = new Map();
-    for (
-      const s of [...schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)
-    ) if (!byType.has(s.title)) byType.set(s.title, s);
+    for (const s of [...schemes].sort(bySize)) if (!byType.has(s.title)) byType.set(s.title, s);
     return [...byType.values()].slice(0, 3);
   }
 
@@ -26,7 +24,7 @@
   const countBy = (list, level) => list.filter((x) => x.level === level).length;
 
   function totalsHtml() {
-    const { transactions, schemes, total } = state.result;
+    const { transactions, total } = state.result, schemes = state.result.schemes.filter(isScheme);
     return `<section class="box feature totals"><h2>Операции</h2>
       <dl><div><dt>всего</dt><dd>${number.format(transactions.length)}</dd></div><div><dt>${plural(schemes.length, 'схема', 'схемы', 'схем')} найдено</dt><dd>${number.format(schemes.length)}</dd></div><div><dt>общая сумма</dt><dd>${number.format(Math.round(total / 1e5) / 10)} млн ₸</dd></div></dl>
       <div class="tiles">${LEVELS.map(([level, name]) => `<button type="button" data-action="show-level" data-of="transactions" data-name="${level}"><span class="risk ${level}">${number.format(countBy(transactions, level))}</span>${name}</button>`).join('')}</div></section>`;
@@ -63,13 +61,22 @@
       <button type="button" class="button" data-action="show-level" data-of="accounts" data-name="${high ? 'high' : 'all'}">Открыть счета</button></section>`;
   }
 
+  // Сколько операций с высоким риском входит в схемы, а сколько это отдельные крупные переводы.
+  function highParts({ transactions, schemes }) {
+    const single = new Set(schemes.filter((s) => !isScheme(s)).map((s) => s.transactions[0].tx.id));
+    const alone = transactions.filter((t) => t.level === 'high' && single.has(t.id)).length, inSchemes = countBy(transactions, 'high') - alone;
+    if (!alone || !inSchemes) return '';
+    const n = schemes.filter(isScheme).length;
+    return `Из них ${number.format(inSchemes)} в ${number.format(n)} ${plural(n, 'схеме', 'схемах', 'схемах')} и ${number.format(alone)} ${plural(alone, 'крупный перевод незнакомцу', 'крупных перевода незнакомцам', 'крупных переводов незнакомцам')}. `;
+  }
+
   function render() {
     const { transactions, accounts, schemes, total } = state.result;
     const high = transactions.filter((t) => t.level === 'high').length;
     $('verdict').textContent = high
       ? `${number.format(high)} ${plural(high, 'операцию', 'операции', 'операций')} из ${number.format(transactions.length)} стоит проверить`
       : 'Операций с высоким риском не найдено';
-    $('verdict-text').textContent = `${number.format(accounts.length)} ${plural(accounts.length, 'счёт', 'счёта', 'счетов')}, ${money(total)}, ${period(transactions)}`;
+    $('verdict-text').textContent = `${highParts(state.result)}${number.format(accounts.length)} ${plural(accounts.length, 'счёт', 'счёта', 'счетов')}, ${money(total)}, ${period(transactions)}`;
     const q = state.quality;
     $('verdict-quality').hidden = !q;
     if (q) {
@@ -100,13 +107,13 @@
     const chain = result.schemes.filter((s) => s.type === 'chain').sort((a, b) => b.amount - a.amount)[0];
     if (!chain) return;
     $('example').dataset.ready = '1';
-    const high = result.transactions.filter((t) => t.level === 'high').length;
+    const high = result.transactions.filter((t) => t.level === 'high').length, found = result.schemes.filter(isScheme).length;
     $('example-title').textContent = `Пример: ${chain.title.toLowerCase()}`;
     $('example-text').textContent = chain.summary.split(':')[0] + '.';
     $('example-stats').innerHTML = [
       ['операций в демо-данных', result.transactions.length],
       ['с высоким риском', high],
-      [`${plural(result.schemes.length, 'схема', 'схемы', 'схем')} найдено`, result.schemes.length]
+      [`${plural(found, 'схема', 'схемы', 'схем')} найдено`, found]
     ].map(([k, v]) => `<div><dt>${k}</dt><dd>${number.format(v)}</dd></div>`).join('');
     Trace.motion.countUp('#example-stats dd');
     Trace.routeMap($('example'), chain, { accounts: new Map(result.accounts.map((a) => [a.id, a])), big: true });

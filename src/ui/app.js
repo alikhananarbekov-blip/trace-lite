@@ -56,6 +56,7 @@
       kind: 'transactions', level: 'all', riskSort: { key: 'score', dir: -1 }, dataSort: { key: 'time', dir: 1 },
     });
     state.marks = loadMarks();
+    Trace.work.load(marksKey().replace('trace-marks', 'trace-work'));
     Trace.aiView.reset();
     for (const id of ['data-search', 'risk-search', 'account-input']) $(id).value = '';
     $('file-name').textContent = name;
@@ -138,6 +139,7 @@
       scheme: [state.schemes, investigation.drawScheme],
       account: [state.accounts, investigation.drawAccount],
       group: [new Map(state.groups.map((g) => [g.id, g])), investigation.drawGroup],
+      path: [state.transactions, Trace.pathView.draw],
       crypto: [new Map((state.crypto?.cases ?? []).map((c) => [c.id, c])), Trace.cryptoView.draw]
     }[kind];
     if (draw?.[0].has(id)) {
@@ -191,7 +193,7 @@
     Trace.graphView.repaint(); Trace.monthMap.repaint();
   }
 
-  // Можно ввести номер целиком в любом регистре или только цифры: 137 найдёт ACC0137.
+  // Можно ввести номер целиком в любом регистре или только цифры: 137 найдёт ACC0137. Номер операции открывает её путь.
   function findAccount(typed) {
     const found = Trace.search.findIds(typed, state.accounts.keys());
     if (found.length === 1) {
@@ -200,10 +202,13 @@
       return;
     }
     const operations = found.length ? [] : Trace.search.findIds(typed, state.transactions.keys());
+    if (operations.length === 1 && /\D/.test(typed)) {
+      if (narrow.matches) $('account-input').blur();
+      go(link.path(operations[0]));
+      return;
+    }
     $('account-note').innerHTML = found.length
       ? `Подходят несколько счетов: ${found.slice(0, 4).map(esc).join(', ')}. Введите номер целиком.`
-      : operations.length === 1 && /\D/.test(typed)
-      ? `${esc(operations[0])} это номер операции. <a href="${esc(link.risk(operations[0]))}">Открыть операцию</a>`
       : `Счёта ${esc(typed)} нет в файле. Проверьте номер.`;
   }
 
@@ -214,6 +219,10 @@
   const actions = {
     'pick-file': () => $('file-input').click(),
     demo: () => openText(Trace.demoCsv, 'transactions.csv'),
+    'new-month': () => {
+      const seed = 1000 + Math.floor(Math.random() * 9000);
+      openText(Trace.monthCsv(seed), `uchebnyi-mesyac-${seed}.csv`);
+    },
     'pick-crypto': () => $('crypto-input').click(),
     'demo-crypto': () => openCrypto(Trace.demoCrypto, 'crypto-demo.csv'),
     'download-results': () => download('results.csv', Trace.resultsCsv(state.result.transactions)),
@@ -256,8 +265,10 @@
     },
     'next-case': (b) => go(link.scheme(investigation.nextScheme(Number(b.dataset.step)))),
     play: () => investigation.togglePlay(),
-    report: (b) => investigation.reportCsv(b.dataset.id),
-    print: (b) => investigation.printReport(b.dataset.id),
+    report: (b) => Trace.report.accountCsv(b.dataset.id),
+    print: (b) => Trace.report.printAccount(b.dataset.id),
+    'print-scheme': () => Trace.report.printScheme(state.caseId),
+    'print-file': () => Trace.report.printFile(),
     mark: (b) => toggleMark(b.dataset.id),
     'ai-ask': (b) => Trace.aiView.ask(b.dataset.id),
     'ai-close': (b) => Trace.aiView.close(b.dataset.id),
@@ -289,6 +300,14 @@
       Trace.motion.arrive($('case-list'));
       return;
     }
+    if (button?.dataset.status) {
+      const scheme = state.schemes.get(state.caseId);
+      Trace.work.change(scheme, { status: button.dataset.status });
+      Trace.work.render(scheme);
+      investigation.renderCases();
+      document.querySelector(`[data-status="${button.dataset.status}"]`).focus();
+      return;
+    }
     if (button?.dataset.depth) { investigation.setDepth(Number(button.dataset.depth)); return; }
     // Промах рядом с галочкой ставит отметку, а не открывает справку.
     const near = event.target.closest('.c-mark');
@@ -296,6 +315,11 @@
     const row = event.target.closest('tr[data-row]');
     if (row) tables.select(row.dataset.row, { open: true });
   });
+  $('case-work').addEventListener('input', (e) => {
+    Trace.work.change(state.schemes.get(state.caseId), { note: e.target.value.trim() });
+    Trace.work.fitNote();
+  });
+  $('case-work').addEventListener('change', () => investigation.renderCases());
   document.addEventListener('change', (e) => {
     const id = e.target.dataset.mark;
     if (id) { toggleMark(id); document.querySelector(`[data-mark="${CSS.escape(id)}"]`)?.focus(); }

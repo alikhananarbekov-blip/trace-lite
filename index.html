@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="dist/styles.css?v=f0353f03">
-  <script id="program" src="dist/app.js?v=51508d5f" defer></script>
+  <link rel="stylesheet" href="dist/styles.css?v=b2d862cc">
+  <script id="program" src="dist/app.js?v=28dc65e0" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
     addEventListener('click', (e) => { if (!window.Trace?.started && e.target.closest?.('[data-action=demo]')) window.earlyDemo = true; });
@@ -71,7 +71,7 @@
         <h1 id="verdict"></h1>
         <p id="verdict-text" class="facts-line"></p>
         <p id="verdict-quality" class="facts-line" hidden></p>
-      </div></div>
+      </div><button type="button" class="button" data-action="print-file">Отчёт в PDF</button></div>
       <div class="board">
         <div id="board-cards" style="display: contents"></div>
         <details class="box month" id="month">
@@ -93,8 +93,10 @@
           <button type="button" data-kind="accounts">Счета</button>
         </div>
         <div class="filters" id="risk-level" role="group" aria-label="Уровень риска"></div>
-        <input type="search" id="risk-search" placeholder="Номер или сумма" aria-label="Поиск по рискам">
-        <button type="button" class="button" data-action="download-results">Скачать results.csv</button>
+        <div class="find">
+          <input type="search" id="risk-search" placeholder="Номер, сумма" aria-label="Поиск по рискам: номер или сумма">
+          <button type="button" class="button" data-action="download-results">Скачать results.csv</button>
+        </div>
       </div>
       <div class="split">
         <div>
@@ -113,7 +115,7 @@
       <div class="graph-layout">
         <aside class="cases">
           <form id="account-form">
-            <input id="account-input" list="account-list" placeholder="Номер счёта" aria-label="Открыть счёт по номеру" autocomplete="off">
+            <input id="account-input" list="account-list" placeholder="Счёт или операция" aria-label="Открыть счёт или путь операции по номеру" autocomplete="off">
             <datalist id="account-list"></datalist>
             <p id="account-note" role="status"></p>
           </form>
@@ -144,6 +146,7 @@
             <input type="range" id="step" min="0" max="1" value="0" step="1" aria-label="Шаг">
             <output id="step-text" for="step"></output>
           </div>
+          <div class="work" id="case-work" hidden></div>
           <button type="button" class="button open-card" id="open-card" data-action="open-card"></button>
           <div class="legend"><span class="risk high">высокий риск</span><span class="risk medium">средний</span><span class="risk low">низкий</span><span class="key wallet" data-crypto hidden>кошелёк</span><span class="key guess" data-crypto hidden>предположение</span><span>Нажмите на счёт, чтобы открыть справку</span></div>
           <div class="table-wrap" id="trail-wrap" hidden><table id="trail"></table></div>
@@ -166,8 +169,10 @@
     <section id="panel-method" class="box method" hidden>
       <h1 class="hidden">Как считаем</h1>
       <h2>Как появляется оценка</h2>
-      <p>Оценку 70 и выше даёт только схема, то есть картина из нескольких операций. Одна странность, например крупная сумма или ночное время, поднимает риск максимум до 65. Поэтому город, возраст счёта или канал никогда не становятся единственной причиной высокого риска.</p>
-      <div class="table-wrap"><table class="scheme-table"><thead><tr><th>Схема</th><th>Что в ней подозрительно</th><th class="num">Баллы</th></tr></thead><tbody id="method-schemes"></tbody></table></div>
+      <p>Оценку 70 и выше даёт схема, то есть картина из нескольких операций. Одной странности мало: ночное время или большая сумма поднимают риск максимум до 65. Отдельная операция получает 70, только если сошлись три факта сразу, это «Крупный перевод незнакомцу». Поэтому город, возраст счёта или канал никогда не становятся единственной причиной высокого риска.</p>
+      <div class="table-wrap"><table class="scheme-table"><thead><tr><th>Что ищем</th><th>Что в этом подозрительно</th><th class="num">Баллы</th></tr></thead><tbody id="method-schemes"></tbody></table></div>
+      <h2>Путь любого перевода</h2>
+      <p>У каждой операции есть кнопка пути: откуда пришли деньги и куда ушли потом. На счёте деньги смешиваются, поэтому программа считает, что первыми уходят те, что пришли последними, не раньше чем за три дня. Это предположение, на оценку оно не влияет.</p>
       <h2>Второе мнение модели</h2>
       <p>Рядом с правилами работает модель Isolation Forest. Она не знает наших правил и ищет операции, непохожие на остальные. На оценку риска модель не влияет: она подсказывает, где правила могли что-то пропустить.</p>
       <h2>Насколько это точно</h2>
@@ -179,7 +184,7 @@
       <p>Программа проверяет ответ: факт без ссылки на операцию скрывается, а число, которого нет в расчёте, отмечается. На оценку риска ИИ не влияет.</p>
       <h2>Где программа ошибается</h2>
       <ul>
-        <li>Крупная честная покупка, например машина, получает средний риск.</li>
+        <li>Крупная честная покупка у частного лица или аренда выглядит как перевод незнакомцу и получает высокий риск. Покупка там, где платят многие, получает средний.</li>
         <li>Семья или друзья, которые быстро передают деньги друг другу, могут выглядеть как цепочка.</li>
         <li>Если деньги ждут на счетах несколько дней, программа показывает только возможную схему со средним риском. Дольше пяти дней на одном счёте она не проверяет.</li>
         <li>Связь счёта с кошельком может быть случайной: номера счёта в крипто-файле нет.</li>

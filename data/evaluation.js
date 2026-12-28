@@ -1,27 +1,27 @@
 // Создано командой npm run evaluate
 (globalThis.Trace ??= {}).evaluation = {
   "months": 40,
-  "operations": 40574,
+  "operations": 40894,
   "rules": {
-    "precision": 99.8,
+    "precision": 98.5,
     "recall": 96.3,
-    "found": 3951,
-    "missed": 150,
-    "falseAlarm": 7
+    "found": 4063,
+    "missed": 158,
+    "falseAlarm": 63
   },
   "model": {
-    "precision": 59.7,
-    "recall": 57.6,
-    "found": 2362,
-    "missed": 1739,
-    "falseAlarm": 1596
+    "precision": 58.6,
+    "recall": 57.3,
+    "found": 2419,
+    "missed": 1802,
+    "falseAlarm": 1707
   },
   "crypto": {
-    "precision": 89.8,
-    "recall": 61.8,
-    "found": 212,
-    "missed": 131,
-    "falseAlarm": 24
+    "precision": 90.8,
+    "recall": 63.3,
+    "found": 217,
+    "missed": 126,
+    "falseAlarm": 22
   },
   "schemes": {
     "nightBurst": {
@@ -36,13 +36,18 @@
     },
     "loop": {
       "total": 489,
-      "found": 446,
-      "recall": 91.2
+      "found": 472,
+      "recall": 96.5
     },
     "chain": {
       "total": 631,
       "found": 631,
       "recall": 100
+    },
+    "stranger": {
+      "total": 120,
+      "found": 86,
+      "recall": 71.7
     },
     "collector": {
       "total": 1326,

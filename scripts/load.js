@@ -10,8 +10,10 @@ for (
     'risk/score',
     'risk/briefing',
     'risk/quality',
+    'risk/synthetic',
     'crypto/links',
     'graph/graph',
+    'graph/trace',
     'ai/explain'
   ]
 ) require(`../src/${f}.js`);

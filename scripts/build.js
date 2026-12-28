@@ -5,8 +5,8 @@ const root = path.join(__dirname, '..'), read = (f) => fs.readFileSync(path.join
 const NOTE = 'Собрано командой npm run build. Правьте файлы в src/, а не этот.';
 const SCRIPTS = [
   'data/demo-data', 'data/crypto-demo', 'data/evaluation',
-  ...['config', 'csv', 'helpers', 'schemes', 'signals', 'forest', 'score', 'briefing', 'quality'].map((f) => `src/risk/${f}`),
-  'src/crypto/links', 'src/graph/graph', 'src/ai/explain',
+  ...['config', 'csv', 'helpers', 'schemes', 'signals', 'forest', 'score', 'briefing', 'quality', 'synthetic'].map((f) => `src/risk/${f}`),
+  'src/crypto/links', 'src/graph/graph', 'src/graph/trace', 'src/ai/explain',
   ...[
     'search',
     'common',
@@ -17,8 +17,11 @@ const SCRIPTS = [
     'overview',
     'graph-view',
     'ai-view',
+    'work',
     'investigation',
     'crypto-view',
+    'path-view',
+    'report',
     'tables',
     'method',
     'app'

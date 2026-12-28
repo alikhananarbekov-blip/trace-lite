@@ -14,42 +14,41 @@
     transactionLink,
     whyList,
     markButton,
-    download,
     narrow,
     closeButton,
-    LEVELS
+    bySize,
+    countFound
   } = Trace.ui;
-  const { number, money, clock, plural, duration, csvCell, manyDays } = Trace.helpers;
+  const { number, money, clock, plural, duration, manyDays } = Trace.helpers;
   let steps = [], playing = false, depth = 1, centre = null;
 
   // ---------- Список слева ----------
   // Схемы собраны по видам, внутри вида сначала самые крупные.
   function schemeGroups() {
     const byType = new Map();
-    for (
-      const s of [...state.result.schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)
-    ) byType.set(s.title, [...(byType.get(s.title) ?? []), s]);
+    for (const s of [...state.result.schemes].sort(bySize)) byType.set(s.title, [...(byType.get(s.title) ?? []), s]);
     return [...byType.values()];
   }
 
+  const groupName = (g) => (g.shared.length ? `Вокруг ${esc(g.shared[0].id)}` : esc(state.schemes.get(g.schemes[0]).title));
+  const groupSize = (g) =>
+    `${g.accounts.length} ${plural(g.accounts.length, 'счёт', 'счёта', 'счетов')}${g.schemes.length > 1 ? `, ${countFound(g.schemes.map((id) => state.schemes.get(id)))}` : ''}`;
+
   function renderCases() {
     document.querySelectorAll('#case-kind button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.cases === state.cases));
-    const item = (href, id, text, amount) =>
-      `<a class="case" href="${href}" aria-current="${state.caseId === id}"><span>${text}</span><b>${money(amount)}</b></a>`;
+    const item = (href, id, text, amount, small) =>
+      `<a class="case" href="${href}" aria-current="${state.caseId === id}"><span>${text}</span><b>${money(amount)}</b>${small ? `<small>${small}</small>` : ''}</a>`;
+    const groups = (title, list) =>
+      list.length ? `<section><h3>${title}</h3>${list.map((g) => item(link.group(g.id), g.id, groupName(g), g.amount, groupSize(g))).join('')}</section>` : '';
     $('case-list').innerHTML = state.cases === 'crypto' ? Trace.cryptoView.casesHtml() : (state.cases === 'schemes'
       ? schemeGroups().map(
-        (list) =>
-          `<section><h3>${Trace.glyph(list[0])}${esc(list[0].title)}</h3>${list.map((s) => item(link.scheme(s.id), s.id, when(s.transactions[0].tx.time), s.amount)).join('')}</section>`
+        (list, i) =>
+          `${i ? '' : Trace.work.progress()}<section><h3>${Trace.glyph(list[0])}${esc(list[0].title)}</h3>${list.map((s) => item(link.scheme(s.id), s.id, when(s.transactions[0].tx.time), s.amount, Trace.work.label(s))).join('')}</section>`
       )
-      : state.groups.map(
-        (g, i) =>
-          item(
-            link.group(g.id),
-            g.id,
-            `Группа ${i + 1}, ${g.accounts.length} ${plural(g.accounts.length, 'счёт', 'счёта', 'счетов')}`,
-            g.amount
-          )
-      )
+      : [
+        groups('Схемы с общими счетами', state.groups.filter((g) => g.schemes.length > 1)),
+        groups('Отдельные схемы', state.groups.filter((g) => g.schemes.length === 1))
+      ]
     ).join('') || '<p class="muted">Ничего не найдено. Можно открыть любой счёт по номеру.</p>';
     const current = $('case-list').querySelector('[aria-current=true]'), box = $('case-list');
     if (current) box.scrollTop += current.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2;
@@ -123,7 +122,7 @@
     showStep(steps.length);
     document.querySelector('#trail tr.now')?.classList.remove('now');
     const time = steps[steps.length - 1].time - steps[0].time;
-    $('step-text').textContent = `${steps.length} ${plural(steps.length, 'операция', 'операции', 'операций')} за ${duration(time)}`;
+    $('step-text').textContent = `${steps.length} ${plural(steps.length, 'операция', 'операции', 'операций')}${steps.length > 1 ? ` за ${duration(time)}` : ''}`;
   }
 
   // Включает проигрыватель для списка переводов по порядку.
@@ -131,6 +130,7 @@
     steps = list;
     Trace.graphView.setSteps(steps);
     $('step').max = steps.length;
+    $('player').hidden = steps.length < 2; // один перевод показывать по шагам незачем
     showAll();
   }
 
@@ -165,7 +165,9 @@
   function setHeading(title, text) { $('graph-title').textContent = title; $('graph-caption').textContent = text; }
   function begin(kind) {
     Trace.graphView.stop(); setPlaying(false);
-    for (const id of ['player', 'trail-wrap']) $(id).hidden = kind !== 'scheme' && kind !== 'crypto';
+    $('player').hidden = kind === 'group' || kind === 'account';
+    $('trail-wrap').hidden = kind === 'account';
+    Trace.work.render(kind === 'scheme' ? state.schemes.get(state.caseId) : null);
     $('case-nav').hidden = kind !== 'scheme';
     document.querySelectorAll('[data-crypto]').forEach((x) => { x.hidden = kind !== 'crypto'; });
     $('graph-steps').hidden = kind !== 'account';
@@ -182,19 +184,26 @@
     const s = state.schemes.get(id);
     state.cases = 'schemes'; state.caseId = id;
     begin('scheme');
+    $('case-place').textContent = `${order().indexOf(id) + 1} из ${state.result.schemes.length}`;
+    // Один перевод сам по себе короткий, поэтому сразу показываем, откуда пришли деньги и куда ушли.
+    if (s.type === 'stranger') {
+      $('graph-title').textContent = s.title;
+      Trace.pathView.draw(s.transactions[0].tx.id, s);
+      return;
+    }
     steps = s.transactions.map((h) => state.transactions.get(h.tx.id)).sort((a, b) => a.time - b.time);
     const vertical = $('graph-box').clientWidth < 560, positions = Trace.graph.schemeLayout(s, vertical);
+    const line = s.type === 'chain' || s.type === 'stranger';
     // Схемам в одну строку хватает низкого поля, тогда таблица шагов видна без прокрутки.
-    $('graph-box').classList.toggle('flat', s.type === 'splitting' || s.type === 'cardJump' || (s.type === 'chain' && !vertical));
+    $('graph-box').classList.toggle('flat', ['splitting', 'cardJump'].includes(s.type) || (line && !vertical));
     setHeading(s.title, `${day(steps[0].time)}. ${s.summary}`);
-    $('case-place').textContent = `${order().indexOf(id) + 1} из ${state.result.schemes.length}`;
     Trace.graphView.draw({
       nodes: Object.keys(positions).map(nodeOf),
       edges: Trace.graph.mergeEdges(steps),
       positions,
       labels: true,
       dated: manyDays(steps),
-      labelAt: s.type !== 'chain' && s.type !== 'splitting' ? '' : vertical ? 'right' : 'above',
+      labelAt: !line && s.type !== 'splitting' ? '' : vertical ? 'right' : 'above',
       onSelect: pick
     });
     renderTrail(s);
@@ -206,11 +215,17 @@
     const g = state.groups.find((x) => x.id === id);
     state.cases = 'groups'; state.caseId = id;
     begin('group');
-    const top = [...g.accounts].sort((a, b) => state.accounts.get(b).score - state.accounts.get(a).score)[0];
+    const top = g.shared[0]?.id ?? [...g.accounts].sort((a, b) => state.accounts.get(b).score - state.accounts.get(a).score)[0];
+    const list = g.schemes.map((s) => state.schemes.get(s)).sort((a, b) => a.transactions[0].tx.time - b.transactions[0].tx.time);
+    const common = new Set(g.shared.map((x) => x.id));
     const near = new Set(g.transactions.flatMap((t) => (t.from === top ? [t.to] : t.to === top ? [t.from] : [])));
     setHeading(
-      `Группа ${state.groups.indexOf(g) + 1}`,
-      `${g.accounts.length} ${plural(g.accounts.length, 'счёт связан', 'счёта связаны', 'счетов связаны')} операциями высокого риска на ${money(g.amount)}. Схемы: ${[...new Set(g.schemes.map((s) => state.schemes.get(s).title.toLowerCase()))].join(', ')}.`
+      g.shared.length ? `Группа вокруг ${top}` : list[0].title,
+      `${g.accounts.length} ${plural(g.accounts.length, 'счёт связан', 'счёта связаны', 'счетов связаны')} операциями высокого риска на ${money(g.amount)}. ${
+        g.shared.length
+          ? `${top} встречается чаще других: в ${g.shared[0].count} ${plural(g.shared[0].count, 'случае', 'случаях', 'случаях')} из ${list.length}. Общий счёт ещё не значит, что люди знакомы: это может быть магазин или пострадавший.`
+          : 'Общих счетов с другими схемами нет.'
+      }`
     );
     Trace.graphView.draw({
       nodes: g.accounts.map((a) => ({ ...nodeOf(a), depth: a === top ? 0 : near.has(a) ? 1 : 2 })),
@@ -218,6 +233,10 @@
       labels: false,
       onSelect: pick
     });
+    $('trail').innerHTML = `<thead><tr><th>Когда</th><th>Схема</th><th class="num">Сумма</th><th>Общие счета с другими схемами</th></tr></thead><tbody>${list.map((s) => {
+      const own = [...new Set(s.transactions.flatMap((h) => [h.tx.from, h.tx.to]))].filter((a) => common.has(a));
+      return `<tr><td class="nowrap">${when(s.transactions[0].tx.time)}</td><td><a href="${link.scheme(s.id)}">${esc(s.title)}</a></td><td class="num">${money(s.amount)}</td><td>${own.map((a) => `<a href="${esc(link.account(a))}">${esc(a)}</a>`).join(', ') || 'нет'}</td></tr>`;
+    }).join('')}</tbody>`;
     selectAccount(top);
   }
 
@@ -243,53 +262,6 @@
   // Нажатие на счёт в графе: на телефоне справка открывается поверх страницы.
   function pick(id) { selectAccount(id); if (narrow.matches) Trace.ui.sheet.open(); }
 
-  // ---------- Отчёты ----------
-  const ownTransactions = (id) =>
-    state.result.transactions.filter((t) => t.from === id || t.to === id).sort(
-      (a, b) => b.score - a.score || a.time - b.time
-    );
-
-  function reportCsv(id) {
-    const b = Trace.briefing(state.result, id), crypto = Trace.cryptoView.accountLinks(id);
-    const rows = [
-      ['Отчёт по счёту', id],
-      ['Оценка риска', b.account.score, LEVELS[b.account.level]],
-      ['Важно', 'Оценка не доказывает вину. Решение принимает аналитик.'],
-      [],
-      ...(b.note ? [['Пояснение', b.note.text, b.note.transactions.join(', ')], []] : []),
-      ['Что произошло'],
-      ...b.facts.map((f) => [f.title, f.text, f.transactions.join(', ')]),
-      [],
-      ...(
-        crypto.length
-          ? [['Возможная связь с криптой'], ...crypto.map((l) => [Trace.cryptoView.describe(l, true)]), []]
-          : []
-      ),
-      ['Что проверить'],
-      ...b.checks.map((c) => [c]),
-      [],
-      ['Операция', 'Время', 'Отправитель', 'Получатель', 'Сумма', 'Риск', 'Причины'],
-      ...ownTransactions(id).map((t) => [t.id, t.timestamp, t.from, t.to, t.amount, t.score, t.reasons.join('; ')]),
-    ];
-    download(`report-${id.replace(/[^\w-]/g, '_')}.csv`, '\uFEFF' + rows.map((r) => r.map((v) => csvCell(v, true)).join(';')).join('\r\n'));
-  }
-
-  function printReport(id) {
-    const b = Trace.briefing(state.result, id), list = ownTransactions(id).slice(0, 25), crypto = Trace.cryptoView.accountLinks(id);
-    const picture = Trace.graphView.image();
-    $('print-report').innerHTML = `<h1>Счёт ${esc(id)}</h1><p><b>Оценка ${b.account.score} из 100, ${LEVELS[b.account.level]}.</b> ${b.flow}${b.note ? ` ${esc(b.note.text)}` : ''}</p>
-      <p>Файл: ${esc(state.fileName)}. Оценка не доказывает вину, решение принимает аналитик.</p>
-      ${b.facts.length ? `<h2>Что произошло</h2><ul>${b.facts.map((f) => `<li><b>${esc(f.title)}.</b> ${esc(cap(f.text))}. Операции: ${f.transactions.map(esc).join(', ')}.</li>`).join('')}</ul>` : ''}
-      ${crypto.length ? `<h2>Возможная связь с криптой</h2><ul>${crypto.map((l) => `<li>${esc(Trace.cryptoView.describe(l, true))}</li>`).join('')}</ul><p>Совпали сумма и время, это предположение. На оценку риска оно не влияет.</p>` : ''}
-      ${b.checks.length ? `<h2>Что проверить</h2><ul>${b.checks.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
-      ${b.honest.length ? `<p>Возможное честное объяснение: ${b.honest.map(esc).join('; ')}.</p>` : ''}
-      ${Trace.aiView.printHtml(id)}
-      <h2>${esc($('graph-title').textContent)}</h2><p>${esc($('graph-caption').textContent)}</p>${picture ? `<img alt="Граф переводов" src="${picture}">` : ''}
-      <h2>Операции</h2><table><thead><tr><th>Операция</th><th>Время</th><th>Откуда и куда</th><th>Сумма</th><th>Риск</th></tr></thead><tbody>${list.map((t) => `<tr><td>${esc(t.id)}</td><td>${esc(t.timestamp)}</td><td>${esc(t.from)} → ${esc(t.to)}</td><td>${money(t.amount)}</td><td>${t.score}</td></tr>`).join('')}</tbody></table>`;
-    const image = $('print-report').querySelector('img');
-    (image ? image.decode().catch(() => {}) : Promise.resolve()).then(() => window.print());
-  }
-
   Trace.investigation = {
     begin,
     bringUp,
@@ -302,12 +274,9 @@
     drawAccount,
     setDepth,
     nextScheme,
-    firstScheme: () =>
-      [...state.result.schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)[0]?.id,
+    firstScheme: () => [...state.result.schemes].sort(bySize)[0]?.id,
     renderCases,
     togglePlay,
-    scrub,
-    reportCsv,
-    printReport
+    scrub
   };
 })((globalThis.Trace ??= {}));

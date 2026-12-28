@@ -8,6 +8,7 @@
     when,
     channel,
     link,
+    isScheme,
     risk,
     scoreLine,
     accountLink,
@@ -129,12 +130,17 @@
     select(fresh[step > 0 ? 0 : fresh.length - 1].dataset.row, { focus: true });
   }
 
+  // Крупный перевод незнакомцу уже открывается вместе со своим путём, вторая кнопка вела бы туда же.
+  const single = (tx) => tx.schemes.length > 0 && !isScheme(state.schemes.get(tx.schemes[0]));
+
   function secondOpinion(tx) {
     const text = tx.level === 'high'
       ? (
         tx.unusual >= 85
           ? 'Модель согласна с правилами.'
-          : 'Сама по себе операция выглядит обычной, схема видна только по связям с другими.'
+          : single(tx)
+            ? 'Для модели операция не самая необычная, правило сработало на три факта сразу.'
+            : 'Сама по себе операция выглядит обычной, схема видна только по связям с другими.'
       )
       : (
         tx.unusual >= UNUSUAL
@@ -144,16 +150,23 @@
     return `<h3>Второе мнение</h3><p>Модель считает операцию необычнее, чем ${tx.unusual}% остальных. ${text}</p>`;
   }
 
+  // ИИ объясняет счёт, поэтому из двух счетов операции берём более рискованный.
+  function explain(tx) {
+    const [top] = [tx.from, tx.to].map((id) => state.accounts.get(id)).sort((a, b) => b.score - a.score);
+    return Trace.briefing(state.result, top.id).facts.length ? Trace.aiView.html(top.id, true) : '';
+  }
+
   function renderCard() {
     Trace.motion.card($('risk-card'), state.selected ?? '');
     if (!state.selected) { $('risk-card').innerHTML = `${closeButton}<p>Выберите строку, чтобы увидеть объяснение.</p>`; return; }
     if (state.kind === 'accounts') { $('risk-card').innerHTML = Trace.investigation.accountHtml(state.selected, true); return; }
     const tx = state.transactions.get(state.selected), side = (id) => state.accounts.get(id).level;
     $('risk-card').innerHTML = `${closeButton}<h2>${esc(tx.id)}</h2>${scoreLine(tx)}
-      <div class="actions">${tx.schemes.length ? `<a class="button primary" href="${link.scheme(tx.schemes[0], true)}">Показать путь денег</a>` : ''}${markButton(tx.id)}</div>
+      <div class="actions">${tx.schemes.length ? `<a class="button primary" href="${link.scheme(tx.schemes[0], true)}">Показать путь денег</a>` : ''}${single(tx) ? '' : Trace.pathView.button(tx.id, !tx.schemes.length)}${markButton(tx.id)}</div>
       <div class="hop"><i class="${side(tx.from)}"></i>${accountLink(tx.from)}<p><b>${money(tx.amount)}</b> ${when(tx.time)}<br>${esc(cap(channel(tx.channel)))}, ${esc(tx.city)}</p><i class="${side(tx.to)}"></i>${accountLink(tx.to)}</div>
       <h3>Почему такая оценка</h3>${whyList(tx.details)}
       ${tx.schemes.length && tx.details.length > 1 ? `<p class="muted">К баллам схемы добавляется 30% от одиночных признаков.${tx.score === Trace.config.signals.cap ? ` Совпадение может быть случайным, поэтому оценка не выше ${Trace.config.signals.cap}.` : ''}</p>` : ''}
+      ${explain(tx)}
       ${secondOpinion(tx)}`;
   }
 

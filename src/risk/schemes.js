@@ -407,6 +407,45 @@
     return found;
   }
 
+  // Свой признак из трёх фактов: сумма намного больше привычной, эти счета раньше не переводили друг другу,
+  // а получатель не похож на магазин. Так выглядит перевод, на который человека уговорили мошенники.
+  function findStrangers(index, used, cfg) {
+    const amounts = (list) => list.map((t) => t.amount).sort((a, b) => a - b);
+    const common = amounts(index.sorted)[index.sorted.length >> 1], found = [], known = new Map();
+    const payersOf = (id) => known.get(id) ?? known.set(id, new Set(index.received(id).map((x) => x.from)).size).get(id);
+    for (const acc of index.senders) {
+      const sent = index.sent(acc), sorted = amounts(sent);
+      for (const t of sent) {
+        if (t.amount < cfg.minAmount || used.has(t.id) || sent.length < 2) continue;
+        // Когда своих операций мало, сравниваем и с обычной суммой по файлу.
+        // Обычная сумма это середина остальных операций счёта.
+        const others = sent.length - 1, few = others < cfg.minHistory, mid = others >> 1;
+        const usual = Math.max(sorted[mid] < t.amount ? sorted[mid] : sorted[mid + 1] ?? 0, few ? common : 0);
+        if (t.amount < usual * cfg.times) continue;
+        const payers = payersOf(t.to);
+        if (payers >= cfg.popular) continue;
+        const met = (a, b) => index.sent(a).some((x) => x.to === b && x.time < t.time);
+        if (met(acc, t.to) || met(t.to, acc)) continue;
+        const times = Math.round(t.amount / usual);
+        const more = `в ${times} ${plural(times, 'раз', 'раза', 'раз')} больше ${few ? 'обычной суммы по файлу' : 'обычной для счёта'}`;
+        found.push({
+          type: 'stranger', title: 'Крупный перевод незнакомцу', amount: t.amount,
+          summary: `${acc} отправил ${money(t.amount)} на ${t.to}. Это ${more} (${money(usual)}), и раньше эти счета не переводили друг другу.`,
+          transactions: [{
+            tx: t,
+            points: cfg.points,
+            text: `сумма ${more} (${money(usual)}), раньше эти счета не переводили друг другу, получателю за всё время ${plural(payers, 'платил', 'платили', 'платили')} ${payers} ${plural(payers, 'счёт', 'счёта', 'счетов')}`
+          }],
+          accounts: [
+            { id: acc, points: 45, role: `отправил незнакомому счёту сумму ${more}, возможно, владельца обманули` },
+            { id: t.to, points: 60, role: `получил ${money(t.amount)} от счёта, с которым раньше не было переводов` },
+          ],
+        });
+      }
+    }
+    return found;
+  }
+
   // Схемы, растянутые на несколько дней или с большими потерями по дороге. Ищем среди переводов, которые не вошли в быстрые схемы.
   const SLOW = { chain: { title: 'Возможная цепочка' }, scatter: { title: 'Возможная раздача' }, loop: { title: 'Возможный круг' } };
   const idsOf = (schemes) => new Set(schemes.flatMap((s) => s.transactions.map((h) => h.tx.id)));
@@ -434,7 +473,11 @@
       ...findCollectors(index, c.collector), ...findSplitting(index, c.splitting),
       ...findNightBursts(index, c.nightBurst), ...findCardJumps(index, c.cardJump),
     ];
-    const all = [...fast, ...findSlow(transactions, index, fast, c.slow)];
+    const slow = findSlow(transactions, index, fast, c.slow);
+    // Перевод, который уже получил высокий риск в другой схеме, второй раз не считаем.
+    const strong = (h) => !h.medium && h.points >= config.levels.high;
+    const high = new Set(fast.flatMap((s) => s.transactions.filter(strong).map((h) => h.tx.id)));
+    const all = [...fast, ...findStrangers(index, high, c.stranger), ...slow];
     return all.map((s, i) => ({ id: `S${i + 1}`, ...s }));
   };
 })((globalThis.Trace ??= {}));

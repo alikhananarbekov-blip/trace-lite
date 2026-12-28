@@ -1,6 +1,6 @@
 // Общее состояние страницы и мелкие кусочки разметки.
 (function (Trace) {
-  const { number, clock } = Trace.helpers;
+  const { number, clock, plural } = Trace.helpers;
   const LEVELS = { high: 'высокий риск', medium: 'средний риск', low: 'низкий риск' };
   const CHANNELS = { card: 'карта', mobile: 'приложение', web: 'сайт', atm: 'банкомат' };
   const PAGE = 50;
@@ -9,7 +9,7 @@
     fileName: '', result: null, problems: [], groups: [], accounts: new Map(), transactions: new Map(), schemes: new Map(),
     crypto: null, quality: null, demo: false, view: 'start', kind: 'transactions', level: 'all', selected: null, riskPage: 0, dataPage: 0,
     riskSort: { key: 'score', dir: -1 }, dataSort: { key: 'time', dir: 1 },
-    cases: 'schemes', caseId: null, account: null, marks: new Set(),
+    cases: 'schemes', caseId: null, account: null, marks: new Set(), work: new Map(),
   };
 
   const $ = (id) => document.getElementById(id);
@@ -19,6 +19,19 @@
   const day = (time) => dayFormat.format(time);
   const when = (time) => `${day(time)}, ${clock(time)}`;
   const channel = (name) => (Object.hasOwn(CHANNELS, name) ? CHANNELS[name] : name);
+  // Порядок схем в списках: сначала схемы из нескольких операций, потом одиночные крупные переводы, в конце возможные схемы.
+  const schemeRank = (s) => (s.slow ? 2 : s.type === 'stranger' ? 1 : 0);
+  const bySize = (a, b) => schemeRank(a) - schemeRank(b) || b.amount - a.amount;
+  // Крупный перевод незнакомцу это одна операция, поэтому схемой он не считается и стоит в счёте отдельно.
+  const isScheme = (s) => s.type !== 'stranger';
+  const count = (n, ...words) => `${number.format(n)} ${plural(n, ...words)}`;
+  function countFound(list) {
+    const schemes = list.filter(isScheme).length, single = list.length - schemes;
+    return [
+      schemes || !single ? count(schemes, 'схема', 'схемы', 'схем') : '',
+      single ? count(single, 'крупный перевод', 'крупных перевода', 'крупных переводов') : ''
+    ].filter(Boolean).join(' и ');
+  }
   const byNumber = (id) => id.replace(/\d+/g, (d) => d.padStart(12, '0'));
 
   const PATHS = {
@@ -36,6 +49,7 @@
     scheme: (id, play) => `#graph/scheme/${id}${play ? '/play' : ''}`,
     group: (id) => `#graph/group/${id}`,
     wallet: (id) => `#graph/crypto/${encodeURIComponent(id)}`,
+    path: (id) => `#graph/path/${encodeURIComponent(id)}`,
     risk: (id) => `#risks/${encodeURIComponent(id)}`,
   };
 
@@ -132,6 +146,9 @@
     sortHead,
     nextSort,
     compare,
+    bySize,
+    isScheme,
+    countFound,
     pager,
     download,
     sheet,

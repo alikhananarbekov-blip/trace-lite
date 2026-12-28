@@ -236,7 +236,7 @@ summary { cursor: pointer; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 16px; }
 .toolbar > .switch, .cases .switch, .graph-main .switch { background: var(--paper); }
 .toolbar .switch button[aria-pressed=true], .cases .switch button[aria-pressed=true], .graph-main .switch button[aria-pressed=true] { background: var(--strong); color: var(--on-strong); }
-.toolbar input { flex: 1 1 200px; width: auto; }
+.find { display: flex; flex: 1 1 400px; gap: 12px; min-width: 0; } .find input { flex: 1 1 120px; width: auto; min-width: 0; }
 .filters { display: flex; flex-wrap: wrap; gap: 4px; }
 .filters button { padding: 4px 12px; } .filters button span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .filters button[aria-pressed=true] { background: var(--strong); color: var(--on-strong); }
@@ -338,8 +338,14 @@ kbd + kbd { margin-left: 0; }
 .player .button { min-width: 224px; }
 .player input { flex: 0 1 176px; height: 44px; accent-color: var(--ink); }
 .player output { flex: 1 1 220px; font-variant-numeric: tabular-nums; }
+.work { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 12px; }
+.work textarea { order: 2; flex: 1 1 100%; min-width: 0; min-height: 44px; padding: 10px 16px; border: 1px solid var(--edge); border-radius: 22px; background: var(--paper); color: inherit; font: inherit; line-height: 22px; resize: none; overflow: hidden; }
+.work .button { order: 1; margin-left: auto; }
+.progress { padding: 4px 8px 8px; color: var(--second); font-size: 14px; line-height: 20px; }
+.case small { flex-basis: 100%; color: var(--muted); font-size: 13px; line-height: 18px; } .case[aria-current=true] small { color: inherit; }
 #trail-wrap { margin-top: 16px; } #trail th { white-space: normal; vertical-align: bottom; }
 #trail th, #trail td { padding: 10px 8px; } #trail th:first-child, #trail td:first-child { padding-left: 20px; } #trail th:last-child, #trail td:last-child { padding-right: 20px; }
+#trail tr.main td { font-weight: 600; } #trail caption { caption-side: bottom; padding: 12px 20px; color: var(--second); font-size: 14px; line-height: 20px; text-align: left; }
 #trail tr.now { background: var(--raised); }
 #trail tr.ahead td { opacity: .35; }
 
@@ -419,18 +425,20 @@ kbd + kbd { margin-left: 0; }
   .c-id span { display: inline; margin-left: 8px; }
   .c-sum { grid-row: 2; grid-column: 4; font-weight: 600; } .c-route { grid-row: 2; grid-column: 1 / 4; text-align: left !important; } .c-id { grid-column: 3 / -1; } .c-why { grid-column: 1 / -1; }
   .toolbar .switch { width: 100%; } .toolbar .switch button { flex: 1; }
-  .toolbar input { flex: 1 1 160px; max-width: none; margin: 0; }
+  .find { flex-basis: 100%; gap: 8px; } .find input, .find .button { padding-left: 12px; padding-right: 12px; } .find input { max-width: none; margin: 0; }
   .filters { flex-wrap: nowrap; max-width: calc(100% + 24px); margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
   /* Кнопка показа и шаг стоят над графом, чтобы всё движение денег помещалось на один экран. */
   .graph-main { display: flex; flex-direction: column; scroll-margin-top: 12px; }
   .player { order: 1; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 12px; } .player .button { flex: none; min-width: 0; } .player input { flex: 1 1 96px; min-width: 0; } .player output { flex: 1 1 100%; min-height: 40px; }
   #graph-box { order: 2; flex: none; height: clamp(360px, calc(100svh - 284px), 440px); } #graph-caption { order: 3; margin: 12px 0 0; }
-  .graph-main > :is(.open-card, .legend, .table-wrap) { order: 4; }
+  .graph-main > :is(.open-card, .legend, .table-wrap, .work) { order: 4; }
+  .work .switch { flex: 1 1 100%; } .work .switch button { flex: 1; padding: 4px 8px; } .work .button { order: 3; flex: 1; margin: 0; }
   .stats { gap: 12px 32px; } .stats dd { font-size: 24px; line-height: 28px; } .data-head input { max-width: none; }
   .bars li { grid-template-columns: 1fr 64px; } .bars i { grid-column: 1 / -1; grid-row: 2; }
 }
 /* Узкий телефон: в шапке остаётся место для кнопок, название видно на первом экране. */
 @media (max-width: 600px) {
+  .hero dl, .totals dl { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px; } .hero dl div, .totals dl div { justify-content: flex-end; } .totals dd { font-size: 24px; line-height: 32px; }
   .scheme-table, .scheme-table tbody { display: block; } .scheme-table thead { display: none; }
   .scheme-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 16px; } .scheme-table tr + tr { border-top: 1px solid var(--hair); }
   .scheme-table td { padding: 0; border: 0; } .scheme-table td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; } .scheme-table .num::before { content: 'баллы '; color: var(--second); }

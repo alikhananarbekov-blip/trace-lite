@@ -10,9 +10,12 @@
 
   function scoreTransaction(tx, hits, allSignals, config) {
     // Цепочка, раздача и круг уже учитывают быстрый транзит, второй раз его не считаем.
-    const signals = hits.some((h) => ['chain', 'scatter', 'loop'].includes(h.type))
-      ? allSignals.filter((s) => s.code !== 'transit')
-      : allSignals;
+    // Крупная сумма и новый получатель уже входят в «Крупный перевод незнакомцу».
+    const counted = [
+      ...(hits.some((h) => ['chain', 'scatter', 'loop'].includes(h.type)) ? ['transit'] : []),
+      ...(hits.some((h) => h.type === 'stranger') ? ['amount', 'noHistory', 'newReceiver'] : [])
+    ];
+    const signals = allSignals.filter((s) => !counted.includes(s.code));
     const single = signals.reduce((a, s) => a + s.points, 0);
     const best = hits.length ? Math.max(...hits.map((h) => h.points)) : 0;
     // Одиночные признаки и сомнительные находки (medium) сами по себе не поднимают риск выше среднего.

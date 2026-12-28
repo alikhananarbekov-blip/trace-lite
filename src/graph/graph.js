@@ -48,7 +48,7 @@
       });
       return positions;
     }
-    if (scheme.type === 'chain') {
+    if (scheme.type === 'chain' || scheme.type === 'stranger') {
       ids.forEach((id, i) => { positions[id] = vertical ? { x: 0, y: i * 92, side: 'beside' } : { x: i * 148, y: 0 }; });
       return positions;
     }
@@ -112,9 +112,21 @@
         id: `G${i + 1}`,
         accounts: [...g.accounts],
         schemes: [...g.schemes],
+        shared: sharedAccounts(result, g.schemes),
         transactions: g.transactions,
         amount: g.amount
       }));
+  }
+
+  // Счета, которые встречаются хотя бы в двух схемах группы. Первым стоит тот, через который связано больше всего схем.
+  function sharedAccounts(result, schemes) {
+    const count = new Map(), score = new Map(result.accounts.map((a) => [a.id, a.score]));
+    for (const s of result.schemes.filter((x) => schemes.has(x.id))) {
+      for (const id of new Set(s.transactions.flatMap((h) => [h.tx.from, h.tx.to]))) count.set(id, (count.get(id) ?? 0) + 1);
+    }
+    return [...count].filter(([, n]) => n > 1)
+      .map(([id, n]) => ({ id, count: n }))
+      .sort((a, b) => b.count - a.count || score.get(b.id) - score.get(a.id));
   }
 
   Trace.graph = { mergeEdges, neighbourhood, schemeLayout, findGroups };

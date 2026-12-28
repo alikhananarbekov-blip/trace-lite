@@ -10,6 +10,7 @@
     splitting: 'Дробление суммы',
     nightBurst: 'Ночная серия',
     cardJump: 'Карта в двух городах',
+    stranger: 'Крупный перевод незнакомцу',
     slow: 'Возможная схема'
   };
 
@@ -28,20 +29,23 @@
   }
 
   Trace.renderMethod = function () {
-    const schemes = Object.entries(Trace.config.schemes).sort((a, b) => b[1].points - a[1].points);
+    const last = (key) => ['stranger', 'slow'].indexOf(key); // сначала семь схем, в конце отдельный перевод и возможная схема
+    const schemes = Object.entries(Trace.config.schemes).sort((a, b) => last(a[0]) - last(b[0]) || b[1].points - a[1].points);
     $('method-schemes').innerHTML = schemes.map(
       ([key, s]) =>
         `<tr><td class="nowrap"><b>${NAMES[key]}</b></td><td>${esc(Trace.advice[key].about)}</td><td class="num">${s.points}</td></tr>`
     ).join('');
     const e = Trace.evaluation;
     $('method-check').innerHTML = `${ownFile(state.quality)}
-      <p>Мы создали ${e.months} учебных месяцев, ${number.format(e.operations)} операций, где заранее известно, что подозрительно. Среди них есть зарплаты, сборы на подарок, крупные покупки и поездки.</p>
+      <p>Мы создали ${e.months} учебных месяцев, ${number.format(e.operations)} операций, где заранее известно, что подозрительно. Среди них есть зарплаты, сборы на подарок, крупные покупки, помощь родственникам и поездки.</p>
       <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody>
         <tr><td><b>Наши правила</b></td>${cells(e.rules)}</tr>
         <tr><td>Только модель</td>${cells(e.model)}</tr></tbody></table></div>
+      <p><button type="button" class="button" data-action="new-month">Проверить на новом учебном месяце</button></p>
+      <p class="muted">Кнопка создаёт случайный месяц с ответами и открывает его вместо текущего файла. Сайт покажет, что нашёл, что пропустил и что отметил зря.</p>
       <h3>Сколько операций каждой схемы находят правила</h3>
       <ul class="bars">${Object.entries(e.schemes).sort((a, b) => b[1].recall - a[1].recall).map(([key, s]) => `<li><span>${NAMES[key]}</span><i><em style="width:${s.recall}%"></em></i><b>${number.format(s.recall)}%</b></li>`).join('')}</ul>
-      <p class="muted">Учебные данные создали мы сами, поэтому на настоящих результат будет другим. Чаще всего теряются круги и сборщики, где по дороге осталось много денег.</p>`;
+      <p class="muted">Учебные данные создали мы сами, поэтому на настоящих результат будет другим. Хуже всего находятся крупные переводы незнакомцам: если сумма больше обычной не в десять раз, а меньше, программа её пропускает. Они же дают почти все ложные тревоги, потому что честная покупка с рук выглядит так же.</p>`;
     const c = Trace.config.crypto;
     $('method-crypto').innerHTML = `<p>Номера счёта в крипто-файле нет, поэтому программа ищет совпадение: на счёт пришли деньги, и не позже чем через ${c.window / 3600000} часа на кошельке появилось от ${number.format(c.keep * 100)}% этой суммы. Связь показывается, если случайно она нашлась бы не чаще чем в ${number.format(c.maxChance * 100)}% случаев. На оценку риска она не влияет.</p>
       <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Связи с кошельками</b></td>${cells(e.crypto)}</tr></tbody></table></div>
