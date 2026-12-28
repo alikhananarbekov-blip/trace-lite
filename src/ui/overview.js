@@ -10,10 +10,12 @@
     return [...byType.values()].slice(0, 3);
   }
 
+  const year = (time) => new Date(time).getUTCFullYear(), dayYear = (time) => `${day(time)} ${year(time)}`;
   function period(transactions) {
     const times = transactions.map((t) => t.time), first = times.reduce((a, b) => Math.min(a, b)), last = times.reduce((a, b) => Math.max(a, b));
+    if (year(first) !== year(last)) return `${dayYear(first)} – ${dayYear(last)}`;
     const a = day(first), b = day(last), sameMonth = a.split(' ')[1] === b.split(' ')[1];
-    return `${a === b ? a : sameMonth ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`} ${new Date(last).getUTCFullYear()}`;
+    return `${a === b ? a : sameMonth ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`} ${year(last)}`;
   }
 
   const LEVELS = [['high', 'высокий риск'], ['medium', 'средний'], ['low', 'низкий']];
@@ -33,10 +35,11 @@
     const bars = Array.from({ length: Math.ceil((last - first + 1) / size) }, (_, i) => ({ from: first + i * size, all: 0, hot: 0 }));
     list.forEach((t, i) => { const bar = bars[Math.floor((days[i] - first) / size)]; bar.all++; if (t.level === 'high') bar.hot++; });
     const top = Math.max(...bars.map((b) => b.all)), peak = bars.reduce((a, b) => (b.hot > a.hot ? b : a));
-    const name = (b) => (size === 1 ? day(b.from * DAY) : `${day(b.from * DAY)} – ${day(Math.min(last, b.from + size - 1) * DAY)}`);
+    const date = year(first * DAY) === year(last * DAY) ? day : dayYear; // год нужен, только если их несколько
+    const name = (b) => (size === 1 ? date(b.from * DAY) : `${date(b.from * DAY)} – ${date(Math.min(last, b.from + size - 1) * DAY)}`);
     const height = (n) => `style="height:${(n / top) * 100}%"`;
     return `<section class="box days"><h2>Операции по дням</h2><ol class="bars-row">${bars.map((b, i) => `<li style="--i:${i}" class="${b === peak && b.hot ? 'peak ' : ''}${i < bars.length / 3 ? 'first' : i > (bars.length * 2) / 3 ? 'last' : ''}">${b.all > b.hot ? `<i ${height(b.all - b.hot)}></i>` : ''}${b.hot ? `<i class="hot" ${height(b.hot)}></i>` : ''}<span>${name(b)}: ${b.hot} из ${b.all}</span></li>`).join('')}</ol>
-      <div class="axis"><span>${day(first * DAY)}</span><span>${day(last * DAY)}</span></div><div class="legend"><span class="hot">высокий риск</span><span>остальные</span></div></section>`;
+      <div class="axis"><span>${date(first * DAY)}</span><span>${date(last * DAY)}</span></div><div class="legend"><span class="hot">высокий риск</span><span>остальные</span></div></section>`;
   }
 
   function levelsHtml() {
