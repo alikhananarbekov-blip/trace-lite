@@ -6,6 +6,8 @@
 
 **Открыть сайт:** https://alikhananarbekov-blip.github.io/trace-lite/
 
+**Видео:** https://youtu.be/sG5iVmLZICc, 2 минуты 31 секунда
+
 **Описание решения:** [docs/TRACE-Lite.pdf](docs/TRACE-Lite.pdf), 5 страниц
 
 ![Обзор: 95 операций из 1000 стоит проверить](docs/overview.png)
