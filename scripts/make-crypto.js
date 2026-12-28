@@ -24,7 +24,7 @@ function makeCrypto(result, seed) {
     if (from !== to) send(start + Math.floor(between(0, days)) * DAY + between(7, 24) * HOUR, from, to, 10 ** between(3.6, 5.95));
   }
   // Счёт, на котором закончилась схема, покупает криптовалюту. Потом деньги собираются на одном из двух кошельков.
-  for (const s of result.schemes.filter((x) => ['chain', 'collector', 'scatter'].includes(x.type))) {
+  for (const s of result.schemes.filter((x) => !x.slow && ['chain', 'collector', 'scatter'].includes(x.type))) {
     const hops = s.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time), last = hops[hops.length - 1];
     const sum = hops.filter((t) => t.to === last.to).reduce((a, t) => a + t.amount, 0) * between(0.94, 0.995);
     const own = wallet(), hub = pick(hubs), parts = random() < 0.2 ? [0.6, 0.4] : [1];

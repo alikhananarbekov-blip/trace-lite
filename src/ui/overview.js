@@ -6,7 +6,7 @@
   // С чего начать: самая крупная схема каждого вида, не больше трёх.
   function firstCases(schemes) {
     const byType = new Map();
-    for (const s of [...schemes].sort((a, b) => b.amount - a.amount)) if (!byType.has(s.type)) byType.set(s.type, s);
+    for (const s of [...schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)) if (!byType.has(s.title)) byType.set(s.title, s);
     return [...byType.values()].slice(0, 3);
   }
 
@@ -71,7 +71,7 @@
         <header><div><h2>${esc(main.title)}</h2><p>${esc(main.summary)}</p></div><a class="button primary" href="${link.scheme(main.id, true)}">Показать путь денег</a></header>
         <div id="lead-route"></div>
       </article>
-      ${rest.map((s) => `<a class="box next-case" href="${link.scheme(s.id)}">${Trace.glyph(s)}<h2>${esc(s.title)}</h2><p>${esc(Trace.advice[s.type].about)}</p><p><span>${day(s.transactions[0].tx.time)}</span><strong>${money(s.amount)}</strong></p></a>`).join('')}
+      ${rest.map((s) => `<a class="box next-case" href="${link.scheme(s.id)}">${Trace.glyph(s)}<h2>${esc(s.title)}</h2><p>${esc(Trace.adviceOf(s).about)}</p><p><span>${day(s.transactions[0].tx.time)}</span><strong>${money(s.amount)}</strong></p></a>`).join('')}
       <a class="box next-case add" href="#graph/crypto">${icon('plus')}<h2>Связь с криптой</h2><p>Добавьте файл с крипто-переводами, чтобы увидеть, на какие кошельки могли уйти деньги.</p></a>`);
     if (main) Trace.routeMap($('lead-route'), main);
   }

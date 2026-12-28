@@ -1,7 +1,7 @@
 // Крупная схема в стиле карты метро: станции это счета, линии это переводы, время идёт слева направо.
 (function (Trace) {
   const { esc, state } = Trace.ui;
-  const { money, clock, plural } = Trace.helpers;
+  const { money, stamp, manyDays, plural } = Trace.helpers;
   const LIMIT = 5;
 
   // Счета по столбцам: чем правее, тем позже туда пришли деньги.
@@ -18,12 +18,12 @@
   }
 
   const arrow = (x, y, turn, k) => `<path class="dir" d="M-2 -3l3 3-3 3" transform="translate(${x} ${y}) rotate(${turn}) scale(${k})"/>`;
-  const caption = (x, y, tx, extra = '') => `<text x="${x}" y="${y}" text-anchor="middle"><tspan class="sum">${money(tx.amount)}</tspan> <tspan class="time" dx="4">${clock(tx.time)}${extra}</tspan></text>`;
+  const caption = (x, y, tx, extra = '', dated = false) => `<text x="${x}" y="${y}" text-anchor="middle"><tspan class="sum">${money(tx.amount)}</tspan> <tspan class="time" dx="4">${stamp(tx.time, dated)}${extra}</tspan></text>`;
 
   function horizontal(scheme, list, columns, level, width) {
     const k = 1, side = 14 * k, rowHeight = 76, top = scheme.type === 'loop' ? 44 : 32 * k + 4;
     const shown = columns.map((c) => c.slice(0, LIMIT)), rows = Math.max(...shown.map((c) => c.length));
-    const middle = top + ((rows - 1) * rowHeight) / 2, place = new Map();
+    const dated = manyDays(list), middle = top + ((rows - 1) * rowHeight) / 2, place = new Map();
     shown.forEach((c, i) => c.forEach((id, j) => place.set(id, { x: side + (i * (width - side * 2)) / (columns.length - 1), y: middle + (j - (c.length - 1) / 2) * rowHeight, size: c.length, edge: i === 0 ? 1 : i === columns.length - 1 ? -1 : 0 })));
 
     const pairs = new Map();
@@ -42,7 +42,7 @@
       if (b.x < a.x) {
         const y = a.y + 56, r = 16;
         lines += `<path d="M${a.x} ${a.y}V${y - r}a${r} ${r} 0 0 1 -${r} ${r}H${b.x + r}a${r} ${r} 0 0 1 -${r} -${r}V${b.y}"/>`;
-        marks += arrow((a.x + b.x) / 2, y, 180, k); labels += caption((a.x + b.x) / 2, y - 14, t);
+        marks += arrow((a.x + b.x) / 2, y, 180, k); labels += caption((a.x + b.x) / 2, y - 14, t, '', dated);
         continue;
       }
       // Повороты только под 45 градусов.
@@ -50,7 +50,7 @@
       const y = out ? b.y : a.y, from = out ? a.x + bend + d : a.x, to = out ? b.x : b.x - bend - d;
       lines += !d ? `<path d="M${a.x} ${a.y}H${b.x}"/>` : out ? `<path d="M${a.x} ${a.y}H${a.x + bend}L${from} ${b.y}H${b.x}"/>` : `<path d="M${a.x} ${a.y}H${to}L${b.x - bend} ${b.y}H${b.x}"/>`;
       const x = d ? (from + to) / 2 : (a.x + b.x) / 2;
-      marks += arrow(x, y, 0, k); labels += caption(x, y - 14 * k, t, scheme.type === 'cardJump' ? `, ${esc(t.city)}` : '');
+      marks += arrow(x, y, 0, k); labels += caption(x, y - 14 * k, t, scheme.type === 'cardJump' ? `, ${esc(t.city)}` : '', dated);
     }
     let stations = '';
     for (const [id, p] of place) {
@@ -70,7 +70,7 @@
     const ids = [list[0].from, ...list.map((t) => t.to)], x = 15, step = big ? 88 : 72, y = (i) => 15 + i * step;
     const stations = ids.map((id, i) => `<rect class="${level(id)}" x="${x - 11}" y="${y(i) - 11}" width="22" height="22" rx="11"/>`).join('');
     const names = ids.map((id, i) => `<text class="name" x="44" y="${y(i) + 5}">${esc(id)}</text>`).join('');
-    const sums = list.map((t, i) => `${arrow(x, y(i) + step / 2, 90, 1)}<text x="44" y="${y(i) + step / 2 + 5}"><tspan class="sum">${money(t.amount)}</tspan> <tspan class="time" dx="4">${clock(t.time)}</tspan></text>`).join('');
+    const sums = list.map((t, i) => `${arrow(x, y(i) + step / 2, 90, 1)}<text x="44" y="${y(i) + step / 2 + 5}"><tspan class="sum">${money(t.amount)}</tspan> <tspan class="time" dx="4">${stamp(t.time, manyDays(list))}</tspan></text>`).join('');
     const path = `<path d="M${x} ${y(0)}V${y(ids.length - 1)}"/>`;
     return { height: y(ids.length - 1) + 16, body: `<g class="lines">${path}</g><g class="flow">${path}</g><g class="stations">${stations}</g>${names}${sums}` };
   }
@@ -82,7 +82,7 @@
     const roomy = !big && (width - 88) / (columns.length - 1) >= (single ? 150 : 320);
     if (!roomy && !single) return Trace.glyph(scheme);
     const { height, body } = roomy ? horizontal(scheme, list, columns, level, width) : vertical(list, level, big);
-    return `<svg class="route-map ${big ? 'big' : ''}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(scheme.summary)}">${body}</svg>`;
+    return `<svg class="route-map ${big ? 'big' : ''}${scheme.slow ? ' slow' : ''}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(scheme.summary)}">${body}</svg>`;
   }
 
   // Порядок появления: чем правее или ниже, тем позже. Там и время операций больше.

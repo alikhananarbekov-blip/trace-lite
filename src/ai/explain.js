@@ -57,7 +57,7 @@
       // Отправитель в начале схемы мог быть обманут, а при ночной серии и карте в двух городах доступ могли украсть.
       const victim = !out ? '' : ['nightBurst', 'cardJump'].includes(s.type) ? 'Возможно, доступ к A1 украли у владельца.' : !into && role.points < 60 ? 'Владелец A1 мог сам пострадать.' : '';
       const shown = steps.filter((t) => operations.has(t.id)).sort((a, b) => a.time - b.time).map((t) => operations.get(t.id));
-      lines.push(`- ${s.title}. ${Trace.advice[s.type].about} A1 в этой схеме ${into && out ? 'получает деньги и отправляет дальше' : out ? 'только отправляет' : 'только получает'}, за роль ${role.points} из 100 баллов.${victim ? ` ${victim}` : ''} Всего в схеме ${count(s.accounts.length, 'счёт', 'счёта', 'счетов')}.${shown.length ? ` Операции: ${shown.join(', ')}.` : ''}`);
+      lines.push(`- ${s.title}. ${Trace.adviceOf(s).about} A1 в этой схеме ${into && out ? 'получает деньги и отправляет дальше' : out ? 'только отправляет' : 'только получает'}, за роль ${role.points} из 100 баллов.${victim ? ` ${victim}` : ''} Всего в схеме ${count(s.accounts.length, 'счёт', 'счёта', 'счетов')}.${shown.length ? ` Операции: ${shown.join(', ')}.` : ''}`);
     }
 
     if (list.length) lines.push('', 'Операции по порядку, время считается от T1, если не сказано иначе:');

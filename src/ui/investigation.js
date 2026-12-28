@@ -1,14 +1,14 @@
 // Вкладка «Граф»: граф, путь денег по шагам и справка по счёту.
 (function (Trace) {
   const { state, $, esc, cap, day, when, icon, link, risk, scoreLine, transactionLink, whyList, markButton, download, narrow, closeButton, LEVELS } = Trace.ui;
-  const { number, money, clock, plural, duration, csvCell } = Trace.helpers;
+  const { number, money, clock, plural, duration, csvCell, manyDays } = Trace.helpers;
   let steps = [], playing = false, depth = 1, centre = null;
 
   // ---------- Список слева ----------
   // Схемы собраны по видам, внутри вида сначала самые крупные.
   function schemeGroups() {
     const byType = new Map();
-    for (const s of [...state.result.schemes].sort((a, b) => b.amount - a.amount)) byType.set(s.type, [...(byType.get(s.type) ?? []), s]);
+    for (const s of [...state.result.schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)) byType.set(s.title, [...(byType.get(s.title) ?? []), s]);
     return [...byType.values()];
   }
 
@@ -128,7 +128,7 @@
     $('graph-box').classList.toggle('flat', s.type === 'splitting' || s.type === 'cardJump' || (s.type === 'chain' && !vertical));
     setHeading(s.title, `${day(steps[0].time)}. ${s.summary}`);
     $('case-place').textContent = `${order().indexOf(id) + 1} из ${state.result.schemes.length}`;
-    Trace.graphView.draw({ nodes: Object.keys(positions).map(nodeOf), edges: Trace.graph.mergeEdges(steps), positions, labels: true, labelAt: s.type !== 'chain' && s.type !== 'splitting' ? '' : vertical ? 'right' : 'above', onSelect: pick });
+    Trace.graphView.draw({ nodes: Object.keys(positions).map(nodeOf), edges: Trace.graph.mergeEdges(steps), positions, labels: true, dated: manyDays(steps), labelAt: s.type !== 'chain' && s.type !== 'splitting' ? '' : vertical ? 'right' : 'above', onSelect: pick });
     renderTrail(s);
     showPath(steps);
     selectAccount([...s.accounts].sort((a, b) => b.points - a.points)[0].id);
@@ -194,5 +194,5 @@
     (image ? image.decode().catch(() => {}) : Promise.resolve()).then(() => window.print());
   }
 
-  Trace.investigation = { begin, showPath, pick, accountHtml, selectAccount, drawScheme, drawGroup, drawAccount, setDepth, nextScheme, firstScheme: () => [...state.result.schemes].sort((a, b) => b.amount - a.amount)[0]?.id, renderCases, togglePlay, scrub, reportCsv, printReport };
+  Trace.investigation = { begin, showPath, pick, accountHtml, selectAccount, drawScheme, drawGroup, drawAccount, setDepth, nextScheme, firstScheme: () => [...state.result.schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)[0]?.id, renderCases, togglePlay, scrub, reportCsv, printReport };
 })((globalThis.Trace ??= {}));

@@ -3,6 +3,9 @@
   const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
   const money = (v) => `${number.format(v)}\u00a0₸`; // неразрывный пробел, чтобы ₸ не уезжал на новую строку
   const clock = (time) => new Date(time).toISOString().slice(11, 16);
+  // Если операции идут не один день, рядом со временем нужна дата: 05.11 18:20.
+  const manyDays = (list) => list.some((t) => Math.floor(t.time / 86400000) !== Math.floor(list[0].time / 86400000));
+  const stamp = (time, dated) => (dated ? `${new Date(time).toISOString().slice(5, 10).split('-').reverse().join('.')} ${clock(time)}` : clock(time));
   const hour = (time) => new Date(time).getUTCHours();
 
   // Значение для CSV. Текст, похожий на формулу, получает апостроф: иначе Excel её выполнит.
@@ -49,5 +52,5 @@
     };
   }
 
-  Trace.helpers = { number, money, clock, hour, plural, duration, buildIndex, csvCell };
+  Trace.helpers = { number, money, clock, manyDays, stamp, hour, plural, duration, buildIndex, csvCell };
 })((globalThis.Trace ??= {}));

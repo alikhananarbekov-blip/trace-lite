@@ -43,9 +43,29 @@ test('массовые выплаты и сбор одинаковых сумм 
   assert.ok(calm.every((t) => t.level !== 'high'));
 });
 
-test('цепочка находится на новых данных, а обрыв через 3 часа нет', () => {
+test('цепочка находится на новых данных, а с паузой в 3 часа остаётся только возможной', () => {
   assert.deepEqual(types(run(row('10:00', 'A', 'B', 300000), row('10:20', 'B', 'C', 290000), row('10:50', 'C', 'D', 280000))), ['chain']);
-  assert.deepEqual(types(run(row('10:00', 'A', 'B', 300000), row('13:20', 'B', 'C', 290000), row('16:50', 'C', 'D', 280000))), []);
+  assert.deepEqual(types(run(row('10:00', 'A', 'B', 300000), row('13:20', 'B', 'C', 290000), row('16:50', 'C', 'D', 280000))), ['chain']);
+});
+
+// Возможные схемы: те же картины, но медленные. Они заметны, но высокого риска не дают.
+const on = (day, line) => line.replace('2026-01-10', `2026-01-${day}`);
+const onlyMedium = (r, type) => {
+  assert.deepEqual(r.schemes.map((s) => [s.type, s.slow]), [[type, true]]);
+  const inside = new Set(r.schemes[0].transactions.map((h) => h.tx.id));
+  assert.ok(r.transactions.filter((t) => inside.has(t.id)).every((t) => t.level === 'medium' && t.reasons[0]));
+  assert.ok(r.accounts.every((a) => a.level !== 'high'));
+};
+test('схема, растянутая на несколько дней, находится со средним риском', () => {
+  onlyMedium(run(row('10:00', 'A', 'B', 300000), on(12, row('09:00', 'B', 'C', 280000)), on(15, row('20:00', 'C', 'D', 260000))), 'chain');
+  onlyMedium(run(row('10:00', 'A', 'B', 300000), on(12, row('09:00', 'B', 'C', 280000)), on(15, row('20:00', 'C', 'A', 260000))), 'loop');
+  onlyMedium(run(...['B', 'C', 'D'].map((x, i) => row(`10:0${i}`, 'A', x, 110000)), ...['B', 'C', 'D'].map((x, i) => on(12 + i, row('12:00', x, 'E', 105000)))), 'scatter');
+});
+test('медленная цепочка не показывается, если посредник живёт обычной жизнью или пауза дольше 5 дней', () => {
+  const slow = () => [row('10:00', 'A', 'B', 300000), on(12, row('09:00', 'B', 'C', 280000)), on(15, row('20:00', 'C', 'D', 260000))];
+  assert.deepEqual(types(run(...slow(), on(11, row('12:00', 'X', 'B', 400000)))), []);
+  assert.deepEqual(types(run(...slow(), on(13, row('12:00', 'C', 'Y', 500000)))), []);
+  assert.deepEqual(types(run(row('10:00', 'A', 'B', 300000), on(16, row('09:00', 'B', 'C', 280000)), on(17, row('20:00', 'C', 'D', 260000)))), []);
 });
 
 test('круг, раздача со сбором, дробление и ночная серия', () => {

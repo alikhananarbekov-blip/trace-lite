@@ -11,7 +11,13 @@
   const MAX_LOOKS = 5000;
 
   // Деньги идут по цепочке счетов, на каждом задерживаются не больше двух часов и почти не уменьшаются.
-  function findChains(index, cfg, inLoops) {
+  // all: переводы всего файла. По ним видно, занимались ли посредники чем-то ещё.
+  function findChains(index, cfg, inLoops, all = index) {
+    const quiet = (path) => {
+      if (!cfg.quiet) return true;
+      const from = path[0].time - 24 * HOUR, to = path[path.length - 1].time + 24 * HOUR;
+      return path.slice(1).every((out, i) => sum(all.receivedBetween(out.from, from, to)) <= path[i].amount * cfg.quiet && sum(all.sentBetween(out.from, from, to)) <= out.amount * cfg.quiet);
+    };
     let looks = 0;
     const longest = (path) => {
       const last = path[path.length - 1];
@@ -29,7 +35,7 @@
     // Сначала самые длинные пути, чтобы середина цепочки не считалась ещё одной цепочкой.
     // Круг находит своя проверка, второй раз те же деньги не показываем.
     const paths = index.sorted.filter((t) => t.amount >= cfg.minAmount && t.from !== t.to).map((t) => { looks = 0; return longest([t]); })
-      .filter((path) => path.length >= cfg.minHops && !path.every((t) => inLoops.has(t.id)))
+      .filter((path) => path.length >= cfg.minHops && !path.every((t) => inLoops.has(t.id)) && quiet(path))
       .sort((a, b) => b.length - a.length || a[0].time - b[0].time);
     const used = new Set(), chosen = [], found = [];
     for (const path of paths) if (!used.has(path[0].id)) { path.forEach((t) => used.add(t.id)); chosen.push(path); }
@@ -286,14 +292,30 @@
     return found;
   }
 
+  // Схемы, растянутые на несколько дней или с большими потерями по дороге. Ищем среди переводов, которые не вошли в быстрые схемы.
+  const SLOW = { chain: { title: 'Возможная цепочка' }, scatter: { title: 'Возможная раздача' }, loop: { title: 'Возможный круг' } };
+  const idsOf = (schemes) => new Set(schemes.flatMap((s) => s.transactions.map((h) => h.tx.id)));
+  function findSlow(transactions, index, fast, cfg) {
+    const found = [], rest = () => { const used = idsOf([...fast, ...found]); return buildIndex(transactions.filter((t) => !used.has(t.id))); };
+    found.push(...findLoops(rest(), cfg.loop));
+    found.push(...findScatters(rest(), cfg.scatter));
+    found.push(...findChains(rest(), cfg.chain, new Set(), index));
+    return found.map((s) => ({
+      ...s, ...SLOW[s.type], slow: true,
+      transactions: s.transactions.map((h) => ({ ...h, points: cfg.points })),
+      accounts: s.accounts.map((a) => ({ ...a, points: a.points < 60 ? cfg.senderPoints : cfg.points })),
+    }));
+  }
+
   Trace.findSchemes = function (transactions, config = Trace.config) {
     const index = buildIndex(transactions), c = config.schemes;
-    const loops = findLoops(index, c.loop), inLoops = new Set(loops.flatMap((s) => s.transactions.map((h) => h.tx.id)));
-    const all = [
+    const loops = findLoops(index, c.loop), inLoops = idsOf(loops);
+    const fast = [
       ...findChains(index, c.chain, inLoops), ...findScatters(index, c.scatter), ...loops,
       ...findCollectors(index, c.collector), ...findSplitting(index, c.splitting),
       ...findNightBursts(index, c.nightBurst), ...findCardJumps(index, c.cardJump),
     ];
+    const all = [...fast, ...findSlow(transactions, index, fast, c.slow)];
     return all.map((s, i) => ({ id: `S${i + 1}`, ...s }));
   };
 })((globalThis.Trace ??= {}));

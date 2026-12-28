@@ -16,6 +16,15 @@
       splitting: { points: 76, minCount: 3, window: 24 * HOUR, near: 0.97, maxReceivers: 7, limits: [50000, 100000, 200000, 500000, 1000000] },
       nightBurst: { points: 76, minCount: 4, window: 20 * MINUTE, fromHour: 23, untilHour: 6, minTotal: 50000 },
       cardJump: { points: 72, carSpeed: 130, planeSpeed: 800, airportHours: 2, unknownGap: HOUR, unknownPoints: 45 },
+      // Те же цепочка, раздача и круг, но деньги ждут на счетах днями. За такое время похожие суммы чаще
+      // совпадают случайно, поэтому риск только средний. quiet: через посредников цепочки за эти дни прошло
+      // не больше чем в полтора раза больше денег, чем в самой цепочке. Без этого почти все находки ложные.
+      slow: {
+        points: 60, senderPoints: 45,
+        chain: { minHops: 3, maxGap: 120 * HOUR, keep: 0.8, minAmount: 50000, quiet: 1.5 },
+        scatter: { minMiddle: 3, maxGap: 120 * HOUR, window: 168 * HOUR, keep: 0.8, minAmount: 50000 },
+        loop: { minHops: 3, maxHops: 6, maxGap: 120 * HOUR, keep: 0.8, minAmount: 50000 },
+      },
     },
 
     // Одиночные признаки: повод присмотреться, но не больше среднего уровня.

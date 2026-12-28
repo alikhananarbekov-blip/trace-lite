@@ -2,7 +2,7 @@
 (function (Trace) {
   const { state, $, esc, transactionLink } = Trace.ui;
   const { number } = Trace.helpers;
-  const NAMES = { chain: 'Цепочка посредников', scatter: 'Раздали и собрали', loop: 'Деньги по кругу', collector: 'Сборщик переводов', splitting: 'Дробление суммы', nightBurst: 'Ночная серия', cardJump: 'Карта в двух городах' };
+  const NAMES = { chain: 'Цепочка посредников', scatter: 'Раздали и собрали', loop: 'Деньги по кругу', collector: 'Сборщик переводов', splitting: 'Дробление суммы', nightBurst: 'Ночная серия', cardJump: 'Карта в двух городах', slow: 'Возможная схема' };
 
   const share = (v) => (v === null ? 'нет данных' : `${number.format(v)}%`);
   const HEAD = '<th class="num">Верных среди отмеченных (precision)</th><th class="num">Найдено из всех (recall)</th><th class="num">Пропущено</th><th class="num">Отмечено зря</th>';

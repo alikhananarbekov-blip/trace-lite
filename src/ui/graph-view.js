@@ -3,7 +3,7 @@
   const LIGHT = { paper: '#ffffff', ink: '#18191c', muted: '#5f646b', quiet: '#c6cace', high: '#d12d1f', medium: '#e39b00', low: '#8f969d' };
   const FONT = '"Golos Text Variable", "Segoe UI", sans-serif';
   const palette = () => Object.fromEntries(Object.keys(LIGHT).map((name) => [name, Trace.ui.color(name)]));
-  const { money, clock } = Trace.helpers;
+  const { money, stamp } = Trace.helpers;
   const box = document.getElementById('graph-box');
   let view = null, steps = [], run = 0, entering = 0;
   let last = null, shown = null, waiting = [], tries = 0, timer = 0;
@@ -60,7 +60,7 @@
     loadLibrary();
   }
 
-  function render({ nodes, edges, positions, focus, labels, labelAt = '', onSelect }) {
+  function render({ nodes, edges, positions, focus, labels, labelAt = '', dated = false, onSelect }) {
     if (box.classList.contains('loading')) { box.classList.remove('loading'); box.textContent = ''; }
     clearTimeout(entering); entering = 0;
     view?.destroy();
@@ -74,7 +74,7 @@
         }),
         ...edges.map((e) => ({ data: {
           id: e.id, source: e.from, target: e.to, width: e.score < high ? 2.5 : edges.length > 7 ? 4 : 6,
-          label: labels && !place[e.from]?.note && !place[e.to]?.note ? `${money(e.amount)}\n${e.count > 1 ? `операций: ${e.count}` : clock(e.first)}` : '',
+          label: labels && !place[e.from]?.note && !place[e.to]?.note ? `${money(e.amount)}\n${e.count > 1 ? `операций: ${e.count}` : stamp(e.first, dated)}` : '',
         }, classes: e.crypto ? `crypto ${e.crypto}` : `${labelAt}${e.score >= high ? ' hot' : ''}` })),
       ],
       style: styles(palette()),

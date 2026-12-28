@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="dist/styles.css?v=7eb4b334">
-  <script id="program" src="dist/app.js?v=e368d360" defer></script>
+  <link rel="stylesheet" href="dist/styles.css?v=accc6e14">
+  <script id="program" src="dist/app.js?v=9cf5ab1f" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
     addEventListener('click', (e) => { if (!window.Trace?.started && e.target.closest?.('[data-action=demo]')) window.earlyDemo = true; });
@@ -181,7 +181,7 @@
       <ul>
         <li>Крупная честная покупка, например машина, получает средний риск.</li>
         <li>Семья или друзья, которые быстро передают деньги друг другу, могут выглядеть как цепочка.</li>
-        <li>Схема, растянутая на много дней, может остаться незамеченной.</li>
+        <li>Если деньги ждут на счетах несколько дней, программа показывает только возможную схему со средним риском. Дольше пяти дней на одном счёте она не проверяет.</li>
         <li>Связь счёта с кошельком может быть случайной: номера счёта в крипто-файле нет.</li>
         <li>ИИ может неверно понять признаки: проверка находит чужие числа и метки, но не ошибки в рассуждениях.</li>
         <li>Отправители на счёт-сборщик получают высокий риск операции, хотя сами могли пострадать.</li>

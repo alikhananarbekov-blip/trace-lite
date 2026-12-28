@@ -42,7 +42,11 @@
     },
   };
 
+  // slow и slowChain: только описания, советы у медленных схем те же, что у быстрых.
+  ADVICE.slow = { about: 'Те же цепочка, раздача и круг, но деньги ждут на счетах до пяти дней или по дороге остаётся до 20% на каждом шаге. Совпасть могло и случайно, поэтому риск средний.' };
+  ADVICE.slowChain = { about: 'Деньги за несколько дней проходят через счета, где почти нет других переводов.', honest: 'знакомые могли по очереди вернуть друг другу долг' };
   Trace.advice = ADVICE;
+  Trace.adviceOf = (scheme) => ({ ...ADVICE[scheme.type], ...(scheme.slow && scheme.type === 'chain' ? ADVICE.slowChain : {}) });
 
   Trace.briefing = function (result, id) {
     const account = result.accounts.find((a) => a.id === id);
@@ -53,7 +57,7 @@
       const role = scheme.accounts.find((a) => a.id === id);
       const ids = scheme.transactions.map((h) => h.tx).filter((t) => t.from === id || t.to === id).map((t) => t.id);
       facts.push({ title: scheme.title, text: role.role, transactions: ids, scheme: schemeId });
-      const advice = ADVICE[scheme.type];
+      const advice = Trace.adviceOf(scheme);
       if (role.points < 60) checks.push('Связаться с владельцем: возможно, его обманули');
       else checks.push(...advice.check.slice(0, account.schemes.length > 1 ? 1 : 3));
       honest.push(advice.honest);

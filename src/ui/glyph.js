@@ -27,5 +27,5 @@
     cardJump: () => `<line x1="8" y1="${M}" x2="${W - 8}" y2="${M}" stroke-dasharray="2 8"/>` + station(8, M) + station(W - 8, M),
   };
 
-  Trace.glyph = (scheme) => `<svg class="glyph" viewBox="0 0 ${W} ${H}" aria-hidden="true">${draw[scheme.type](scheme)}</svg>`;
+  Trace.glyph = (scheme) => `<svg class="glyph${scheme.slow ? ' slow' : ''}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${draw[scheme.type](scheme)}</svg>`;
 })((globalThis.Trace ??= {}));
