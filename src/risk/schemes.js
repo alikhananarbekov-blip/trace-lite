@@ -6,14 +6,20 @@
   const sum = (list) => list.reduce((a, tx) => a + tx.amount, 0);
   const unique = (list) => [...new Set(list)];
 
+  // Сколько переводов просматривать в поиске от одной операции. Обычному файлу хватает двух десятков,
+  // а без предела сотни встречных переводов за час подвесили бы страницу.
+  const MAX_LOOKS = 5000;
+
   // Деньги идут по цепочке счетов, на каждом задерживаются не больше двух часов и почти не уменьшаются.
   function findChains(index, cfg, inLoops) {
+    let looks = 0;
     const longest = (path) => {
       const last = path[path.length - 1];
       const visited = new Set([path[0].from, ...path.map((t) => t.to)]);
       let best = path;
       if (path.length >= 12) return best;
       for (const next of index.sentBetween(last.to, last.time, last.time + cfg.maxGap)) {
+        if (best.length >= 12 || ++looks > MAX_LOOKS) break;
         if (next.amount > last.amount || next.amount < last.amount * cfg.keep || visited.has(next.to)) continue;
         const candidate = longest([...path, next]);
         if (candidate.length > best.length) best = candidate;
@@ -22,7 +28,7 @@
     };
     // Сначала самые длинные пути, чтобы середина цепочки не считалась ещё одной цепочкой.
     // Круг находит своя проверка, второй раз те же деньги не показываем.
-    const paths = index.sorted.filter((t) => t.amount >= cfg.minAmount && t.from !== t.to).map((t) => longest([t]))
+    const paths = index.sorted.filter((t) => t.amount >= cfg.minAmount && t.from !== t.to).map((t) => { looks = 0; return longest([t]); })
       .filter((path) => path.length >= cfg.minHops && !path.every((t) => inLoops.has(t.id)))
       .sort((a, b) => b.length - a.length || a[0].time - b[0].time);
     const used = new Set(), chosen = [], found = [];
@@ -100,9 +106,11 @@
   // Свой признак: деньги прошли по кругу и вернулись на исходный счёт.
   function findLoops(index, cfg) {
     const found = [], used = new Set();
+    let looks = 0;
     const search = (path) => {
       const last = path[path.length - 1];
       for (const next of index.sentBetween(last.to, last.time, last.time + cfg.maxGap)) {
+        if (++looks > MAX_LOOKS) return null;
         if (used.has(next.id) || next.amount > last.amount || next.amount < last.amount * cfg.keep) continue;
         if (next.to === path[0].from) { if (path.length + 1 >= cfg.minHops) return [...path, next]; continue; }
         if (path.length + 1 >= cfg.maxHops || path.some((t) => t.from === next.to || t.to === next.to)) continue;
@@ -113,6 +121,7 @@
     };
     for (const tx of index.sorted) {
       if (used.has(tx.id) || tx.amount < cfg.minAmount || tx.from === tx.to) continue;
+      looks = 0;
       const path = search([tx]);
       if (!path) continue;
       path.forEach((t) => used.add(t.id));

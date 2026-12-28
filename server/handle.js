@@ -16,6 +16,24 @@ export function isOurs(text) {
 
 const digest = async (value) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
+// Один человек с домашним интернетом IPv6 может менять вторую половину адреса сколько угодно, поэтому считаем только первую.
+export function network(ip) {
+  if (!ip.includes(':')) return ip;
+  const [start, end = ''] = ip.toLowerCase().split('::'), head = start.split(':').filter(Boolean), tail = end.split(':').filter(Boolean);
+  const all = ip.includes('::') ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  return all.slice(0, 4).map((part) => part.replace(/^0+(?=.)/, '')).join(':');
+}
+
+// Читает запрос не дальше разрешённого размера, даже если размер в заголовке не указан.
+async function readText(request) {
+  const parts = [];
+  let size = 0;
+  try {
+    for await (const part of request.body) { size += part.length; if (size > MAX_LENGTH * 4) return null; parts.push(part); }
+    return JSON.parse(await new Blob(parts).text()).text;
+  } catch { return null; }
+}
+
 const FULL = {
   day: 'На сегодня справки от ИИ закончились: у команды есть дневной лимит. Справка, составленная программой, работает как обычно.',
   person: 'Вы запросили много справок за сегодня. Новые будут доступны завтра, уже готовые открываются без ограничений.',
@@ -41,13 +59,12 @@ export async function handle(request, { site, model, desk, ask }) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' } });
   if (request.method !== 'POST') return reply(405, { error: 'Нужен запрос POST.' });
 
-  let text = null;
-  if (Number(request.headers.get('content-length') ?? 0) <= MAX_LENGTH * 4) { try { text = (await request.json()).text; } catch { /* ниже ответим, что запрос не подходит */ } }
+  const text = await readText(request);
   if (!isOurs(text)) return reply(400, { error: 'Сервер не узнал запрос. Обновите страницу и попробуйте ещё раз.' });
   if (!ask) return reply(503, { error: 'ИИ на сервере ещё не настроен.' });
 
   const day = new Date().toISOString().slice(0, 10);
-  const [hash, person] = await Promise.all([digest(`${model}\n${text}`), digest(`${day} ${request.headers.get('cf-connecting-ip') ?? ''}`)]);
+  const [hash, person] = await Promise.all([digest(`${model}\n${text}`), digest(`${day} ${network(request.headers.get('cf-connecting-ip') ?? '')}`)]);
   const place = await desk.take(hash, person);
   if (place.answer) return reply(200, { ...place.answer, saved: true });
   if (place.full) return reply(429, { error: FULL[place.full] });
@@ -56,7 +73,7 @@ export async function handle(request, { site, model, desk, ask }) {
   try { message = await ask(text); }
   catch (error) {
     console.error('Claude API:', error?.status, error?.message);
-    await desk.giveBack(person); // справка не написана, место в лимите возвращается
+    if (error?.status) await desk.giveBack(person); // Claude отказал, это бесплатно. Прерванный по времени ответ мог стоить денег, место не возвращается.
     return reply(502, { error: explain(error) });
   }
   if (message.stop_reason === 'refusal') return reply(502, { error: 'Модель отказалась отвечать на этот запрос. Справка, составленная программой, остаётся ниже.' });

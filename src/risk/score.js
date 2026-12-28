@@ -54,5 +54,5 @@
     return { transactions: scored, accounts, schemes, total: scored.reduce((a, t) => a + t.amount, 0) };
   };
 
-  Trace.resultsCsv = (transactions) => ['transaction_id,risk_score', ...transactions.map((t) => `${t.id},${t.score}`)].join('\n') + '\n';
+  Trace.resultsCsv = (transactions) => ['transaction_id,risk_score', ...transactions.map((t) => `${Trace.helpers.csvCell(t.id)},${t.score}`)].join('\n') + '\n';
 })((globalThis.Trace ??= {}));

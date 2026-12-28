@@ -5,6 +5,12 @@
   const clock = (time) => new Date(time).toISOString().slice(11, 16);
   const hour = (time) => new Date(time).getUTCHours();
 
+  // Значение для CSV. Текст, похожий на формулу, получает апостроф: иначе Excel её выполнит.
+  function csvCell(value, quoted = false) {
+    const text = String(value), safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return quoted || /[",;\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  }
+
   function plural(n, one, few, many) {
     const a = n % 10, b = n % 100;
     if (a === 1 && b !== 11) return one;
@@ -43,5 +49,5 @@
     };
   }
 
-  Trace.helpers = { number, money, clock, hour, plural, duration, buildIndex };
+  Trace.helpers = { number, money, clock, hour, plural, duration, buildIndex, csvCell };
 })((globalThis.Trace ??= {}));

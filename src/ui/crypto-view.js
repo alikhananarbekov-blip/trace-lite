@@ -28,7 +28,7 @@
 
   // Слева счета, дальше кошельки по ходу денег, последним стоит кошелёк, где деньги остановились.
   function layout(item, vertical) {
-    const positions = {}, column = new Map(), last = Math.max(1, ...item.links.map((l) => l.path.length / l.transfers.length + 1));
+    const positions = Object.create(null), column = new Map(), last = Math.max(1, ...item.links.map((l) => l.path.length / l.transfers.length + 1));
     for (const l of item.links) {
       if (l.wallet !== item.wallet) column.set(l.wallet, 1);
       l.path.forEach((t) => { if (t.to !== item.wallet) column.set(t.to, Math.max(column.get(t.to) ?? 0, (column.get(t.from) ?? 0) + 1)); });

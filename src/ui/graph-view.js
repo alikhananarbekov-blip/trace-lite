@@ -64,7 +64,7 @@
     if (box.classList.contains('loading')) { box.classList.remove('loading'); box.textContent = ''; }
     clearTimeout(entering); entering = 0;
     view?.destroy();
-    const place = positions ?? {}, high = Trace.config.levels.high;
+    const place = positions ?? Object.create(null), high = Trace.config.levels.high;
     view = cytoscape({
       container: box,
       elements: [

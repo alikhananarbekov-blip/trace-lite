@@ -352,6 +352,36 @@ test('ошибки ИИ объясняются словами, ответ не �
   assert.equal(await Trace.aiExplain(facts, stop.signal, async () => { throw new Error('stopped'); }), null);
 });
 
+test('вредный файл: формулы, служебные имена и очень плотные переводы', () => {
+  const row = (id, i, from, to, amount) => ({ id, time: Date.UTC(2026, 10, 5, 12, i), timestamp: '2026-11-05 12:00', from, to, amount, channel: 'constructor', city: '__proto__', age: 5 });
+  const names = ['__proto__', 'constructor', 'toString', 'valueOf', 'A5'];
+  const result = Trace.analyze(names.slice(1).map((to, i) => row(`T${i}`, i * 10, names[i], to, 100000 - i * 1000)));
+  assert.equal(result.schemes[0].type, 'chain');
+  assert.deepEqual(Object.keys(Trace.graph.schemeLayout(result.schemes[0])), names);
+  // Excel не должен выполнить номер операции как формулу.
+  assert.equal(Trace.resultsCsv([{ id: '=1+1', score: 5 }, { id: 'T,"1"', score: 6 }, { id: 'T000001', score: 7 }]), 'transaction_id,risk_score\n\'=1+1,5\n"T,""1""",6\nT000001,7\n');
+  // Сотни встречных переводов за час раньше считались дольше минуты.
+  const dense = Array.from({ length: 1000 }, (_, i) => { const a = (i * 7) % 30, b = (a + 1 + ((i * 13) % 29)) % 30; return { ...row(`D${i}`, 0, `A${a}`, `A${b}`, 100000), time: Date.UTC(2026, 10, 5) + i * 7200 }; });
+  const start = Date.now();
+  assert.ok(Trace.analyze(dense).schemes.length > 0);
+  assert.ok(Date.now() - start < 10000);
+});
+
+test('сервер: сосед по сети IPv6 тот же человек, лишнее не читается, прерванный ответ не возвращает лимит', async () => {
+  const { network, handle } = await import('../server/handle.js');
+  assert.equal(network('203.0.113.7'), '203.0.113.7');
+  assert.equal(network('2001:db8:1:2:aaaa::1'), network('2001:0DB8:1:2:bbbb:cccc:dddd:eeee'));
+  assert.notEqual(network('2001:db8:1:2::1'), network('2001:db8:1:3::1'));
+  assert.equal(network('2001:db8::1'), '2001:db8:0:0');
+  let read = 0;
+  const endless = new ReadableStream({ pull(c) { read++; c.enqueue(new Uint8Array(10000)); } });
+  const response = await handle(new Request('https://ai.example', { method: 'POST', headers: { origin: 'null' }, body: endless, duplex: 'half' }), { site: 'https://site.example', model: 'm', desk: null, ask: null });
+  assert.equal(response.status, 400);
+  assert.ok(read < 10);
+  const slow = await makeServer(() => { throw new Error('Request timed out.'); }, { perPerson: 1, perDay: 1 }), { text } = Trace.aiFacts(demo, chainId);
+  assert.deepEqual([(await slow.post(text)).status, (await slow.post(text)).status], [502, 429]);
+});
+
 test('собранные файлы сайта свежие: иначе выполните npm run build', () => {
   const { build } = require('../scripts/build.js');
   for (const [name, text] of Object.entries(build())) assert.equal(file(name).replace(/\r/g, ''), text, name);

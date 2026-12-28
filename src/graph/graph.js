@@ -36,7 +36,7 @@
   function schemeLayout(scheme, vertical = false) {
     const { money, clock } = Trace.helpers;
     const list = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time);
-    const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))], positions = {};
+    const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))], positions = Object.create(null); // без служебных полей: счёт могут звать и constructor
     const row = (i, n, gap) => (i - (n - 1) / 2) * gap;
     if (scheme.type === 'loop') {
       ids.forEach((id, i) => {

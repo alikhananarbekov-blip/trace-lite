@@ -1,7 +1,7 @@
 // Вкладка «Граф»: граф, путь денег по шагам и справка по счёту.
 (function (Trace) {
   const { state, $, esc, cap, day, when, icon, link, risk, scoreLine, transactionLink, whyList, markButton, download, narrow, closeButton, LEVELS } = Trace.ui;
-  const { number, money, clock, plural, duration } = Trace.helpers;
+  const { number, money, clock, plural, duration, csvCell } = Trace.helpers;
   let steps = [], playing = false, depth = 1, centre = null;
 
   // ---------- Список слева ----------
@@ -155,7 +155,7 @@
     // Двух счетов хватает на одну строку: отправитель слева, получатель справа.
     const pair = data.nodes.length === 2 && data.edges.length === 1 ? data.edges[0] : null;
     $('graph-box').classList.toggle('flat', Boolean(pair));
-    const positions = pair ? { [pair.from]: { x: 0, y: 0 }, [pair.to]: { x: 200, y: 0 } } : undefined;
+    const positions = pair ? { __proto__: null, [pair.from]: { x: 0, y: 0 }, [pair.to]: { x: 200, y: 0 } } : undefined;
     Trace.graphView.draw({ ...data, positions, focus: id, labels: data.nodes.length <= 9, labelAt: pair ? 'above' : '', onSelect: pick });
     selectAccount(id);
   }
@@ -169,15 +169,13 @@
 
   function reportCsv(id) {
     const b = Trace.briefing(state.result, id), crypto = Trace.cryptoView.accountLinks(id);
-    // Кавычки и защита от формул Excel, если в файле попались странные значения.
-    const cell = (v) => { const s = String(v); return `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; };
     const rows = [
       ['Отчёт по счёту', id], ['Оценка риска', b.account.score, LEVELS[b.account.level]], ['Важно', 'Оценка не доказывает вину. Решение принимает аналитик.'], [],
       ['Что произошло'], ...b.facts.map((f) => [f.title, f.text, f.transactions.join(', ')]), [], ...(crypto.length ? [['Возможная связь с криптой'], ...crypto.map((l) => [Trace.cryptoView.describe(l, true)]), []] : []), ['Что проверить'], ...b.checks.map((c) => [c]), [],
       ['Операция', 'Время', 'Отправитель', 'Получатель', 'Сумма', 'Риск', 'Причины'],
       ...ownTransactions(id).map((t) => [t.id, t.timestamp, t.from, t.to, t.amount, t.score, t.reasons.join('; ')]),
     ];
-    download(`report-${id.replace(/[^\w-]/g, '_')}.csv`, '\uFEFF' + rows.map((r) => r.map(cell).join(';')).join('\r\n'));
+    download(`report-${id.replace(/[^\w-]/g, '_')}.csv`, '\uFEFF' + rows.map((r) => r.map((v) => csvCell(v, true)).join(';')).join('\r\n'));
   }
 
   function printReport(id) {

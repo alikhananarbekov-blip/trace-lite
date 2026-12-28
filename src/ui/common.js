@@ -18,7 +18,7 @@
   const dayFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
   const day = (time) => dayFormat.format(time);
   const when = (time) => `${day(time)}, ${clock(time)}`;
-  const channel = (name) => CHANNELS[name] ?? name;
+  const channel = (name) => (Object.hasOwn(CHANNELS, name) ? CHANNELS[name] : name);
   const byNumber = (id) => id.replace(/\d+/g, (d) => d.padStart(12, '0'));
 
   const PATHS = {

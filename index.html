@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'sha256-B1TohsDULEVlhOwlVg0MtoQL1+9xocP/LBFKDaiFfaU=' 'sha256-5HS9pAjq4nD2H6WrRcYim12YVrxl61nIeA2E/aUJyEI='; style-src 'self' file: 'unsafe-inline'; font-src 'self' file:; img-src 'self' file: data: blob:; connect-src https://trace-lite-ai.trace-lite-team.workers.dev; base-uri 'none'; form-action 'none'">
   <title>TRACE Lite: путь денег</title>
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
   <link rel="stylesheet" href="dist/styles.css?v=7eb4b334">
-  <script id="program" src="dist/app.js?v=3e70887e" defer></script>
+  <script id="program" src="dist/app.js?v=20df4e5e" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
     addEventListener('click', (e) => { if (!window.Trace?.started && e.target.closest?.('[data-action=demo]')) window.earlyDemo = true; });
