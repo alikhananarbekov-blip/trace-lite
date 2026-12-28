@@ -2250,11 +2250,14 @@ if (globalThis.Trace?.started) return;
   const risk = (item) => `<span class="risk ${item.level}" title="${LEVELS[item.level]}">${item.score}</span>`;
   const accountLink = (id) => `<a href="${esc(link.account(id))}">${esc(id)}</a>`;
   const transactionLink = (id) => `<a href="${esc(link.risk(id))}">${esc(id)}</a>`;
-  const whyList = (details) => (
-    details.every((d) => !d.points)
-      ? `<p>${esc(cap(details[0].text))}.</p>`
-      : `<ul class="why">${details.map((d) => `<li><b>${d.points > 0 ? '+' : '−'}${Math.abs(d.points)}</b><span>${esc(cap(d.text))}</span></li>`).join('')}</ul>`
-  );
+  // Сразу видны три главные причины, остальные открываются по нажатию.
+  const whyRows = (details) =>
+    `<ul class="why">${details.map((d) => `<li><b>${d.points > 0 ? '+' : '−'}${Math.abs(d.points)}</b><span>${esc(cap(d.text))}</span></li>`).join('')}</ul>`;
+  const whyList = (details) => {
+    if (details.every((d) => !d.points)) return `<p>${esc(cap(details[0].text))}.</p>`;
+    const more = details.slice(3);
+    return whyRows(details.slice(0, 3)) + (more.length ? `<details class="more"><summary>Ещё причины: ${more.length}</summary>${whyRows(more)}</details>` : '');
+  };
   const markButton = (id) =>
     `<button type="button" class="button mark" data-action="mark" data-id="${esc(id)}" aria-pressed="${state.marks.has(id)}">${state.marks.has(id) ? 'Отмечено для проверки' : 'Отметить для проверки'}</button>`;
 

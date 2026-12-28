@@ -301,7 +301,7 @@ kbd + kbd { margin-left: 0; }
 .sources { color: var(--muted); }
 .checks { margin: 0; padding-left: 20px; }
 .checks li { margin-top: 4px; }
-.card details { margin-top: 20px; }
+.card details { margin-top: 20px; } .card details.more { margin-top: 8px; }
 
 /* Справка от ИИ */
 .ai { margin-top: 16px; }
