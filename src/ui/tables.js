@@ -1,20 +1,55 @@
 // Вкладки «Риски» и «Данные».
 (function (Trace) {
-  const { state, $, esc, cap, when, channel, link, risk, scoreLine, accountLink, whyList, markButton, sortHead, compare, matcher, pager, sheet, closeButton, PAGE } = Trace.ui;
+  const {
+    state,
+    $,
+    esc,
+    cap,
+    when,
+    channel,
+    link,
+    risk,
+    scoreLine,
+    accountLink,
+    whyList,
+    markButton,
+    sortHead,
+    compare,
+    matcher,
+    pager,
+    sheet,
+    closeButton,
+    PAGE
+  } = Trace.ui;
   const { money, number } = Trace.helpers;
   const UNUSUAL = 95;
-  const FILTERS = [['all', 'Все'], ['high', 'Высокий'], ['medium', 'Средний'], ['low', 'Низкий'], ['unusual', 'Заметила модель'], ['marked', 'Отмеченные']];
+  const FILTERS = [
+    ['all', 'Все'],
+    ['high', 'Высокий'],
+    ['medium', 'Средний'],
+    ['low', 'Низкий'],
+    ['unusual', 'Заметила модель'],
+    ['marked', 'Отмеченные']
+  ];
   const FITS = { all: () => true, marked: (x) => state.marks.has(x.id), unusual: (x) => x.unusual >= UNUSUAL && x.level !== 'high' };
   const fits = (level) => FITS[level] ?? ((x) => x.level === level);
 
   // ---------- Данные ----------
   function renderData() {
     const { transactions, accounts, total } = state.result, p = state.problems, sort = state.dataSort;
-    $('stats').innerHTML = [['операций', number.format(transactions.length)], ['счетов', number.format(accounts.length)], ['общая сумма', money(total)]]
+    $('stats').innerHTML = [
+      ['операций', number.format(transactions.length)],
+      ['счетов', number.format(accounts.length)],
+      ['общая сумма', money(total)]
+    ]
       .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-    $('problems').innerHTML = p.length ? `<details class="problems" open><summary>Пропущено строк с ошибками: ${p.length}</summary>${p.slice(0, 20).map((x) => `<div>Строка ${x.row}: ${esc(x.text)}</div>`).join('')}${p.length > 20 ? `<div>И ещё ${p.length - 20}</div>` : ''}</details>` : '';
+    $('problems').innerHTML = p.length
+      ? `<details class="problems" open><summary>Пропущено строк с ошибками: ${p.length}</summary>${p.slice(0, 20).map((x) => `<div>Строка ${x.row}: ${esc(x.text)}</div>`).join('')}${p.length > 20 ? `<div>И ещё ${p.length - 20}</div>` : ''}</details>`
+      : '';
     const found = matcher($('data-search').value);
-    const list = transactions.filter((t) => found(`${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`)).sort((a, b) => compare(a, b, sort));
+    const list = transactions.filter(
+      (t) => found(`${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`)
+    ).sort((a, b) => compare(a, b, sort));
     const rows = list.slice(state.dataPage * PAGE, (state.dataPage + 1) * PAGE);
     const head = (key, label, numeric) => sortHead(key, label, sort, 'sort-data', numeric);
     $('data-table').innerHTML = `<thead><tr>${head('id', 'Операция')}${head('time', 'Время')}${head('from', 'Отправитель')}${head('to', 'Получатель')}${head('amount', 'Сумма', true)}${head('channel', 'Канал')}${head('city', 'Город')}${head('age', 'Возраст счёта, дней', true)}${head('score', 'Риск', true)}</tr></thead><tbody>${rows.map((t, i) => `
@@ -27,7 +62,12 @@
     const found = matcher($('risk-search').value), byModel = state.level === 'unusual' && state.riskSort.key === 'score';
     return state.result[state.kind].filter(fits(state.level))
       .filter((x) => found(`${x.id} ${x.from ?? ''} ${x.to ?? ''}`))
-      .sort((a, b) => (byModel ? b.unusual - a.unusual : compare(a, b, state.riskSort)) || b.score - a.score || (b.amount ?? b.sentTotal) - (a.amount ?? a.sentTotal));
+      .sort(
+        (a, b) =>
+          (byModel ? b.unusual - a.unusual : compare(a, b, state.riskSort)) ||
+          b.score - a.score ||
+          (b.amount ?? b.sentTotal) - (a.amount ?? a.sentTotal)
+      );
   }
 
   function rowHtml(x, isTx, i) {
@@ -46,7 +86,10 @@
     if (!isTx && state.level === 'unusual') state.level = 'all'; // Модель оценивает только операции.
     document.querySelectorAll('#risk-kind button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.kind === state.kind));
     $('risk-level').innerHTML = FILTERS.filter(([key]) => isTx || key !== 'unusual')
-      .map(([key, name]) => `<button type="button" data-level="${key}" aria-pressed="${state.level === key}">${name} <span>${number.format(all.filter(fits(key)).length)}</span></button>`).join('');
+      .map(
+        ([key, name]) =>
+          `<button type="button" data-level="${key}" aria-pressed="${state.level === key}">${name} <span>${number.format(all.filter(fits(key)).length)}</span></button>`
+      ).join('');
     const list = riskList(), index = showId ? list.findIndex((x) => x.id === showId) : -1;
     if (index >= 0) { state.riskPage = Math.floor(index / PAGE); state.selected = showId; }
     state.riskPage = Math.min(state.riskPage, Math.max(0, Math.ceil(list.length / PAGE) - 1));
@@ -74,7 +117,9 @@
 
   // Стрелки двигают выбор по строкам, на краю страницы открывают соседнюю.
   function move(step) {
-    const rows = [...document.querySelectorAll('#risk-table tr[data-row]')], i = rows.findIndex((r) => r.dataset.row === state.selected), next = rows[i + step];
+    const rows = [...document.querySelectorAll('#risk-table tr[data-row]')],
+      i = rows.findIndex((r) => r.dataset.row === state.selected),
+      next = rows[i + step];
     if (next) { select(next.dataset.row, { focus: true }); return; }
     const page = state.riskPage + step;
     if (page < 0 || page * PAGE >= riskList().length) return;
@@ -86,8 +131,16 @@
 
   function secondOpinion(tx) {
     const text = tx.level === 'high'
-      ? (tx.unusual >= 85 ? 'Модель согласна с правилами.' : 'Сама по себе операция выглядит обычной, схема видна только по связям с другими.')
-      : (tx.unusual >= UNUSUAL ? 'Правила схему не нашли, но операция выделяется. На неё стоит взглянуть.' : 'Модель не видит ничего особенного.');
+      ? (
+        tx.unusual >= 85
+          ? 'Модель согласна с правилами.'
+          : 'Сама по себе операция выглядит обычной, схема видна только по связям с другими.'
+      )
+      : (
+        tx.unusual >= UNUSUAL
+          ? 'Правила схему не нашли, но операция выделяется. На неё стоит взглянуть.'
+          : 'Модель не видит ничего особенного.'
+      );
     return `<h3>Второе мнение</h3><p>Модель считает операцию необычнее, чем ${tx.unusual}% остальных. ${text}</p>`;
   }
 

@@ -27,13 +27,30 @@
         const times = tx.amount / usual;
         if (tx.amount >= c.amount.min) {
           const step = hasHistory && c.amount.steps.find(([min]) => times >= min);
-          if (step) add(step[1], `сумма в ${number.format(Math.round(times))} ${plural(Math.round(times), "раз", "раза", "раз")} выше обычной для счёта (${money(usual)})`, 'amount', Math.round(times));
-          else if (!hasHistory && times >= c.amount.noHistoryTimes) add(c.amount.noHistoryPoints, `сумма в ${number.format(Math.round(times))} ${plural(Math.round(times), "раз", "раза", "раз")} выше обычной по файлу (${money(usual)}), а своей истории у счёта почти нет`, 'noHistory');
+          if (step) {
+            add(
+              step[1],
+              `сумма в ${number.format(Math.round(times))} ${plural(Math.round(times), "раз", "раза", "раз")} выше обычной для счёта (${money(usual)})`,
+              'amount',
+              Math.round(times)
+            );
+          }
+          else if (!hasHistory && times >= c.amount.noHistoryTimes) add(
+            c.amount.noHistoryPoints,
+            `сумма в ${number.format(Math.round(times))} ${plural(Math.round(times), "раз", "раза", "раз")} выше обычной по файлу (${money(usual)}), а своей истории у счёта почти нет`,
+            'noHistory'
+          );
         }
 
         const source = tx.amount >= c.transit.minAmount && index.receivedBetween(acc, tx.time - c.transit.maxGap, tx.time)
           .filter((t) => t.time < tx.time && tx.amount <= t.amount && tx.amount >= t.amount * c.transit.keep).pop();
-        if (source) add(c.transit.points, `деньги пришли от ${source.from} и через ${duration(tx.time - source.time)} почти полностью ушли дальше`, 'transit');
+        if (source) {
+          add(
+            c.transit.points,
+            `деньги пришли от ${source.from} и через ${duration(tx.time - source.time)} почти полностью ушли дальше`,
+            'transit'
+          );
+        }
 
         const { window } = c.dayBurst;
         const near = index.sentBetween(acc, tx.time - window, tx.time + window);
@@ -42,13 +59,26 @@
         if (inBurst) add(c.dayBurst.points, `серия переводов: не меньше ${c.dayBurst.minCount} за ${duration(window)}`, 'dayBurst');
 
         if (hour(tx.time) < c.night.untilHour) add(c.night.points, `операция в ${clock(tx.time)} ночи`, 'night');
-        if (times >= c.newReceiver.timesUsual && tx.amount >= c.amount.min && knownReceivers.size && !knownReceivers.has(tx.to)) add(c.newReceiver.points, 'новый получатель', 'newReceiver');
-        if (tx.age !== null && tx.age < c.youngAccount.days && tx.amount >= c.youngAccount.minAmount) add(c.youngAccount.points, `счёту всего ${tx.age} дн., а сумма крупная`, 'youngAccount');
+        if (
+          times >= c.newReceiver.timesUsual &&
+          tx.amount >= c.amount.min &&
+          knownReceivers.size &&
+          !knownReceivers.has(tx.to)
+        ) add(c.newReceiver.points, 'новый получатель', 'newReceiver');
+        if (tx.age !== null && tx.age < c.youngAccount.days && tx.amount >= c.youngAccount.minAmount) {
+          add(c.youngAccount.points, `счёту всего ${tx.age} дн., а сумма крупная`, 'youngAccount');
+        }
 
         const h = hour(tx.time);
         if (inBurst && h >= pay.fromHour && h < pay.toHour && (tx.age ?? 0) >= pay.minAge) {
           const receivers = new Set(index.sentBetween(acc, tx.time - pay.window, tx.time + pay.window).map((t) => t.to));
-          if (receivers.size >= pay.minReceivers) add(pay.points, 'похоже на массовые выплаты, например зарплату: рабочее время, старый счёт, много получателей', 'payroll');
+          if (receivers.size >= pay.minReceivers) {
+            add(
+              pay.points,
+              'похоже на массовые выплаты, например зарплату: рабочее время, старый счёт, много получателей',
+              'payroll'
+            );
+          }
         }
         knownReceivers.add(tx.to);
         result.set(tx.id, list);

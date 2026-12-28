@@ -91,8 +91,26 @@ if (globalThis.Trace?.started) return;
       scatter: { points: 80, minMiddle: 3, maxGap: 2 * HOUR, window: 6 * HOUR, keep: 0.8, minAmount: 20000 },
       loop: { points: 78, minHops: 3, maxHops: 6, maxGap: 24 * HOUR, keep: 0.9, minAmount: 20000 },
       // calm: старый счёт, а суммы одинаковые или потрачены картой. Так собирают на подарок, это средний уровень.
-      collector: { points: 74, cashOutPoints: 85, minSenders: 6, window: 72 * HOUR, keep: 0.8, maxParts: 3, partsWindow: 6 * HOUR, minPart: 0.05, maxSpent: 0.2, calm: { points: 45, minAge: 180, sameAmounts: 0.7 } },
-      splitting: { points: 76, minCount: 3, window: 24 * HOUR, near: 0.97, maxReceivers: 7, limits: [50000, 100000, 200000, 500000, 1000000] },
+      collector: {
+        points: 74,
+        cashOutPoints: 85,
+        minSenders: 6,
+        window: 72 * HOUR,
+        keep: 0.8,
+        maxParts: 3,
+        partsWindow: 6 * HOUR,
+        minPart: 0.05,
+        maxSpent: 0.2,
+        calm: { points: 45, minAge: 180, sameAmounts: 0.7 }
+      },
+      splitting: {
+        points: 76,
+        minCount: 3,
+        window: 24 * HOUR,
+        near: 0.97,
+        maxReceivers: 7,
+        limits: [50000, 100000, 200000, 500000, 1000000]
+      },
       nightBurst: { points: 76, minCount: 4, window: 20 * MINUTE, fromHour: 23, untilHour: 6, minTotal: 50000 },
       cardJump: { points: 72, carSpeed: 130, planeSpeed: 800, airportHours: 2, unknownGap: HOUR, unknownPoints: 45 },
       // Те же цепочка, раздача и круг, но деньги ждут на счетах днями. За такое время похожие суммы чаще
@@ -105,6 +123,9 @@ if (globalThis.Trace?.started) return;
         loop: { minHops: 3, maxHops: 6, maxGap: 120 * HOUR, keep: 0.8, minAmount: 50000 },
       },
     },
+
+    // Оценка счёта: самая высокая роль плюс баллы за каждую следующую схему или доля оценки его операции вне схем.
+    account: { nextScheme: 4, ownShare: 0.9 },
 
     // Одиночные признаки: повод присмотреться, но не больше среднего уровня.
     signals: {
@@ -131,7 +152,14 @@ if (globalThis.Trace?.started) return;
 
     // Справка от ИИ по кнопке. Модель и цены: https://platform.claude.com/docs/en/about-claude/pricing
     // server: адрес после публикации папки server. Пустая строка убирает кнопку с сайта.
-    ai: { server: 'https://trace-lite-ai.trace-lite-team.workers.dev/', model: 'claude-opus-5-6', effort: 'medium', maxTokens: 8000, maxOperations: 24, timeout: 2 * MINUTE },
+    ai: {
+      server: 'https://trace-lite-ai.trace-lite-team.workers.dev/',
+      model: 'claude-opus-5-6',
+      effort: 'medium',
+      maxTokens: 8000,
+      maxOperations: 24,
+      timeout: 2 * MINUTE
+    },
 
     // Смягчающие признаки: похоже на обычную жизнь.
     calming: {
@@ -144,7 +172,16 @@ if (globalThis.Trace?.started) return;
 // Чтение CSV: проверка колонок и каждой строки. Плохие строки пропускаются и попадают в список замечаний.
 // Если в файле есть колонка с разметкой, она читается отдельно и на оценку риска не влияет.
 (function (Trace) {
-  const COLUMNS = ['transaction_id', 'timestamp', 'sender_account', 'receiver_account', 'amount', 'channel', 'city', 'sender_account_age_days'];
+  const COLUMNS = [
+    'transaction_id',
+    'timestamp',
+    'sender_account',
+    'receiver_account',
+    'amount',
+    'channel',
+    'city',
+    'sender_account_age_days'
+  ];
 
   const LABEL_COLUMNS = ['is_suspicious', 'is_fraud', 'is_mule', 'suspicious', 'fraud', 'label'];
   const YES = ['1', 'true', 'yes', 'да', 'fraud', 'suspicious', 'mule'], NO = ['0', 'false', 'no', 'нет', 'normal', 'legit', 'ok'];
@@ -178,7 +215,10 @@ if (globalThis.Trace?.started) return;
 
   // Одна забытая кавычка не должна проглотить строки после неё: тогда каждая строка читается отдельно.
   function splitRows(text, delimiter) {
-    return scan(text, delimiter) ?? text.split('\n').flatMap((line, i) => (scan(line, delimiter) ?? scan(line.replace(/"/g, ''), delimiter)).map((row) => ({ ...row, line: i + 1 })));
+    return scan(text, delimiter) ?? text.split('\n').flatMap(
+      (line, i) =>
+        (scan(line, delimiter) ?? scan(line.replace(/"/g, ''), delimiter)).map((row) => ({ ...row, line: i + 1 }))
+    );
   }
 
   // Время храним как UTC, чтобы часы не сдвигались из-за часового пояса компьютера.
@@ -217,7 +257,9 @@ if (globalThis.Trace?.started) return;
   // Файл из Excel узнаём по первым байтам, кодировку тоже определяем сами.
   function decode(buffer) {
     const bytes = new Uint8Array(buffer), starts = (...codes) => codes.every((c, i) => bytes[i] === c);
-    if (starts(0x50, 0x4b, 3, 4) || starts(0xd0, 0xcf, 0x11, 0xe0)) return { error: 'Это файл Excel. Откройте его в Excel, выберите «Сохранить как» и формат CSV.' };
+    if (starts(0x50, 0x4b, 3, 4) || starts(0xd0, 0xcf, 0x11, 0xe0)) {
+      return { error: 'Это файл Excel. Откройте его в Excel, выберите «Сохранить как» и формат CSV.' };
+    }
     if (starts(0xff, 0xfe)) return { text: new TextDecoder('utf-16le').decode(bytes) };
     if (starts(0xfe, 0xff)) return { text: new TextDecoder('utf-16be').decode(bytes) };
     try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) }; }
@@ -232,7 +274,15 @@ if (globalThis.Trace?.started) return;
     if (!table) return { error: 'Файл пустой.', transactions: [], problems: [] };
     const { header, rows } = table;
     const missing = COLUMNS.filter((c) => !header.includes(c));
-    if (missing.length) return { error: missing.length === COLUMNS.length ? `Это не похоже на файл с переводами. Нужны колонки: ${COLUMNS.join(', ')}.` : `В файле не хватает колонок: ${missing.join(', ')}.`, transactions: [], problems: [] };
+    if (missing.length) {
+      return {
+        error: missing.length === COLUMNS.length
+          ? `Это не похоже на файл с переводами. Нужны колонки: ${COLUMNS.join(', ')}.`
+          : `В файле не хватает колонок: ${missing.join(', ')}.`,
+        transactions: [],
+        problems: []
+      };
+    }
 
     const at = Object.fromEntries(COLUMNS.map((c) => [c, header.indexOf(c)]));
     const labelColumn = LABEL_COLUMNS.find((c) => header.includes(c)) ?? null, labelAt = header.indexOf(labelColumn);
@@ -259,7 +309,13 @@ if (globalThis.Trace?.started) return;
         ...(YES.includes(label) ? { label: true } : NO.includes(label) ? { label: false } : {}),
       });
     });
-    if (!transactions.length) return { error: `В файле нет ни одной правильной операции.${problems.length ? ` Строка ${problems[0].row}: ${problems[0].text}.` : ''}`, transactions, problems };
+    if (!transactions.length) {
+      return {
+        error: `В файле нет ни одной правильной операции.${problems.length ? ` Строка ${problems[0].row}: ${problems[0].text}.` : ''}`,
+        transactions,
+        problems
+      };
+    }
     return { error: null, transactions, problems, labelColumn };
   }
 
@@ -275,7 +331,9 @@ if (globalThis.Trace?.started) return;
   const clock = (time) => new Date(time).toISOString().slice(11, 16);
   // Если операции идут не один день, рядом со временем нужна дата: 05.11 18:20.
   const manyDays = (list) => list.some((t) => Math.floor(t.time / 86400000) !== Math.floor(list[0].time / 86400000));
-  const stamp = (time, dated) => (dated ? `${new Date(time).toISOString().slice(5, 10).split('-').reverse().join('.')} ${clock(time)}` : clock(time));
+  const stamp = (time, dated) => (
+    dated ? `${new Date(time).toISOString().slice(5, 10).split('-').reverse().join('.')} ${clock(time)}` : clock(time)
+  );
   const hour = (time) => new Date(time).getUTCHours();
 
   // Значение для CSV. Текст, похожий на формулу, получает апостроф: иначе Excel её выполнит.
@@ -344,7 +402,11 @@ if (globalThis.Trace?.started) return;
     const quiet = (path) => {
       if (!cfg.quiet) return true;
       const from = path[0].time - 24 * HOUR, to = path[path.length - 1].time + 24 * HOUR;
-      return path.slice(1).every((out, i) => sum(all.receivedBetween(out.from, from, to)) <= path[i].amount * cfg.quiet && sum(all.sentBetween(out.from, from, to)) <= out.amount * cfg.quiet);
+      return path.slice(1).every(
+        (out, i) =>
+          sum(all.receivedBetween(out.from, from, to)) <= path[i].amount * cfg.quiet &&
+          sum(all.sentBetween(out.from, from, to)) <= out.amount * cfg.quiet
+      );
     };
     let looks = 0;
     const longest = (path) => {
@@ -382,7 +444,11 @@ if (globalThis.Trace?.started) return;
         accounts: accounts.map((id, i) => {
           if (i === 0) return { id, points: 50, role: 'с этого счёта началась цепочка, возможно, владелец пострадал' };
           if (i === accounts.length - 1) return { id, points: 78, role: 'на этом счёте цепочка закончилась' };
-          return { id, points: 88, role: `посредник: получил ${money(path[i - 1].amount)} и через ${duration(path[i].time - path[i - 1].time)} отправил ${money(path[i].amount)}` };
+          return {
+            id,
+            points: 88,
+            role: `посредник: получил ${money(path[i - 1].amount)} и через ${duration(path[i].time - path[i - 1].time)} отправил ${money(path[i].amount)}`
+          };
         }),
       });
     }
@@ -398,7 +464,14 @@ if (globalThis.Trace?.started) return;
       for (const second of index.received(collector)) {
         if (second.amount < cfg.minAmount) continue;
         const first = index.receivedBetween(second.from, second.time - cfg.maxGap, second.time)
-          .filter((t) => t.from !== collector && t.id !== second.id && !taken.has(t.id) && second.amount <= t.amount && second.amount >= t.amount * cfg.keep).pop();
+          .filter(
+            (t) =>
+              t.from !== collector &&
+              t.id !== second.id &&
+              !taken.has(t.id) &&
+              second.amount <= t.amount &&
+              second.amount >= t.amount * cfg.keep
+          ).pop();
         if (!first) continue;
         taken.add(first.id);
         if (!groups.has(first.from)) groups.set(first.from, []);
@@ -420,8 +493,20 @@ if (globalThis.Trace?.started) return;
             type: 'scatter', title: 'Раздали и собрали', amount: total,
             summary: `${source} раздал ${money(total)} на ${middle.length} ${plural(middle.length, 'счёт', 'счёта', 'счетов')}, и они перевели ${money(sum(seconds))} на ${collector}.`,
             transactions: [
-              ...(origin ? [{ tx: origin, points: cfg.points, text: `деньги пришли и через ${duration(start - origin.time)} были разделены между счетами` }] : []),
-              ...firsts.map((t) => ({ tx: t, points: cfg.points, text: `сумму разделили на ${pairs.length} ${plural(pairs.length, 'часть', 'части', 'частей')}, и все они сошлись на ${collector}` })),
+              ...(
+                origin
+                  ? [{
+                    tx: origin,
+                    points: cfg.points,
+                    text: `деньги пришли и через ${duration(start - origin.time)} были разделены между счетами`
+                  }]
+                  : []
+              ),
+              ...firsts.map((t) => ({
+                tx: t,
+                points: cfg.points,
+                text: `сумму разделили на ${pairs.length} ${plural(pairs.length, 'часть', 'части', 'частей')}, и все они сошлись на ${collector}`
+              })),
               ...seconds.map((t) => ({ tx: t, points: cfg.points, text: `часть разделённой суммы собрана на ${collector}` })),
             ],
             accounts: [
@@ -464,8 +549,18 @@ if (globalThis.Trace?.started) return;
       found.push({
         type: 'loop', title: 'Деньги по кругу', amount: tx.amount,
         summary: `${money(tx.amount)} за ${time} прошли круг и вернулись на ${tx.from} (${back}% суммы).`,
-        transactions: path.map((t, i) => ({ tx: t, points: cfg.points, text: `шаг ${i + 1} из ${path.length} в круге: деньги вернулись на ${tx.from} через ${time}` })),
-        accounts: path.map((t, i) => ({ id: t.from, points: i === 0 ? 80 : 76, role: i === 0 ? `отправил ${money(tx.amount)} и получил обратно ${money(last.amount)}` : 'участник круга, по которому деньги вернулись к отправителю' })),
+        transactions: path.map((t, i) => ({
+          tx: t,
+          points: cfg.points,
+          text: `шаг ${i + 1} из ${path.length} в круге: деньги вернулись на ${tx.from} через ${time}`
+        })),
+        accounts: path.map((t, i) => ({
+          id: t.from,
+          points: i === 0 ? 80 : 76,
+          role: i === 0
+            ? `отправил ${money(tx.amount)} и получил обратно ${money(last.amount)}`
+            : 'участник круга, по которому деньги вернулись к отправителю'
+        })),
       });
     }
     return found;
@@ -487,25 +582,58 @@ if (globalThis.Trace?.started) return;
           if (sum(index.sentBetween(acc, incoming[0].time, start).filter((t) => t.time < start)) > total * cfg.maxSpent) continue;
           // Остаток могли вывести следом.
           for (const next of sent.slice(i + 1)) {
-            if (outs.length >= cfg.maxParts || next.time - start > cfg.partsWindow || next.amount < total * cfg.minPart || sum(outs) + next.amount > total * 1.05) break;
+            if (
+              outs.length >= cfg.maxParts ||
+              next.time - start > cfg.partsWindow ||
+              next.amount < total * cfg.minPart ||
+              sum(outs) + next.amount > total * 1.05
+            ) break;
             outs.push(next); i++;
           }
           incoming.forEach((t) => used.add(t.id));
           const repeats = Math.max(...incoming.map((t) => incoming.filter((x) => x.amount === t.amount).length));
-          const calm = (outs[0].age ?? 0) >= cfg.calm.minAge && (repeats >= incoming.length * cfg.calm.sameAmounts || outs.every((t) => t.channel === 'card'));
-          const points = (value) => (calm ? Math.min(value, cfg.calm.points) : value), away = money(sum(outs)), to = unique(outs.map((t) => t.to));
+          const calm = (outs[0].age ?? 0) >= cfg.calm.minAge &&
+            (repeats >= incoming.length * cfg.calm.sameAmounts || outs.every((t) => t.channel === 'card'));
+          const points = (value) => (calm ? Math.min(value, cfg.calm.points) : value),
+            away = money(sum(outs)),
+            to = unique(outs.map((t) => t.to));
           const maybe = calm ? '. Похоже и на обычный сбор: счёт старый' : '';
           found.push({
             type: 'collector', title: 'Сборщик переводов', amount: total,
             summary: `${acc} собрал ${money(total)} от ${senders.length} разных людей, затем ${outs.length > 1 ? `за ${outs.length} ${plural(outs.length, 'перевод', 'перевода', 'переводов')} ` : ''}отправил ${away} на ${to.join(', ')}${maybe}.`,
             transactions: [
-              ...incoming.map((t) => ({ tx: t, points: points(cfg.points), medium: calm, text: `один из ${incoming.length} переводов от разных людей на ${acc}, затем почти все деньги ушли дальше${maybe}` })),
-              ...outs.map((t) => ({ tx: t, points: points(cfg.cashOutPoints), medium: calm, text: `вывод ${Math.round((t.amount / total) * 100)}% денег, собранных от ${senders.length} разных людей${maybe}` })),
+              ...incoming.map((t) => ({
+                tx: t,
+                points: points(cfg.points),
+                medium: calm,
+                text: `один из ${incoming.length} переводов от разных людей на ${acc}, затем почти все деньги ушли дальше${maybe}`
+              })),
+              ...outs.map((t) => ({
+                tx: t,
+                points: points(cfg.cashOutPoints),
+                medium: calm,
+                text: `вывод ${Math.round((t.amount / total) * 100)}% денег, собранных от ${senders.length} разных людей${maybe}`
+              })),
             ],
             accounts: [
-              ...senders.map((id) => ({ id, points: points(42), medium: calm, role: `перевёл деньги на счёт-сборщик ${acc}, возможно, пострадал` })),
-              { id: acc, points: points(90), medium: calm, role: `собрал ${money(total)} от ${senders.length} людей и сразу вывел${maybe}` },
-              ...to.map((id) => ({ id, points: points(74), medium: calm, role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}` })),
+              ...senders.map((id) => ({
+                id,
+                points: points(42),
+                medium: calm,
+                role: `перевёл деньги на счёт-сборщик ${acc}, возможно, пострадал`
+              })),
+              {
+                id: acc,
+                points: points(90),
+                medium: calm,
+                role: `собрал ${money(total)} от ${senders.length} людей и сразу вывел${maybe}`
+              },
+              ...to.map((id) => ({
+                id,
+                points: points(74),
+                medium: calm,
+                role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}`
+              })),
             ],
           });
           break;
@@ -531,7 +659,11 @@ if (globalThis.Trace?.started) return;
           found.push({
             type: 'splitting', title: 'Дробление суммы', amount: sum(group),
             summary: `${acc} отправил ${group.length} ${plural(group.length, 'перевод', 'перевода', 'переводов')} чуть меньше ${money(limit)}, всего ${money(sum(group))}.`,
-            transactions: group.map((t, k) => ({ tx: t, points: cfg.points, text: `перевод ${k + 1} из ${group.length} за день чуть ниже ${money(limit)}` })),
+            transactions: group.map((t, k) => ({
+              tx: t,
+              points: cfg.points,
+              text: `перевод ${k + 1} из ${group.length} за день чуть ниже ${money(limit)}`
+            })),
             accounts: [
               { id: acc, points: 78, role: `разбил ${money(sum(group))} на части чуть ниже ${money(limit)}` },
               ...receivers.map((id) => ({ id, points: 72, role: `получил сумму, разбитую на части чуть ниже ${money(limit)}` })),
@@ -557,7 +689,11 @@ if (globalThis.Trace?.started) return;
         found.push({
           type: 'nightBurst', title: 'Ночная серия', amount: sum(group),
           summary: `${acc} ночью, с ${clock(group[0].time)}, отправил ${money(sum(group))} на ${receivers.length} разных счетов за ${time}.`,
-          transactions: group.map((t, k) => ({ tx: t, points: cfg.points, text: `перевод в ${clock(t.time)} ночи, ${k + 1} из ${group.length} за ${time} разным людям` })),
+          transactions: group.map((t, k) => ({
+            tx: t,
+            points: cfg.points,
+            text: `перевод в ${clock(t.time)} ночи, ${k + 1} из ${group.length} за ${time} разным людям`
+          })),
           accounts: [
             { id: acc, points: 78, role: `${group.length} ночных переводов за ${time}, возможно, доступ к счёту украден` },
             ...receivers.map((id) => ({ id, points: 40, role: `получил ночной перевод из серии от ${acc}` })),
@@ -578,12 +714,42 @@ if (globalThis.Trace?.started) return;
   };
   // Один город пишут по-разному: по-английски, по-казахски, старым именем или с «г.».
   const NAMES = {
-    'нур-султан': 'астана', astana: 'астана', 'nur-sultan': 'астана', 'алма-ата': 'алматы', almaty: 'алматы', aktobe: 'актобе', 'ақтөбе': 'актобе',
-    shymkent: 'шымкент', karaganda: 'караганда', karagandy: 'караганда', 'қарағанды': 'караганда', atyrau: 'атырау', uralsk: 'уральск', oral: 'уральск', 'орал': 'уральск',
-    aktau: 'актау', 'ақтау': 'актау', kostanay: 'костанай', 'қостанай': 'костанай', pavlodar: 'павлодар', taraz: 'тараз', kyzylorda: 'кызылорда', 'қызылорда': 'кызылорда',
-    semey: 'семей', 'өскемен': 'усть-каменогорск', oskemen: 'усть-каменогорск', turkistan: 'туркестан', 'түркістан': 'туркестан', moscow: 'москва', tashkent: 'ташкент', bishkek: 'бишкек',
+    'нур-султан': 'астана',
+    astana: 'астана',
+    'nur-sultan': 'астана',
+    'алма-ата': 'алматы',
+    almaty: 'алматы',
+    aktobe: 'актобе',
+    'ақтөбе': 'актобе',
+    shymkent: 'шымкент',
+    karaganda: 'караганда',
+    karagandy: 'караганда',
+    'қарағанды': 'караганда',
+    atyrau: 'атырау',
+    uralsk: 'уральск',
+    oral: 'уральск',
+    'орал': 'уральск',
+    aktau: 'актау',
+    'ақтау': 'актау',
+    kostanay: 'костанай',
+    'қостанай': 'костанай',
+    pavlodar: 'павлодар',
+    taraz: 'тараз',
+    kyzylorda: 'кызылорда',
+    'қызылорда': 'кызылорда',
+    semey: 'семей',
+    'өскемен': 'усть-каменогорск',
+    oskemen: 'усть-каменогорск',
+    turkistan: 'туркестан',
+    'түркістан': 'туркестан',
+    moscow: 'москва',
+    tashkent: 'ташкент',
+    bishkek: 'бишкек',
   };
-  const cityName = (text) => { const name = text.trim().toLowerCase().replace(/^(г\.\s*|город\s+|қ\.\s*)/, ''); return NAMES[name] ?? name; };
+  const cityName = (text) => {
+    const name = text.trim().toLowerCase().replace(/^(г\.\s*|город\s+|қ\.\s*)/, '');
+    return NAMES[name] ?? name;
+  };
   function distance(a, b) {
     const p = CITIES[cityName(a)], q = CITIES[cityName(b)];
     if (!p || !q) return null;
@@ -601,7 +767,9 @@ if (globalThis.Trace?.started) return;
         const a = card[i - 1], b = card[i];
         if (cityName(a.city) === cityName(b.city)) continue;
         const km = distance(a.city, b.city), gap = b.time - a.time;
-        const impossible = km === null ? gap <= cfg.unknownGap : gap / HOUR < Math.min(km / cfg.carSpeed, cfg.airportHours + km / cfg.planeSpeed);
+        const impossible = km === null
+          ? gap <= cfg.unknownGap
+          : gap / HOUR < Math.min(km / cfg.carSpeed, cfg.airportHours + km / cfg.planeSpeed);
         if (!impossible) continue;
         // Незнакомое название может быть пригородом, поэтому без расстояния это только средний уровень.
         const way = km === null ? ', расстояние между ними неизвестно' : `, между ними ${Trace.helpers.number.format(km)} км`;
@@ -613,7 +781,12 @@ if (globalThis.Trace?.started) return;
             { tx: a, points: 45, medium: true, text: `через ${duration(gap)} той же картой заплатили в другом городе: ${b.city}` },
             { tx: b, points, medium: km === null, text: `карта «переместилась»: ${a.city} → ${b.city} за ${duration(gap)}${way}` },
           ],
-          accounts: [{ id: acc, points, medium: km === null, role: `карта сработала в двух городах за ${duration(gap)}, возможно, её данные украдены` }],
+          accounts: [{
+            id: acc,
+            points,
+            medium: km === null,
+            role: `карта сработала в двух городах за ${duration(gap)}, возможно, её данные украдены`
+          }],
         });
       }
     }
@@ -624,7 +797,11 @@ if (globalThis.Trace?.started) return;
   const SLOW = { chain: { title: 'Возможная цепочка' }, scatter: { title: 'Возможная раздача' }, loop: { title: 'Возможный круг' } };
   const idsOf = (schemes) => new Set(schemes.flatMap((s) => s.transactions.map((h) => h.tx.id)));
   function findSlow(transactions, index, fast, cfg) {
-    const found = [], rest = () => { const used = idsOf([...fast, ...found]); return buildIndex(transactions.filter((t) => !used.has(t.id))); };
+    const found = [],
+      rest = () => {
+        const used = idsOf([...fast, ...found]);
+        return buildIndex(transactions.filter((t) => !used.has(t.id)));
+      };
     found.push(...findLoops(rest(), cfg.loop));
     found.push(...findScatters(rest(), cfg.scatter));
     found.push(...findChains(rest(), cfg.chain, new Set(), index));
@@ -678,13 +855,30 @@ if (globalThis.Trace?.started) return;
         const times = tx.amount / usual;
         if (tx.amount >= c.amount.min) {
           const step = hasHistory && c.amount.steps.find(([min]) => times >= min);
-          if (step) add(step[1], `сумма в ${number.format(Math.round(times))} ${plural(Math.round(times), "раз", "раза", "раз")} выше обычной для счёта (${money(usual)})`, 'amount', Math.round(times));
-          else if (!hasHistory && times >= c.amount.noHistoryTimes) add(c.amount.noHistoryPoints, `сумма в ${number.format(Math.round(times))} ${plural(Math.round(times), "раз", "раза", "раз")} выше обычной по файлу (${money(usual)}), а своей истории у счёта почти нет`, 'noHistory');
+          if (step) {
+            add(
+              step[1],
+              `сумма в ${number.format(Math.round(times))} ${plural(Math.round(times), "раз", "раза", "раз")} выше обычной для счёта (${money(usual)})`,
+              'amount',
+              Math.round(times)
+            );
+          }
+          else if (!hasHistory && times >= c.amount.noHistoryTimes) add(
+            c.amount.noHistoryPoints,
+            `сумма в ${number.format(Math.round(times))} ${plural(Math.round(times), "раз", "раза", "раз")} выше обычной по файлу (${money(usual)}), а своей истории у счёта почти нет`,
+            'noHistory'
+          );
         }
 
         const source = tx.amount >= c.transit.minAmount && index.receivedBetween(acc, tx.time - c.transit.maxGap, tx.time)
           .filter((t) => t.time < tx.time && tx.amount <= t.amount && tx.amount >= t.amount * c.transit.keep).pop();
-        if (source) add(c.transit.points, `деньги пришли от ${source.from} и через ${duration(tx.time - source.time)} почти полностью ушли дальше`, 'transit');
+        if (source) {
+          add(
+            c.transit.points,
+            `деньги пришли от ${source.from} и через ${duration(tx.time - source.time)} почти полностью ушли дальше`,
+            'transit'
+          );
+        }
 
         const { window } = c.dayBurst;
         const near = index.sentBetween(acc, tx.time - window, tx.time + window);
@@ -693,13 +887,26 @@ if (globalThis.Trace?.started) return;
         if (inBurst) add(c.dayBurst.points, `серия переводов: не меньше ${c.dayBurst.minCount} за ${duration(window)}`, 'dayBurst');
 
         if (hour(tx.time) < c.night.untilHour) add(c.night.points, `операция в ${clock(tx.time)} ночи`, 'night');
-        if (times >= c.newReceiver.timesUsual && tx.amount >= c.amount.min && knownReceivers.size && !knownReceivers.has(tx.to)) add(c.newReceiver.points, 'новый получатель', 'newReceiver');
-        if (tx.age !== null && tx.age < c.youngAccount.days && tx.amount >= c.youngAccount.minAmount) add(c.youngAccount.points, `счёту всего ${tx.age} дн., а сумма крупная`, 'youngAccount');
+        if (
+          times >= c.newReceiver.timesUsual &&
+          tx.amount >= c.amount.min &&
+          knownReceivers.size &&
+          !knownReceivers.has(tx.to)
+        ) add(c.newReceiver.points, 'новый получатель', 'newReceiver');
+        if (tx.age !== null && tx.age < c.youngAccount.days && tx.amount >= c.youngAccount.minAmount) {
+          add(c.youngAccount.points, `счёту всего ${tx.age} дн., а сумма крупная`, 'youngAccount');
+        }
 
         const h = hour(tx.time);
         if (inBurst && h >= pay.fromHour && h < pay.toHour && (tx.age ?? 0) >= pay.minAge) {
           const receivers = new Set(index.sentBetween(acc, tx.time - pay.window, tx.time + pay.window).map((t) => t.to));
-          if (receivers.size >= pay.minReceivers) add(pay.points, 'похоже на массовые выплаты, например зарплату: рабочее время, старый счёт, много получателей', 'payroll');
+          if (receivers.size >= pay.minReceivers) {
+            add(
+              pay.points,
+              'похоже на массовые выплаты, например зарплату: рабочее время, старый счёт, много получателей',
+              'payroll'
+            );
+          }
         }
         knownReceivers.add(tx.to);
         result.set(tx.id, list);
@@ -734,7 +941,9 @@ if (globalThis.Trace?.started) return;
       return [id, list[list.length >> 1]];
     }));
     return transactions.map((t) => {
-      const before = index.receivedBetween(t.from, t.time - 24 * HOUR, t.time).filter((x) => x.time < t.time && x.amount >= t.amount * 0.95 && x.amount <= t.amount * 1.2);
+      const before = index.receivedBetween(t.from, t.time - 24 * HOUR, t.time).filter(
+        (x) => x.time < t.time && x.amount >= t.amount * 0.95 && x.amount <= t.amount * 1.2
+      );
       const wait = before.length ? (t.time - before[before.length - 1].time) / HOUR : 24;
       return [
         Math.log10(t.amount),
@@ -775,7 +984,10 @@ if (globalThis.Trace?.started) return;
   Trace.isolationForest = function (transactions, { trees = 150, sample = 256, seed = 2027 } = {}) {
     const rows = features(transactions), random = seeded(seed);
     const size = Math.min(sample, rows.length), limit = Math.ceil(Math.log2(Math.max(2, size)));
-    const forest = Array.from({ length: trees }, () => growTree(Array.from({ length: size }, () => rows[Math.floor(random() * rows.length)]), 0, limit, random));
+    const forest = Array.from(
+      { length: trees },
+      () => growTree(Array.from({ length: size }, () => rows[Math.floor(random() * rows.length)]), 0, limit, random)
+    );
     const raw = rows.map((row) => 2 ** (-forest.reduce((a, tree) => a + pathLength(tree, row), 0) / trees / (averagePath(size) || 1)));
     const order = raw.map((value, i) => [value, i]).sort((a, b) => a[0] - b[0]);
     const rank = new Map();
@@ -792,11 +1004,15 @@ if (globalThis.Trace?.started) return;
   const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
   const byPoints = (a, b) => Math.abs(b.points) - Math.abs(a.points);
 
-  Trace.levelOf = (score, config = Trace.config) => (score >= config.levels.high ? 'high' : score >= config.levels.medium ? 'medium' : 'low');
+  Trace.levelOf = (score, config = Trace.config) => (
+    score >= config.levels.high ? 'high' : score >= config.levels.medium ? 'medium' : 'low'
+  );
 
   function scoreTransaction(tx, hits, allSignals, config) {
     // Цепочка, раздача и круг уже учитывают быстрый транзит, второй раз его не считаем.
-    const signals = hits.some((h) => ['chain', 'scatter', 'loop'].includes(h.type)) ? allSignals.filter((s) => s.code !== 'transit') : allSignals;
+    const signals = hits.some((h) => ['chain', 'scatter', 'loop'].includes(h.type))
+      ? allSignals.filter((s) => s.code !== 'transit')
+      : allSignals;
     const single = signals.reduce((a, s) => a + s.points, 0);
     const best = hits.length ? Math.max(...hits.map((h) => h.points)) : 0;
     // Одиночные признаки и сомнительные находки (medium) сами по себе не поднимают риск выше среднего.
@@ -804,7 +1020,14 @@ if (globalThis.Trace?.started) return;
     const score = clamp(Math.min(top, best ? best + Math.max(0, single) * config.signals.addToScheme + (hits.length - 1) * 5 : single));
     const all = [...hits].sort(byPoints).concat([...signals].sort(byPoints));
     const details = all.length ? all : [{ points: 0, text: NOTHING }];
-    return { ...tx, score, level: Trace.levelOf(score, config), schemes: hits.map((h) => h.scheme), details, reasons: details.slice(0, 3).map((d) => d.text) };
+    return {
+      ...tx,
+      score,
+      level: Trace.levelOf(score, config),
+      schemes: hits.map((h) => h.scheme),
+      details,
+      reasons: details.slice(0, 3).map((d) => d.text)
+    };
   }
 
   function scoreAccount(id, roles, sent, received, config) {
@@ -812,16 +1035,24 @@ if (globalThis.Trace?.started) return;
     const extra = new Set(roles.map((r) => r.scheme)).size - 1;
     // Без роли в схеме счёт получает часть оценки своей самой рискованной операции.
     const worst = sent.filter((t) => !t.schemes.length).reduce((a, t) => (!a || t.score > a.score ? t : a), null);
-    const own = worst ? worst.score * 0.9 : 0;
+    const own = worst ? worst.score * config.account.ownShare : 0;
     const top = roles.every((r) => r.medium) ? config.signals.cap : 100;
-    const score = clamp(Math.min(top, Math.max(best + Math.max(0, extra) * 4, own)));
+    const score = clamp(Math.min(top, Math.max(best + Math.max(0, extra) * config.account.nextScheme, own)));
     const details = [...roles].sort(byPoints).map((r) => ({ points: r.points, text: r.role, scheme: r.scheme }));
-    if (worst && worst.score >= 20) worst.details.filter((d) => d.points > 0).slice(0, 2).forEach((d) => details.push({ points: d.points, text: `${worst.id}: ${d.text}` }));
+    if (worst && worst.score >= 20) {
+      worst.details.filter((d) => d.points > 0)
+        .slice(0, 2)
+        .forEach((d) => details.push({ points: d.points, text: `${worst.id}: ${d.text}` }));
+    }
     if (!details.length) details.push({ points: 0, text: NOTHING });
     const total = (list) => list.reduce((a, t) => a + t.amount, 0);
     return {
       id, score, level: Trace.levelOf(score, config), schemes: [...new Set(roles.map((r) => r.scheme))], details,
-      reasons: details.slice(0, 3).map((d) => d.text), sentCount: sent.length, receivedCount: received.length, sentTotal: total(sent), receivedTotal: total(received),
+      reasons: details.slice(0, 3).map((d) => d.text),
+      sentCount: sent.length,
+      receivedCount: received.length,
+      sentTotal: total(sent),
+      receivedTotal: total(received),
     };
   }
 
@@ -832,10 +1063,22 @@ if (globalThis.Trace?.started) return;
     const hits = new Map(), roles = new Map();
     const push = (map, key, value) => (map.has(key) ? map.get(key).push(value) : map.set(key, [value]));
     for (const s of schemes) {
-      s.transactions.forEach((h) => push(hits, h.tx.id, { points: h.points, text: h.text, scheme: s.id, type: s.type, medium: s.slow || h.medium }));
+      s.transactions.forEach(
+        (h) =>
+          push(hits, h.tx.id, {
+            points: h.points,
+            text: h.text,
+            scheme: s.id,
+            type: s.type,
+            medium: s.slow || h.medium
+          })
+      );
       s.accounts.forEach((a) => push(roles, a.id, { points: a.points, role: a.role, scheme: s.id, medium: s.slow || a.medium }));
     }
-    const scored = transactions.map((tx) => ({ ...scoreTransaction(tx, hits.get(tx.id) ?? [], signals.get(tx.id) ?? [], config), unusual: unusual.get(tx.id) }));
+    const scored = transactions.map((tx) => ({
+      ...scoreTransaction(tx, hits.get(tx.id) ?? [], signals.get(tx.id) ?? [], config),
+      unusual: unusual.get(tx.id)
+    }));
     const sent = new Map(), received = new Map();
     scored.forEach((tx) => { push(sent, tx.from, tx); push(received, tx.to, tx); });
     const ids = [...new Set(scored.flatMap((t) => [t.from, t.to]))];
@@ -843,20 +1086,28 @@ if (globalThis.Trace?.started) return;
     return { transactions: scored, accounts, schemes, total: scored.reduce((a, t) => a + t.amount, 0) };
   };
 
-  Trace.resultsCsv = (transactions) => ['transaction_id,risk_score', ...transactions.map((t) => `${Trace.helpers.csvCell(t.id)},${t.score}`)].join('\n') + '\n';
+  Trace.resultsCsv = (transactions) =>
+    [
+      'transaction_id,risk_score',
+      ...transactions.map((t) => `${Trace.helpers.csvCell(t.id)},${t.score}`)
+    ].join('\n') + '\n';
 })((globalThis.Trace ??= {}));
 
 // ===== src/risk/briefing.js =====
 // Справка по счёту: собирает факты из расчёта в короткий текст. Языковая модель не используется,
 // поэтому справка не может придумать операцию или сумму.
 (function (Trace) {
-  const { money, plural } = Trace.helpers;
+  const { money, plural, duration } = Trace.helpers;
 
   // Что проверить и как это может объясняться честно. Для каждого вида схемы.
   const ADVICE = {
     chain: {
       about: 'Деньги быстро проходят через несколько счетов и почти не уменьшаются.',
-      check: ['Уточнить у владельца первого счёта, сам ли он отправил деньги', 'Проверить, связаны ли владельцы промежуточных счетов: телефон, адрес, устройство', 'Посмотреть, снимали ли деньги с последнего счёта наличными'],
+      check: [
+        'Уточнить у владельца первого счёта, сам ли он отправил деньги',
+        'Проверить, связаны ли владельцы промежуточных счетов: телефон, адрес, устройство',
+        'Посмотреть, снимали ли деньги с последнего счёта наличными'
+      ],
       honest: 'родственники или коллеги могли быстро передать деньги друг другу, например на общую покупку',
     },
     scatter: {
@@ -892,12 +1143,49 @@ if (globalThis.Trace?.started) return;
   };
 
   // slow и slowChain: только описания, советы у медленных схем те же, что у быстрых.
-  ADVICE.slow = { about: 'Те же цепочка, раздача и круг, но деньги ждут на счетах до пяти дней или по дороге остаётся до 20% на каждом шаге. Совпасть могло и случайно, поэтому риск средний.' };
-  ADVICE.slowChain = { about: 'Деньги за несколько дней проходят через счета, где почти нет других переводов.', honest: 'знакомые могли по очереди вернуть друг другу долг' };
+  ADVICE.slow = {
+    about: 'Те же цепочка, раздача и круг, но деньги ждут на счетах до пяти дней или по дороге остаётся до 20% на каждом шаге. Совпасть могло и случайно, поэтому риск средний.'
+  };
+  ADVICE.slowChain = {
+    about: 'Деньги за несколько дней проходят через счета, где почти нет других переводов.',
+    honest: 'знакомые могли по очереди вернуть друг другу долг'
+  };
   Trace.advice = ADVICE;
   Trace.adviceOf = (scheme) => ({ ...ADVICE[scheme.type], ...(scheme.slow && scheme.type === 'chain' ? ADVICE.slowChain : {}) });
 
-  Trace.briefing = function (result, id) {
+  // Много людей прислали одинаковую сумму, а деньги остались на счёте. Так собирают на подарок или поездку.
+  // Это пояснение, а не признак риска: на оценку оно не влияет. Пороги те же, что у схемы «Сборщик переводов».
+  function gathering(result, account, config) {
+    const cfg = config.schemes.collector;
+    const collects = account.schemes.some((s) => {
+      const scheme = result.schemes.find((x) => x.id === s);
+      return scheme.type === 'collector' && scheme.transactions.some((h) => h.tx.to === account.id);
+    });
+    if (collects) return null;
+    const total = (list) => list.reduce((a, t) => a + t.amount, 0);
+    const byAmount = new Map();
+    for (const t of result.transactions) {
+      if (t.to === account.id && t.from !== account.id) byAmount.set(t.amount, [...(byAmount.get(t.amount) ?? []), t]);
+    }
+    let best = null;
+    for (const [amount, list] of byAmount) {
+      list.sort((a, b) => a.time - b.time);
+      for (const first of list) {
+        const got = list.filter((t) => t.time >= first.time && t.time <= first.time + cfg.window);
+        const people = new Set(got.map((t) => t.from)).size;
+        if (people < cfg.minSenders || people <= (best?.people ?? 0)) continue;
+        const last = got[got.length - 1];
+        const gone = result.transactions.filter((t) => t.from === account.id && t.time >= first.time && t.time <= last.time + cfg.window);
+        if (total(gone) <= total(got) * cfg.maxSpent) best = { people, amount, got, time: last.time - first.time };
+      }
+    }
+    return best && {
+      text: `Похоже на обычный сбор: ${best.people} ${plural(best.people, 'человек прислал', 'человека прислали', 'человек прислали')} по ${money(best.amount)} за ${duration(best.time)}, и почти все деньги остались на счёте. На оценку это не влияет.`,
+      transactions: best.got.map((t) => t.id),
+    };
+  }
+
+  Trace.briefing = function (result, id, config = Trace.config) {
     const account = result.accounts.find((a) => a.id === id);
     const own = result.transactions.filter((t) => t.from === id || t.to === id);
     const facts = [], checks = [], honest = [];
@@ -925,7 +1213,14 @@ if (globalThis.Trace?.started) return;
       : account.sentCount
         ? `Только отправлял: ${account.sentCount} ${plural(account.sentCount, 'операция', 'операции', 'операций')} на ${money(account.sentTotal)}.`
         : `Только получал: ${account.receivedCount} ${plural(account.receivedCount, 'операция', 'операции', 'операций')} на ${money(account.receivedTotal)}.`;
-    return { account, flow, facts, checks: [...new Set(checks)].slice(0, 4), honest: [...new Set(honest)] };
+    return {
+      account,
+      flow,
+      note: gathering(result, account, config),
+      facts,
+      checks: [...new Set(checks)].slice(0, 4),
+      honest: [...new Set(honest)]
+    };
   };
 })((globalThis.Trace ??= {}));
 
@@ -964,17 +1259,29 @@ if (globalThis.Trace?.started) return;
   const RU = { to: 'кошелёк (to_wallet)', amount: 'сумма в тенге (amount_kzt)', time: 'время (timestamp)' };
   const total = (list) => list.reduce((a, t) => a + t.amount, 0);
 
-  const columnsOf = (header) => Object.fromEntries(Object.entries(NAMES).map(([key, names]) => [key, header.indexOf(names.find((n) => header.includes(n)))]));
+  const columnsOf = (header) =>
+    Object.fromEntries(
+      Object.entries(NAMES).map(([key, names]) => [key, header.indexOf(names.find((n) => header.includes(n)))])
+    );
 
   function parse(text) {
     const table = Trace.csv.readTable(text);
     if (!table) return { error: 'Файл пустой.', transfers: [], problems: [] };
     const at = columnsOf(table.header), missing = Object.keys(RU).filter((key) => at[key] < 0);
-    if (missing.length) return { error: `В крипто-файле не хватает колонок: ${missing.map((key) => RU[key]).join(', ')}.`, transfers: [], problems: [] };
+    if (missing.length) {
+      return {
+        error: `В крипто-файле не хватает колонок: ${missing.map((key) => RU[key]).join(', ')}.`,
+        transfers: [],
+        problems: []
+      };
+    }
     const transfers = [], problems = [], ids = new Set();
     table.rows.forEach(({ cells, line }, i) => {
       const get = (key) => (at[key] < 0 ? '' : cells[at[key]] ?? '').trim();
-      const id = get('id') || `C${i + 1}`, to = get('to'), time = Trace.csv.parseTime(get('time')), amount = Trace.csv.parseAmount(get('amount'));
+      const id = get('id') || `C${i + 1}`,
+        to = get('to'),
+        time = Trace.csv.parseTime(get('time')),
+        amount = Trace.csv.parseAmount(get('amount'));
       const bad = [];
       if (ids.has(id)) bad.push(`номер ${id} уже встречался`);
       if (!to) bad.push('не указан кошелёк');
@@ -1003,7 +1310,9 @@ if (globalThis.Trace?.started) return;
       for (let i = received.length - 1; i >= 0; i--) {
         const part = received.slice(i), spent = total(index.sentBetween(account, part[0].time, time));
         const share = amount / (total(part) - spent);
-        if (share >= config.keep && share <= 1 && (!best || share > best.share)) best = { account, received: part, share, gap: time - part[part.length - 1].time };
+        if (share >= config.keep && share <= 1 && (!best || share > best.share)) {
+          best = { account, received: part, share, gap: time - part[part.length - 1].time };
+        }
       }
       if (best) found.push(best);
     }
@@ -1025,7 +1334,14 @@ if (globalThis.Trace?.started) return;
     const path = [], seen = new Set([transfer.to]);
     let last = transfer;
     while (path.length < rules.maxHops) {
-      const next = (bySender.get(last.to) ?? []).find((t) => t.time > last.time && t.time - last.time <= rules.window && t.amount <= last.amount && t.amount >= last.amount * rules.keep && !seen.has(t.to));
+      const next = (bySender.get(last.to) ?? []).find(
+        (t) =>
+          t.time > last.time &&
+          t.time - last.time <= rules.window &&
+          t.amount <= last.amount &&
+          t.amount >= last.amount * rules.keep &&
+          !seen.has(t.to)
+      );
       if (!next) break;
       path.push(next); seen.add(next.to); last = next;
     }
@@ -1047,7 +1363,8 @@ if (globalThis.Trace?.started) return;
 
   function findLinks(transactions, transfers, all = Trace.config) {
     const config = all.crypto, index = Trace.helpers.buildIndex(transactions);
-    const start = Math.floor(index.sorted[0].time / DAY) * DAY, days = Math.max(1, Math.ceil((index.sorted[index.sorted.length - 1].time + 1 - start) / DAY));
+    const start = Math.floor(index.sorted[0].time / DAY) * DAY,
+      days = Math.max(1, Math.ceil((index.sorted[index.sorted.length - 1].time + 1 - start) / DAY));
     const span = { start, hours: days * 24 };
     const bySender = new Map();
     for (const t of transfers) if (t.from) bySender.set(t.from, [...(bySender.get(t.from) ?? []), t]);
@@ -1066,7 +1383,16 @@ if (globalThis.Trace?.started) return;
         const paths = p.parts.map((t) => follow(t, bySender, config.follow));
         // Те же деньги дальше по кошелькам не считаются новой связью.
         [...p.parts, ...paths.flat()].forEach((t) => used.add(t.id));
-        links.push({ ...fits[0], wallet: p.wallet, amount: p.amount, time: p.time, chance: p.chance, transfers: p.parts, path: paths.flat(), end: paths[0].length ? paths[0][paths[0].length - 1].to : p.wallet });
+        links.push({
+          ...fits[0],
+          wallet: p.wallet,
+          amount: p.amount,
+          time: p.time,
+          chance: p.chance,
+          transfers: p.parts,
+          path: paths.flat(),
+          end: paths[0].length ? paths[0][paths[0].length - 1].to : p.wallet
+        });
       }
       return links;
     }
@@ -1077,7 +1403,13 @@ if (globalThis.Trace?.started) return;
     // Связи собраны по кошельку, на котором деньги остановились.
     const ends = new Map();
     for (const link of links) ends.set(link.end, [...(ends.get(link.end) ?? []), link]);
-    const cases = [...ends].map(([wallet, list]) => ({ id: wallet, wallet, links: list, accounts: [...new Set(list.map((l) => l.account))], amount: total(list) }))
+    const cases = [...ends].map(([wallet, list]) => ({
+      id: wallet,
+      wallet,
+      links: list,
+      accounts: [...new Set(list.map((l) => l.account))],
+      amount: total(list)
+    }))
       .sort((a, b) => b.accounts.length - a.accounts.length || b.amount - a.amount);
     return { links, cases, random: days > 1 ? random / (days - 1) : null };
   }
@@ -1109,7 +1441,9 @@ if (globalThis.Trace?.started) return;
     const depth = new Map([[center, 0]]);
     let hidden = 0, ring = [center];
     for (let step = 1; step <= steps; step++) {
-      const next = [...new Set(ring.flatMap((id) => [...(links.get(id) ?? [])]))].filter((id) => !depth.has(id)).sort((a, b) => score.get(b) - score.get(a));
+      const next = [
+        ...new Set(ring.flatMap((id) => [...(links.get(id) ?? [])]))
+      ].filter((id) => !depth.has(id)).sort((a, b) => score.get(b) - score.get(a));
       const shown = next.slice(0, Math.max(0, limit - depth.size));
       hidden += next.length - shown.length;
       shown.forEach((id) => depth.set(id, step));
@@ -1124,7 +1458,8 @@ if (globalThis.Trace?.started) return;
   function schemeLayout(scheme, vertical = false) {
     const { money, clock } = Trace.helpers;
     const list = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time);
-    const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))], positions = Object.create(null); // без служебных полей: счёт могут звать и constructor
+    // без служебных полей: счёт могут звать и constructor
+    const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))], positions = Object.create(null);
     const row = (i, n, gap) => (i - (n - 1) / 2) * gap;
     if (scheme.type === 'loop') {
       ids.forEach((id, i) => {
@@ -1133,10 +1468,14 @@ if (globalThis.Trace?.started) return;
       });
       return positions;
     }
-    if (scheme.type === 'chain') { ids.forEach((id, i) => { positions[id] = vertical ? { x: 0, y: i * 92, side: 'beside' } : { x: i * 148, y: 0 }; }); return positions; }
+    if (scheme.type === 'chain') {
+      ids.forEach((id, i) => { positions[id] = vertical ? { x: 0, y: i * 92, side: 'beside' } : { x: i * 148, y: 0 }; });
+      return positions;
+    }
     // Много отправителей слева, сборщик в середине, справа счёт, куда ушли деньги.
     if (scheme.type === 'collector') {
-      const middle = list[list.length - 1].from, incoming = list.filter((t, i) => t.from !== middle && list.findIndex((x) => x.from === t.from) === i);
+      const middle = list[list.length - 1].from,
+        incoming = list.filter((t, i) => t.from !== middle && list.findIndex((x) => x.from === t.from) === i);
       const ends = [...new Set(list.filter((t) => t.from === middle).map((t) => t.to))];
       incoming.forEach((t, i) => { positions[t.from] = { x: 0, y: row(i, incoming.length, 34), side: 'left', note: money(t.amount) }; });
       positions[middle] = { x: vertical ? 130 : 260, y: 0 };
@@ -1146,7 +1485,14 @@ if (globalThis.Trace?.started) return;
     // Один счёт слева, получатели столбиком справа.
     if (scheme.type === 'nightBurst' || scheme.type === 'cardJump') {
       positions[list[0].from] = { x: 0, y: 0 };
-      list.forEach((t, i) => { positions[t.to] = { x: vertical ? 130 : 260, y: row(i, list.length, 52), side: 'right', note: `${money(t.amount)}, ${clock(t.time)}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}` }; });
+      list.forEach((t, i) => {
+        positions[t.to] = {
+          x: vertical ? 130 : 260,
+          y: row(i, list.length, 52),
+          side: 'right',
+          note: `${money(t.amount)}, ${clock(t.time)}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}`
+        };
+      });
       return positions;
     }
     const column = new Map();
@@ -1156,7 +1502,11 @@ if (globalThis.Trace?.started) return;
     }
     const columns = new Map();
     ids.forEach((id) => { const c = column.get(id); columns.set(c, [...(columns.get(c) ?? []), id]); });
-    for (const [c, members] of columns) members.forEach((id, i) => { positions[id] = vertical ? { x: row(i, members.length, 150), y: c * 112, side: 'beside' } : { x: c * 196, y: row(i, members.length, 100) }; });
+    for (const [c, members] of columns) members.forEach((id, i) => {
+      positions[id] = vertical
+        ? { x: row(i, members.length, 150), y: c * 112, side: 'beside' }
+        : { x: c * 196, y: row(i, members.length, 100) };
+    });
     return positions;
   }
 
@@ -1178,7 +1528,13 @@ if (globalThis.Trace?.started) return;
     }
     return [...groups.values()].filter((g) => g.accounts.size > 2)
       .sort((a, b) => b.accounts.size - a.accounts.size)
-      .map((g, i) => ({ id: `G${i + 1}`, accounts: [...g.accounts], schemes: [...g.schemes], transactions: g.transactions, amount: g.amount }));
+      .map((g, i) => ({
+        id: `G${i + 1}`,
+        accounts: [...g.accounts],
+        schemes: [...g.schemes],
+        transactions: g.transactions,
+        amount: g.amount
+      }));
   }
 
   Trace.graph = { mergeEdges, neighbourhood, schemeLayout, findGroups };
@@ -1221,7 +1577,14 @@ if (globalThis.Trace?.started) return;
     // Сначала операции самого счёта, потом остальные шаги его схем.
     const inSchemes = schemes.flatMap((s) => s.transactions.map((h) => byId.get(h.tx.id)));
     const risky = result.transactions.filter((t) => own(t) && t.score >= 20).sort((a, b) => b.score - a.score);
-    const wanted = [...new Set([...crypto.flatMap((l) => l.received.map((t) => byId.get(t.id))), ...inSchemes.filter(own), ...risky, ...inSchemes])];
+    const wanted = [
+      ...new Set([
+        ...crypto.flatMap((l) => l.received.map((t) => byId.get(t.id))),
+        ...inSchemes.filter(own),
+        ...risky,
+        ...inSchemes
+      ])
+    ];
     const list = wanted.slice(0, config.ai.maxOperations).sort((a, b) => a.time - b.time);
 
     const accounts = new Map([[id, 'A1']]), operations = new Map(), wallets = new Map();
@@ -1231,20 +1594,33 @@ if (globalThis.Trace?.started) return;
     const lines = [`Счёт A1: оценка риска ${account.score} из 100, ${LEVELS[account.level]}.`];
     const side = (word, total, n) => `${word} ${about(total)} (${count(n, 'операция', 'операции', 'операций')})`;
     const share = account.receivedTotal && account.sentTotal ? percent(account.sentTotal, account.receivedTotal) : null;
-    lines.push(`За весь период: ${[account.receivedCount && side('получил', account.receivedTotal, account.receivedCount), account.sentCount && side('отправил', account.sentTotal, account.sentCount)].filter(Boolean).join(', ')}.${share === null ? '' : ` Отправлено ${share}% от полученного.`}`);
+    lines.push(
+      `За весь период: ${[account.receivedCount && side('получил', account.receivedTotal, account.receivedCount), account.sentCount && side('отправил', account.sentTotal, account.sentCount)].filter(Boolean).join(', ')}.${share === null ? '' : ` Отправлено ${share}% от полученного.`}`
+    );
 
-    const near = Trace.graph.neighbourhood(result, id, 1, Infinity).nodes.slice(1), high = near.filter((n) => n.score >= config.levels.high).length;
+    const near = Trace.graph.neighbourhood(result, id, 1, Infinity).nodes.slice(1),
+      high = near.filter((n) => n.score >= config.levels.high).length;
     const group = Trace.graph.findGroups(result).find((g) => g.accounts.includes(id));
-    lines.push(`Граф: переводы связывают A1 с другими счетами, их ${near.length}, из них с высоким риском ${high}.${group ? ` Операции высокого риска соединяют A1 в группу, в ней ${count(group.accounts.length, 'счёт', 'счёта', 'счетов')}.` : ''}`);
+    lines.push(
+      `Граф: переводы связывают A1 с другими счетами, их ${near.length}, из них с высоким риском ${high}.${group ? ` Операции высокого риска соединяют A1 в группу, в ней ${count(group.accounts.length, 'счёт', 'счёта', 'счетов')}.` : ''}`
+    );
 
     if (schemes.length) lines.push('', 'Найденные схемы:');
     for (const s of schemes) {
       const steps = s.transactions.map((h) => h.tx), role = s.accounts.find((a) => a.id === id);
       const into = steps.some((t) => t.to === id), out = steps.some((t) => t.from === id);
       // Отправитель в начале схемы мог быть обманут, а при ночной серии и карте в двух городах доступ могли украсть.
-      const victim = !out ? '' : ['nightBurst', 'cardJump'].includes(s.type) ? 'Возможно, доступ к A1 украли у владельца.' : !into && role.points < 60 ? 'Владелец A1 мог сам пострадать.' : '';
+      const victim = !out
+        ? ''
+        : ['nightBurst', 'cardJump'].includes(s.type)
+        ? 'Возможно, доступ к A1 украли у владельца.'
+        : !into && role.points < 60
+        ? 'Владелец A1 мог сам пострадать.'
+        : '';
       const shown = steps.filter((t) => operations.has(t.id)).sort((a, b) => a.time - b.time).map((t) => operations.get(t.id));
-      lines.push(`- ${s.title}. ${Trace.adviceOf(s).about} A1 в этой схеме ${into && out ? 'получает деньги и отправляет дальше' : out ? 'только отправляет' : 'только получает'}, за роль ${role.points} из 100 баллов.${victim ? ` ${victim}` : ''} Всего в схеме ${count(s.accounts.length, 'счёт', 'счёта', 'счетов')}.${shown.length ? ` Операции: ${shown.join(', ')}.` : ''}`);
+      lines.push(
+        `- ${s.title}. ${Trace.adviceOf(s).about} A1 в этой схеме ${into && out ? 'получает деньги и отправляет дальше' : out ? 'только отправляет' : 'только получает'}, за роль ${role.points} из 100 баллов.${victim ? ` ${victim}` : ''} Всего в схеме ${count(s.accounts.length, 'счёт', 'счёта', 'счетов')}.${shown.length ? ` Операции: ${shown.join(', ')}.` : ''}`
+      );
     }
 
     if (list.length) lines.push('', 'Операции по порядку, время считается от T1, если не сказано иначе:');
@@ -1257,21 +1633,42 @@ if (globalThis.Trace?.started) return;
         : ` До этого на ${from} ${plural(income.length, 'пришла', 'пришли', 'пришло')} ${count(income.length, 'операция', 'операции', 'операций')} на ${about(sum(income))}, ушло ${share}% этих денег.`;
       const passed = t.time - list[0].time, step = i ? t.time - list[i - 1].time : 0;
       // Спустя дни важнее, сколько прошло после соседней операции.
-      const when = !i ? 'начало' : passed > 48 * 3600000 && step < 24 * 3600000 ? `через ${duration(step)} после T${i}` : `через ${duration(passed)}`;
-      const signs = [...new Set(t.details.flatMap((d) => (d.scheme ? [result.schemes.find((s) => s.id === d.scheme).title.toLowerCase()] : SIGNALS[d.code] ? [SIGNALS[d.code](d.value)] : [])))];
-      lines.push(`${operations.get(t.id)}: ${accounts.get(t.from)} → ${accounts.get(t.to)}, ${about(t.amount)}, ${when}, риск ${t.score}.${signs.length ? ` Признаки: ${signs.join(', ')}.` : ''}${source}`);
+      const when = !i
+        ? 'начало'
+        : passed > 48 * 3600000 && step < 24 * 3600000
+        ? `через ${duration(step)} после T${i}`
+        : `через ${duration(passed)}`;
+      const signs = [
+        ...new Set(
+          t.details.flatMap((d) => (
+            d.scheme
+              ? [result.schemes.find((s) => s.id === d.scheme).title.toLowerCase()]
+              : SIGNALS[d.code]
+              ? [SIGNALS[d.code](d.value)]
+              : []
+          ))
+        )
+      ];
+      lines.push(
+        `${operations.get(t.id)}: ${accounts.get(t.from)} → ${accounts.get(t.to)}, ${about(t.amount)}, ${when}, риск ${t.score}.${signs.length ? ` Признаки: ${signs.join(', ')}.` : ''}${source}`
+      );
     });
     if (wanted.length > list.length) lines.push(`Ещё операций, которые не поместились: ${wanted.length - list.length}.`);
 
     if (crypto.length) lines.push('', 'Возможная связь с криптокошельками. Это предположение по сумме и времени, на оценку оно не влияет:');
     for (const l of crypto) {
       const from = l.received.map((t) => operations.get(t.id)).filter(Boolean);
-      lines.push(`- Через ${duration(l.gap)} после ${from.join(', ') || 'поступления'} на кошелёк ${label(wallets, 'W', l.wallet)} пришло ${about(l.amount)}, это ${Math.round(l.share * 100)}% денег. Случайно так совпало бы в ${number.format(Math.round(l.chance * 1000) / 10)}% случаев.`);
+      lines.push(
+        `- Через ${duration(l.gap)} после ${from.join(', ') || 'поступления'} на кошелёк ${label(wallets, 'W', l.wallet)} пришло ${about(l.amount)}, это ${Math.round(l.share * 100)}% денег. Случайно так совпало бы в ${number.format(Math.round(l.chance * 1000) / 10)}% случаев.`
+      );
     }
     if (!schemes.length) lines.push('', 'Схем с участием A1 не найдено, оценка складывается из одиночных признаков.');
 
     const back = (map, kind) => [...map].map(([real, name]) => [name, { kind, id: real }]);
-    return { text: lines.join('\n'), labels: new Map([...back(accounts, 'account'), ...back(operations, 'operation'), ...back(wallets, 'wallet')]) };
+    return {
+      text: lines.join('\n'),
+      labels: new Map([...back(accounts, 'account'), ...back(operations, 'operation'), ...back(wallets, 'wallet')])
+    };
   };
 
   // ---------- Запрос к модели. Его собирает сервер ----------
@@ -1297,7 +1694,14 @@ if (globalThis.Trace?.started) return;
         type: 'array', description: 'От двух до четырёх фактов, самый важный первым',
         items: {
           type: 'object',
-          properties: { text: text('Что произошло и чем это необычно, одно или два предложения'), operations: { type: 'array', description: 'Метки операций, на которых держится факт, например T1', items: { type: 'string' } } },
+          properties: {
+            text: text('Что произошло и чем это необычно, одно или два предложения'),
+            operations: {
+              type: 'array',
+              description: 'Метки операций, на которых держится факт, например T1',
+              items: { type: 'string' }
+            }
+          },
           required: ['text', 'operations'], additionalProperties: false,
         },
       },
@@ -1323,7 +1727,18 @@ if (globalThis.Trace?.started) return;
   // Модель иногда пишет метку русской буквой, поэтому А и Т принимаются в обеих раскладках.
   const LABEL = /(?<![\p{L}\p{N}_])([AАTТW])(\d+)(?![\p{L}\p{N}_])/gu;
   const latin = { А: 'A', Т: 'T' };
-  const ACCUSING = /заблокир|блокировк|блокировать|винов|преступ|мошенник(?!ов|ам|ами|ах)/i;
+  // Обвинения и советы, которые решают за человека. «Невиновен» и «не виноват» обвинением не считаются.
+  const ACCUSING = new RegExp([
+    'блокир',
+    'блокировк',
+    'заморо[зж]',
+    'замораж',
+    'арест',
+    'конфиск',
+    'приостан[ао]в',
+    'огранич\\p{L}*\\s+(?:доступ|операци|сч[её]т|перевод)',
+    '(?<!не\\s*)винов', 'преступ', 'мошенник(?!ов|ам|ами|ах)',
+  ].join('|'), 'iu');
   const NUMBER = /\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g;
   const COUNTED = /^\s*(?:\p{L}+\s+)?(?:операц|перевод|сч[её]т|раз|шаг|посредник|отправител|получател|людей|человек|кошел|схем)/iu;
 
@@ -1344,17 +1759,35 @@ if (globalThis.Trace?.started) return;
       const scale = /^\s*тыс/i.test(after) ? 1e3 : /^\s*млн/i.test(after) ? 1e6 : 1;
       // Проценты сверяются только с процентами: «37 мин» в данных не оправдывает «37%» в ответе.
       const unit = /^\s*(?:%|процент)/i.test(after) ? '%' : '';
-      return { shown: m[0] + unit, value: Math.round(Number(m[0].replace(/[ \u00a0\u202f]/g, '').replace(',', '.')) * scale * 100) / 100 + unit, amount: Number(m[0]), counted: COUNTED.test(after) };
+      return {
+        shown: m[0] + unit,
+        value: Math.round(Number(m[0].replace(/[ \u00a0\u202f]/g, '').replace(',', '.')) * scale * 100) / 100 + unit,
+        amount: Number(m[0]),
+        counted: COUNTED.test(after)
+      };
     });
   }
 
   // Оставляет только то, что держится на операциях из запроса. Числа, которых там не было, отмечает.
   Trace.aiCheck = function (answer, facts) {
     const known = new Set(numbers(facts.text).map((n) => n.value)), size = facts.labels.size;
-    const fine = (value) => typeof value === 'string' && value.trim() && !ACCUSING.test(value) && split(value).every((p) => !p.label || facts.labels.has(p.label));
-    const read = (value) => ({ parts: split(value.trim()), doubts: [...new Set(numbers(value).filter((n) => !known.has(n.value) && !(n.counted && n.amount <= size)).map((n) => n.shown))] });
+    const fine = (value) =>
+      typeof value === 'string' && value.trim() && !ACCUSING
+        .test(value) && split(value)
+        .every((p) => !p.label || facts.labels.has(p.label));
+    const read = (value) => ({
+      parts: split(value.trim()),
+      doubts: [
+        ...new Set(
+          numbers(value).filter((n) => !known.has(n.value) && !(n.counted && n.amount <= size)).map((n) => n.shown)
+        )
+      ]
+    });
     const list = (value) => (Array.isArray(value) ? value : []);
-    const operation = (label) => { const key = String(label).trim().replace(/^Т/, 'T'); return facts.labels.get(key)?.kind === 'operation' ? key : null; };
+    const operation = (label) => {
+      const key = String(label).trim().replace(/^Т/, 'T');
+      return facts.labels.get(key)?.kind === 'operation' ? key : null;
+    };
 
     const kept = list(answer?.facts).filter((f) => fine(f?.text) && list(f.operations).length && f.operations.every(operation));
     const checks = list(answer?.checks).filter(fine), single = ['summary', 'honest', 'unknown'].filter((key) => fine(answer?.[key]));
@@ -1376,7 +1809,12 @@ if (globalThis.Trace?.started) return;
     signal?.addEventListener('abort', cancel);
     if (signal?.aborted) cancel();
     try {
-      response = await send(server, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: facts.text }), signal: stop.signal });
+      response = await send(server, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: facts.text }),
+        signal: stop.signal
+      });
       body = await response.json();
     } catch {
       if (signal?.aborted) return null;
@@ -1416,7 +1854,10 @@ if (globalThis.Trace?.started) return;
 
   const PATHS = {
     up: '<path d="m6 11 4-4 4 4"/>', down: '<path d="m6 9 4 4 4-4"/>', left: '<path d="m12 5-5 5 5 5"/>', right: '<path d="m8 5 5 5-5 5"/>',
-    plus: '<path d="M10 4v12M4 10h12"/>', close: '<path d="m5 5 10 10M15 5 5 15"/>', play: '<path d="M7 5v10l8-5z"/>', pause: '<path d="M7.5 5v10M12.5 5v10"/>',
+    plus: '<path d="M10 4v12M4 10h12"/>',
+    close: '<path d="m5 5 10 10M15 5 5 15"/>',
+    play: '<path d="M7 5v10l8-5z"/>',
+    pause: '<path d="M7.5 5v10M12.5 5v10"/>',
   };
   const icon = (name) => `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">${PATHS[name]}</svg>`;
 
@@ -1442,8 +1883,13 @@ if (globalThis.Trace?.started) return;
   const risk = (item) => `<span class="risk ${item.level}" title="${LEVELS[item.level]}">${item.score}</span>`;
   const accountLink = (id) => `<a href="${esc(link.account(id))}">${esc(id)}</a>`;
   const transactionLink = (id) => `<a href="${esc(link.risk(id))}">${esc(id)}</a>`;
-  const whyList = (details) => (details.every((d) => !d.points) ? `<p>${esc(cap(details[0].text))}.</p>` : `<ul class="why">${details.map((d) => `<li><b>${d.points > 0 ? '+' : '−'}${Math.abs(d.points)}</b><span>${esc(cap(d.text))}</span></li>`).join('')}</ul>`);
-  const markButton = (id) => `<button type="button" class="button mark" data-action="mark" data-id="${esc(id)}" aria-pressed="${state.marks.has(id)}">${state.marks.has(id) ? 'Отмечено для проверки' : 'Отметить для проверки'}</button>`;
+  const whyList = (details) => (
+    details.every((d) => !d.points)
+      ? `<p>${esc(cap(details[0].text))}.</p>`
+      : `<ul class="why">${details.map((d) => `<li><b>${d.points > 0 ? '+' : '−'}${Math.abs(d.points)}</b><span>${esc(cap(d.text))}</span></li>`).join('')}</ul>`
+  );
+  const markButton = (id) =>
+    `<button type="button" class="button mark" data-action="mark" data-id="${esc(id)}" aria-pressed="${state.marks.has(id)}">${state.marks.has(id) ? 'Отмечено для проверки' : 'Отметить для проверки'}</button>`;
 
   // Шкала от 0 до 100 с границами уровней показывает, насколько оценка далеко от порога.
   const scoreLine = (item) => `<div class="score ${item.level}"><p><b>${item.score}</b> из 100, ${LEVELS[item.level]}</p>
@@ -1503,7 +1949,35 @@ if (globalThis.Trace?.started) return;
   window.addEventListener('popstate', (e) => { if (!e.state?.sheet) closed(); });
   const closeButton = `<button type="button" class="button sheet-close" data-action="close-sheet">${icon('close')}Закрыть</button>`;
 
-  Trace.ui = { state, $, esc, cap, day, when, channel, icon, color, link, risk, scoreLine, accountLink, transactionLink, whyList, markButton, sortHead, nextSort, compare, matcher, pager, download, sheet, narrow, closeButton, LEVELS, PAGE };
+  Trace.ui = {
+    state,
+    $,
+    esc,
+    cap,
+    day,
+    when,
+    channel,
+    icon,
+    color,
+    link,
+    risk,
+    scoreLine,
+    accountLink,
+    transactionLink,
+    whyList,
+    markButton,
+    sortHead,
+    nextSort,
+    compare,
+    matcher,
+    pager,
+    download,
+    sheet,
+    narrow,
+    closeButton,
+    LEVELS,
+    PAGE
+  };
 })((globalThis.Trace ??= {}));
 
 // ===== src/ui/motion.js =====
@@ -1522,7 +1996,10 @@ if (globalThis.Trace?.started) return;
       const node = [...el.childNodes].find((n) => n.nodeType === 3 && /\d/.test(n.data));
       const found = node?.data.match(/\d[\d\s]*(?:,\d+)?/);
       if (!found) return;
-      const text = node.data, shown = found[0].trimEnd(), goal = Number(shown.replace(/\s/g, '').replace(',', '.')), tenths = shown.includes(',');
+      const text = node.data,
+        shown = found[0].trimEnd(),
+        goal = Number(shown.replace(/\s/g, '').replace(',', '.')),
+        tenths = shown.includes(',');
       Object.assign(el.style, { width: `${widths[i]}px`, whiteSpace: 'nowrap' });
       const begin = performance.now(), end = () => { node.data = text; Object.assign(el.style, { width: '', whiteSpace: '' }); };
       const tick = (now) => {
@@ -1558,7 +2035,14 @@ if (globalThis.Trace?.started) return;
     const now = tabs.querySelector('[aria-current]');
     tabs.classList.toggle('placed', Boolean(now?.offsetWidth));
     if (!now?.offsetWidth) return;
-    for (const [name, value] of [['x', now.offsetLeft], ['y', now.offsetTop], ['w', now.offsetWidth], ['h', now.offsetHeight]]) tabs.style.setProperty(`--${name}`, `${value}px`);
+    for (
+      const [name, value] of [
+        ['x', now.offsetLeft],
+        ['y', now.offsetTop],
+        ['w', now.offsetWidth],
+        ['h', now.offsetHeight]
+      ]
+    ) tabs.style.setProperty(`--${name}`, `${value}px`);
   }
   new ResizeObserver(slideMenu).observe(tabs);
 
@@ -1590,21 +2074,36 @@ if (globalThis.Trace?.started) return;
     },
     scatter(scheme) {
       const middle = spread(scheme.accounts.filter((a) => a.role.startsWith('посредник')).length, 8, H - 8);
-      return line([[8, M], [32, M]]) + middle.map((y) => line([[32, M], [48, y], [96, y], [W - 8, M]])).join('') + station(8, M, true) + station(32, M) + middle.map((y) => station(72, y)).join('') + station(W - 8, M);
+      return line([[8, M], [32, M]]) + middle.map((y) => line([[32, M], [48, y], [96, y], [W - 8, M]]))
+        .join('') + station(8, M, true) + station(32, M) + middle
+        .map((y) => station(72, y))
+        .join('') + station(W - 8, M);
     },
     collector(scheme) {
       const from = spread(Math.min(4, scheme.accounts.length - 2), 6, H - 6);
-      return from.map((y) => line([[8, y], [68 - Math.abs(M - y) - 6, y], [62, M], [68, M]])).join('') + line([[68, M], [W - 8, M]]) + from.map((y) => station(8, y, true)).join('') + station(68, M) + station(W - 8, M);
+      return from.map((y) => line([[8, y], [68 - Math.abs(M - y) - 6, y], [62, M], [68, M]]))
+        .join('') + line([[68, M], [W - 8, M]]) + from
+        .map((y) => station(8, y, true))
+        .join('') + station(68, M) + station(W - 8, M);
     },
-    splitting: (scheme) => spread(Math.min(5, scheme.transactions.length), 8, H - 8).map((y) => line([[12, y], [W - 12, y]])).join('') + [8, W - 20].map((x) => `<rect class="station" x="${x}" y="3" width="12" height="${H - 6}" rx="6"/>`).join(''),
+    splitting: (scheme) =>
+      spread(Math.min(5, scheme.transactions.length), 8, H - 8)
+        .map((y) => line([[12, y], [W - 12, y]]))
+        .join('') + [8, W - 20]
+        .map((x) => `<rect class="station" x="${x}" y="3" width="12" height="${H - 6}" rx="6"/>`)
+        .join(''),
     nightBurst(scheme) {
       const to = spread(Math.min(4, scheme.transactions.length), 6, H - 6);
-      return to.map((y) => line([[8, M], [24, M], [24 + Math.abs(M - y), y], [W - 8, y]])).join('') + station(8, M) + to.map((y) => station(W - 8, y, true)).join('');
+      return to.map((y) => line([[8, M], [24, M], [24 + Math.abs(M - y), y], [W - 8, y]]))
+        .join('') + station(8, M) + to
+        .map((y) => station(W - 8, y, true))
+        .join('');
     },
     cardJump: () => `<line x1="8" y1="${M}" x2="${W - 8}" y2="${M}" stroke-dasharray="2 8"/>` + station(8, M) + station(W - 8, M),
   };
 
-  Trace.glyph = (scheme) => `<svg class="glyph${scheme.slow ? ' slow' : ''}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${draw[scheme.type](scheme)}</svg>`;
+  Trace.glyph = (scheme) =>
+    `<svg class="glyph${scheme.slow ? ' slow' : ''}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${draw[scheme.type](scheme)}</svg>`;
 })((globalThis.Trace ??= {}));
 
 // ===== src/ui/route-map.js =====
@@ -1628,13 +2127,25 @@ if (globalThis.Trace?.started) return;
   }
 
   const arrow = (x, y, turn, k) => `<path class="dir" d="M-2 -3l3 3-3 3" transform="translate(${x} ${y}) rotate(${turn}) scale(${k})"/>`;
-  const caption = (x, y, tx, extra = '', dated = false) => `<text x="${x}" y="${y}" text-anchor="middle"><tspan class="sum">${money(tx.amount)}</tspan> <tspan class="time" dx="4">${stamp(tx.time, dated)}${extra}</tspan></text>`;
+  const caption = (x, y, tx, extra = '', dated = false) =>
+    `<text x="${x}" y="${y}" text-anchor="middle"><tspan class="sum">${money(tx.amount)}</tspan> <tspan class="time" dx="4">${stamp(tx.time, dated)}${extra}</tspan></text>`;
 
   function horizontal(scheme, list, columns, level, width) {
     const k = 1, side = 14 * k, rowHeight = 76, top = scheme.type === 'loop' ? 44 : 32 * k + 4;
     const shown = columns.map((c) => c.slice(0, LIMIT)), rows = Math.max(...shown.map((c) => c.length));
     const dated = manyDays(list), middle = top + ((rows - 1) * rowHeight) / 2, place = new Map();
-    shown.forEach((c, i) => c.forEach((id, j) => place.set(id, { x: side + (i * (width - side * 2)) / (columns.length - 1), y: middle + (j - (c.length - 1) / 2) * rowHeight, size: c.length, edge: i === 0 ? 1 : i === columns.length - 1 ? -1 : 0 })));
+    shown.forEach(
+      (c, i) =>
+        c.forEach(
+          (id, j) =>
+            place.set(id, {
+              x: side + (i * (width - side * 2)) / (columns.length - 1),
+              y: middle + (j - (c.length - 1) / 2) * rowHeight,
+              size: c.length,
+              edge: i === 0 ? 1 : i === columns.length - 1 ? -1 : 0
+            })
+        )
+    );
 
     const pairs = new Map();
     for (const t of list) { const key = `${t.from}>${t.to}`; pairs.set(key, [...(pairs.get(key) ?? []), t]); }
@@ -1645,7 +2156,11 @@ if (globalThis.Trace?.started) return;
       if (group.length > 1) {
         // Несколько переводов между одной парой счетов идут рядом, как пути на пересадке.
         wide = group.length;
-        group.forEach((_, i) => { const y = a.y + (i - (wide - 1) / 2) * 14; lines += `<path d="M${a.x} ${y}H${b.x}"/>`; marks += arrow((a.x + b.x) / 2, y, 0, k); });
+        group.forEach((_, i) => {
+          const y = a.y + (i - (wide - 1) / 2) * 14;
+          lines += `<path d="M${a.x} ${y}H${b.x}"/>`;
+          marks += arrow((a.x + b.x) / 2, y, 0, k);
+        });
         labels += `<text x="${(a.x + b.x) / 2}" y="${a.y - wide * 7 - 12}" text-anchor="middle"><tspan class="sum">${group.length} ${plural(group.length, 'перевод', 'перевода', 'переводов')}, ${money(scheme.amount)}</tspan></text>`;
         continue;
       }
@@ -1658,7 +2173,11 @@ if (globalThis.Trace?.started) return;
       // Повороты только под 45 градусов.
       const d = Math.abs(b.y - a.y), out = b.size > a.size, bend = (out ? a : b).edge ? 72 : 28;
       const y = out ? b.y : a.y, from = out ? a.x + bend + d : a.x, to = out ? b.x : b.x - bend - d;
-      lines += !d ? `<path d="M${a.x} ${a.y}H${b.x}"/>` : out ? `<path d="M${a.x} ${a.y}H${a.x + bend}L${from} ${b.y}H${b.x}"/>` : `<path d="M${a.x} ${a.y}H${to}L${b.x - bend} ${b.y}H${b.x}"/>`;
+      lines += !d
+        ? `<path d="M${a.x} ${a.y}H${b.x}"/>`
+        : out
+        ? `<path d="M${a.x} ${a.y}H${a.x + bend}L${from} ${b.y}H${b.x}"/>`
+        : `<path d="M${a.x} ${a.y}H${to}L${b.x - bend} ${b.y}H${b.x}"/>`;
       const x = d ? (from + to) / 2 : (a.x + b.x) / 2;
       marks += arrow(x, y, 0, k); labels += caption(x, y - 14 * k, t, scheme.type === 'cardJump' ? `, ${esc(t.city)}` : '', dated);
     }
@@ -1670,19 +2189,32 @@ if (globalThis.Trace?.started) return;
     }
     const extra = columns.findIndex((c) => c.length > LIMIT);
     const bottom = top + (rows - 1) * rowHeight + (scheme.type === 'loop' ? 72 : 46 * k) + (wide - 1) * 7;
-    if (extra >= 0) labels += `<text class="time" x="${extra ? width - 3 : 3}" y="${bottom + 8}" text-anchor="${extra ? 'end' : 'start'}">и ещё ${columns[extra].length - LIMIT}</text>`;
+    if (extra >= 0) {
+      labels += `<text class="time" x="${extra ? width - 3 : 3}" y="${bottom + 8}" text-anchor="${extra ? 'end' : 'start'}">и ещё ${columns[extra].length - LIMIT}</text>`;
+    }
     const lift = (wide - 1) * 7;
-    return { height: bottom + lift + (extra >= 0 ? 20 : 0), body: `<g transform="translate(0 ${lift})"><g class="lines">${lines}</g><g class="flow">${lines}</g>${marks}<g class="stations">${stations}</g>${labels}</g>` };
+    return {
+      height: bottom + lift + (extra >= 0 ? 20 : 0),
+      body: `<g transform="translate(0 ${lift})"><g class="lines">${lines}</g><g class="flow">${lines}</g>${marks}<g class="stations">${stations}</g>${labels}</g>`
+    };
   }
 
   // На узком экране маршрут идёт сверху вниз, как список остановок.
   function vertical(list, level, big) {
     const ids = [list[0].from, ...list.map((t) => t.to)], x = 15, step = big ? 88 : 72, y = (i) => 15 + i * step;
-    const stations = ids.map((id, i) => `<rect class="${level(id)}" x="${x - 11}" y="${y(i) - 11}" width="22" height="22" rx="11"/>`).join('');
+    const stations = ids.map(
+      (id, i) => `<rect class="${level(id)}" x="${x - 11}" y="${y(i) - 11}" width="22" height="22" rx="11"/>`
+    ).join('');
     const names = ids.map((id, i) => `<text class="name" x="44" y="${y(i) + 5}">${esc(id)}</text>`).join('');
-    const sums = list.map((t, i) => `${arrow(x, y(i) + step / 2, 90, 1)}<text x="44" y="${y(i) + step / 2 + 5}"><tspan class="sum">${money(t.amount)}</tspan> <tspan class="time" dx="4">${stamp(t.time, manyDays(list))}</tspan></text>`).join('');
+    const sums = list.map(
+      (t, i) =>
+        `${arrow(x, y(i) + step / 2, 90, 1)}<text x="44" y="${y(i) + step / 2 + 5}"><tspan class="sum">${money(t.amount)}</tspan> <tspan class="time" dx="4">${stamp(t.time, manyDays(list))}</tspan></text>`
+    ).join('');
     const path = `<path d="M${x} ${y(0)}V${y(ids.length - 1)}"/>`;
-    return { height: y(ids.length - 1) + 16, body: `<g class="lines">${path}</g><g class="flow">${path}</g><g class="stations">${stations}</g>${names}${sums}` };
+    return {
+      height: y(ids.length - 1) + 16,
+      body: `<g class="lines">${path}</g><g class="flow">${path}</g><g class="stations">${stations}</g>${names}${sums}`
+    };
   }
 
   // big: крупный столбик на первом экране.
@@ -1698,12 +2230,31 @@ if (globalThis.Trace?.started) return;
   // Порядок появления: чем правее или ниже, тем позже. Там и время операций больше.
   function trace(box) {
     if (Trace.motion.still()) return;
-    const total = box.clientWidth, tall = box.querySelector('svg')?.clientHeight || 1, column = box.querySelector('svg')?.classList.contains('big') || total < 500;
+    const total = box.clientWidth,
+      tall = box.querySelector('svg')?.clientHeight || 1,
+      column = box.querySelector('svg')?.classList.contains('big') || total < 500;
     // Сначала все замеры, потом все анимации: так браузер считает раскладку один раз.
-    const paths = [...box.querySelectorAll('.lines path')].map((el) => { const b = el.getBBox(); return { el, length: el.getTotalLength(), at: column ? b.y / tall : b.x / total }; });
-    const marks = [...box.querySelectorAll('.stations rect, .route-map text')].map((el) => { const b = el.getBBox(); return { el, at: column ? b.y / tall : (b.x + b.width / 2) / total }; });
-    for (const { el, length, at } of paths) el.animate({ strokeDasharray: [`0 ${length}`, `${length} ${length}`] }, { duration: column ? 1500 : 700, delay: at * 1500, easing: column ? 'linear' : 'ease-in-out', fill: 'backwards' });
-    for (const { el, at } of marks) el.animate({ opacity: [0, 1], transform: el.tagName === 'rect' ? ['scale(.3)', 'scale(1.25)', 'scale(1)'] : ['translateY(6px)', 'none', 'none'] }, { duration: 420, delay: at * 1500 + 60, easing: 'ease-out', fill: 'backwards' });
+    const paths = [...box.querySelectorAll('.lines path')].map((el) => {
+      const b = el.getBBox();
+      return { el, length: el.getTotalLength(), at: column ? b.y / tall : b.x / total };
+    });
+    const marks = [...box.querySelectorAll('.stations rect, .route-map text')].map((el) => {
+      const b = el.getBBox();
+      return { el, at: column ? b.y / tall : (b.x + b.width / 2) / total };
+    });
+    for (const { el, length, at } of paths) el.animate(
+      { strokeDasharray: [`0 ${length}`, `${length} ${length}`] },
+      { duration: column ? 1500 : 700, delay: at * 1500, easing: column ? 'linear' : 'ease-in-out', fill: 'backwards' }
+    );
+    for (const { el, at } of marks) el.animate(
+      {
+        opacity: [0, 1],
+        transform: el.tagName === 'rect'
+          ? ['scale(.3)', 'scale(1.25)', 'scale(1)']
+          : ['translateY(6px)', 'none', 'none']
+      },
+      { duration: 420, delay: at * 1500 + 60, easing: 'ease-out', fill: 'backwards' }
+    );
     box.querySelectorAll('.flow').forEach((el) => el.animate({ opacity: [0, 1] }, { duration: 500, delay: 2100, fill: 'backwards' }));
   }
 
@@ -1744,7 +2295,12 @@ if (globalThis.Trace?.started) return;
     const x = (time) => MARGIN.left + ((time - start) / (days * DAY)) * (width - MARGIN.left - MARGIN.right);
     const y = (hours) => MARGIN.top + (hours / 24) * (height - MARGIN.top - MARGIN.bottom);
     const rank = { low: 0, medium: 1, high: 2 };
-    points = state.result.transactions.map((tx) => ({ tx, x: x(tx.time), y: y((tx.time % DAY) / 3600000), r: radius(tx.amount) })).sort((a, b) => rank[a.tx.level] - rank[b.tx.level]);
+    points = state.result.transactions.map((tx) => ({
+      tx,
+      x: x(tx.time),
+      y: y((tx.time % DAY) / 3600000),
+      r: radius(tx.amount)
+    })).sort((a, b) => rank[a.tx.level] - rank[b.tx.level]);
     return { canvas, width, height, dpr, start, days, x, y };
   }
 
@@ -1765,7 +2321,11 @@ if (globalThis.Trace?.started) return;
     }
     c.textAlign = 'center'; c.textBaseline = 'top';
     const step = Math.ceil(days / Math.max(2, Math.floor(width / 110)));
-    for (let d = 0; d < days; d += step) c.fillText(day(start + d * DAY), Math.max(MARGIN.left + 28, Math.min(width - 48, x(start + (d + 0.5) * DAY))), y(24) + 9);
+    for (let d = 0; d < days; d += step) c.fillText(
+      day(start + d * DAY),
+      Math.max(MARGIN.left + 28, Math.min(width - 48, x(start + (d + 0.5) * DAY))),
+      y(24) + 9
+    );
 
     const edge = MARGIN.left + (width - MARGIN.left - MARGIN.right) * shown + 10;
     c.save(); c.beginPath(); c.rect(0, 0, edge, canvas.height); c.clip();
@@ -1849,13 +2409,17 @@ if (globalThis.Trace?.started) return;
   // С чего начать: самая крупная схема каждого вида, не больше трёх.
   function firstCases(schemes) {
     const byType = new Map();
-    for (const s of [...schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)) if (!byType.has(s.title)) byType.set(s.title, s);
+    for (
+      const s of [...schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)
+    ) if (!byType.has(s.title)) byType.set(s.title, s);
     return [...byType.values()].slice(0, 3);
   }
 
   const year = (time) => new Date(time).getUTCFullYear(), dayYear = (time) => `${day(time)} ${year(time)}`;
   function period(transactions) {
-    const times = transactions.map((t) => t.time), first = times.reduce((a, b) => Math.min(a, b)), last = times.reduce((a, b) => Math.max(a, b));
+    const times = transactions.map((t) => t.time),
+      first = times.reduce((a, b) => Math.min(a, b)),
+      last = times.reduce((a, b) => Math.max(a, b));
     if (year(first) !== year(last)) return `${dayYear(first)} – ${dayYear(last)}`;
     const a = day(first), b = day(last), sameMonth = a.split(' ')[1] === b.split(' ')[1];
     return `${a === b ? a : sameMonth ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`} ${year(last)}`;
@@ -1874,7 +2438,9 @@ if (globalThis.Trace?.started) return;
   // Столбик это день. Если файл длинный, в столбик попадает несколько дней.
   function daysHtml() {
     const DAY = 86400000, list = state.result.transactions, days = list.map((t) => Math.floor(t.time / DAY));
-    const first = days.reduce((a, b) => Math.min(a, b)), last = days.reduce((a, b) => Math.max(a, b)), size = Math.ceil((last - first + 1) / 31);
+    const first = days.reduce((a, b) => Math.min(a, b)),
+      last = days.reduce((a, b) => Math.max(a, b)),
+      size = Math.ceil((last - first + 1) / 31);
     const bars = Array.from({ length: Math.ceil((last - first + 1) / size) }, (_, i) => ({ from: first + i * size, all: 0, hot: 0 }));
     list.forEach((t, i) => { const bar = bars[Math.floor((days[i] - first) / size)]; bar.all++; if (t.level === 'high') bar.hot++; });
     const top = Math.max(...bars.map((b) => b.all)), peak = bars.reduce((a, b) => (b.hot > a.hot ? b : a));
@@ -1891,7 +2457,9 @@ if (globalThis.Trace?.started) return;
     const arcs = LEVELS.map(([level]) => {
       const part = (countBy(accounts, level) / accounts.length) * length, at = from;
       from += part;
-      return part ? `<circle cx="74" cy="74" r="${R}" stroke="var(--${level})" stroke-dasharray="${Math.max(1, part - GAP)} ${length}" stroke-dashoffset="${-at}"/>` : '';
+      return part
+        ? `<circle cx="74" cy="74" r="${R}" stroke="var(--${level})" stroke-dasharray="${Math.max(1, part - GAP)} ${length}" stroke-dashoffset="${-at}"/>`
+        : '';
     }).join('');
     const high = countBy(accounts, 'high');
     return `<section class="box levels"><h2>Счета по риску</h2><div class="ring"><svg viewBox="0 0 148 148" role="img" aria-label="${LEVELS.map(([l, n]) => `${n}: ${countBy(accounts, l)}`).join(', ')}">${arcs}</svg><p><b>${number.format(high)}</b>из ${number.format(accounts.length)}<br>высокий</p></div>
@@ -1907,7 +2475,9 @@ if (globalThis.Trace?.started) return;
     $('verdict-text').textContent = `${number.format(accounts.length)} ${plural(accounts.length, 'счёт', 'счёта', 'счетов')}, ${money(total)}, ${period(transactions)}`;
     const q = state.quality;
     $('verdict-quality').hidden = !q;
-    if (q) $('verdict-quality').innerHTML = `По разметке в файле: найдено ${q.found.length} из ${q.found.length + q.missed.length} подозрительных, отмечено зря ${q.falseAlarm.length}. <a href="#method">Подробнее</a>`;
+    if (q) {
+      $('verdict-quality').innerHTML = `По разметке в файле: найдено ${q.found.length} из ${q.found.length + q.missed.length} подозрительных, отмечено зря ${q.falseAlarm.length}. <a href="#method">Подробнее</a>`;
+    }
     const [main, ...rest] = firstCases(schemes);
     $('board-cards').innerHTML = totalsHtml() + daysHtml() + levelsHtml() + (!main ? '' : `
       <article class="box lead-case">
@@ -1936,7 +2506,11 @@ if (globalThis.Trace?.started) return;
     const high = result.transactions.filter((t) => t.level === 'high').length;
     $('example-title').textContent = `Пример: ${chain.title.toLowerCase()}`;
     $('example-text').textContent = chain.summary.split(':')[0] + '.';
-    $('example-stats').innerHTML = [['операций в демо-данных', result.transactions.length], ['с высоким риском', high], [`${plural(result.schemes.length, 'схема', 'схемы', 'схем')} найдено`, result.schemes.length]].map(([k, v]) => `<div><dt>${k}</dt><dd>${number.format(v)}</dd></div>`).join('');
+    $('example-stats').innerHTML = [
+      ['операций в демо-данных', result.transactions.length],
+      ['с высоким риском', high],
+      [`${plural(result.schemes.length, 'схема', 'схемы', 'схем')} найдено`, result.schemes.length]
+    ].map(([k, v]) => `<div><dt>${k}</dt><dd>${number.format(v)}</dd></div>`).join('');
     Trace.motion.countUp('#example-stats dd');
     Trace.routeMap($('example'), chain, { accounts: new Map(result.accounts.map((a) => [a.id, a])), big: true });
   }
@@ -1947,7 +2521,15 @@ if (globalThis.Trace?.started) return;
 // ===== src/ui/graph-view.js =====
 // Рисует граф через Cytoscape.js и проигрывает переводы по порядку.
 (function (Trace) {
-  const LIGHT = { paper: '#ffffff', ink: '#18191c', muted: '#5f646b', quiet: '#c6cace', high: '#d12d1f', medium: '#e39b00', low: '#8f969d' };
+  const LIGHT = {
+    paper: '#ffffff',
+    ink: '#18191c',
+    muted: '#5f646b',
+    quiet: '#c6cace',
+    high: '#d12d1f',
+    medium: '#e39b00',
+    low: '#8f969d'
+  };
   const FONT = '"Golos Text Variable", "Segoe UI", sans-serif';
   const palette = () => Object.fromEntries(Object.keys(LIGHT).map((name) => [name, Trace.ui.color(name)]));
   const { money, stamp } = Trace.helpers;
@@ -1959,7 +2541,13 @@ if (globalThis.Trace?.started) return;
   function loadLibrary() {
     if (window.cytoscape || timer) return;
     const script = document.createElement('script'), attempt = ++tries;
-    const next = () => { if (attempt !== tries || window.cytoscape) return; clearTimeout(timer); timer = 0; if (tries % 3) loadLibrary(); else if (last) box.textContent = 'Граф не загрузился. Проверьте интернет и обновите страницу.'; };
+    const next = () => {
+      if (attempt !== tries || window.cytoscape) return;
+      clearTimeout(timer);
+      timer = 0;
+      if (tries % 3) loadLibrary();
+      else if (last) box.textContent = 'Граф не загрузился. Проверьте интернет и обновите страницу.';
+    };
     script.src = `vendor/cytoscape.min.js${attempt > 1 ? `?again=${attempt}` : ''}`;
     script.onload = ready; script.onerror = next;
     timer = setTimeout(next, 8000 * attempt);
@@ -1974,14 +2562,73 @@ if (globalThis.Trace?.started) return;
   }
 
   const styles = (c) => [
-    { selector: 'node', style: { 'background-color': c.paper, 'border-width': 6, 'border-color': c.low, label: 'data(label)', width: 24, height: 24, 'font-size': 14, 'font-family': FONT, 'font-weight': 500, color: c.ink, 'text-valign': 'bottom', 'text-margin-y': 8, 'text-background-color': c.paper, 'text-background-opacity': 0.9 } },
-    { selector: 'node.left', style: { 'text-halign': 'left', 'text-valign': 'center', 'text-margin-x': -10, 'text-margin-y': 1, width: 16, height: 16, 'border-width': 5 } },
-    { selector: 'node.right', style: { 'text-halign': 'right', 'text-valign': 'center', 'text-margin-x': 10, 'text-margin-y': 1, width: 18, height: 18, 'border-width': 5 } },
+    {
+      selector: 'node',
+      style: {
+        'background-color': c.paper,
+        'border-width': 6,
+        'border-color': c.low,
+        label: 'data(label)',
+        width: 24,
+        height: 24,
+        'font-size': 14,
+        'font-family': FONT,
+        'font-weight': 500,
+        color: c.ink,
+        'text-valign': 'bottom',
+        'text-margin-y': 8,
+        'text-background-color': c.paper,
+        'text-background-opacity': 0.9
+      }
+    },
+    {
+      selector: 'node.left',
+      style: {
+        'text-halign': 'left',
+        'text-valign': 'center',
+        'text-margin-x': -10,
+        'text-margin-y': 1,
+        width: 16,
+        height: 16,
+        'border-width': 5
+      }
+    },
+    {
+      selector: 'node.right',
+      style: {
+        'text-halign': 'right',
+        'text-valign': 'center',
+        'text-margin-x': 10,
+        'text-margin-y': 1,
+        width: 18,
+        height: 18,
+        'border-width': 5
+      }
+    },
     { selector: 'node.beside', style: { 'text-halign': 'right', 'text-valign': 'center', 'text-margin-x': 10, 'text-margin-y': 1 } },
     { selector: 'node.wallet', style: { shape: 'round-rectangle', 'border-color': c.ink, width: 20, height: 20, 'border-width': 5 } },
     ...['high', 'medium'].map((level) => ({ selector: `node.${level}`, style: { 'border-color': c[level] } })),
     { selector: 'node.focus', style: { 'background-color': c.ink, 'font-weight': 700 } },
-    { selector: 'edge', style: { width: 'data(width)', 'line-color': c.quiet, 'target-arrow-color': c.quiet, 'target-arrow-shape': 'triangle', 'arrow-scale': 0.9, 'curve-style': 'bezier', label: 'data(label)', 'text-wrap': 'wrap', 'line-height': 1.25, 'font-size': 13, 'font-family': FONT, color: c.ink, 'text-background-color': c.paper, 'text-background-opacity': 1, 'text-background-padding': 3 } },
+    {
+      selector: 'edge',
+      style: {
+        width: 'data(width)',
+        'line-color': c.quiet,
+        'target-arrow-color': c.quiet,
+        'target-arrow-shape': 'triangle',
+        'arrow-scale': 0.9,
+        'curve-style': 'bezier',
+        label: 'data(label)',
+        'text-wrap': 'wrap',
+        'line-height': 1.25,
+        'font-size': 13,
+        'font-family': FONT,
+        color: c.ink,
+        'text-background-color': c.paper,
+        'text-background-opacity': 1,
+        'text-background-padding': 3
+      }
+    },
     { selector: 'edge.hot', style: { 'line-color': c.high, 'target-arrow-color': c.high } },
     { selector: 'edge.above', style: { 'text-margin-y': -28 } },
     { selector: 'edge.right', style: { 'text-margin-x': 52 } },
@@ -1989,7 +2636,19 @@ if (globalThis.Trace?.started) return;
     { selector: 'edge.guess', style: { 'line-style': 'dashed', 'line-dash-pattern': [7, 5] } },
     { selector: 'node.waiting', style: { opacity: 0.25 } },
     { selector: 'edge.waiting', style: { opacity: 0 } },
-    { selector: '#money-runner', style: { width: 18, height: 18, 'border-width': 3, 'border-color': c.paper, 'background-color': c.ink, label: '', 'z-index': 99, events: 'no' } },
+    {
+      selector: '#money-runner',
+      style: {
+        width: 18,
+        height: 18,
+        'border-width': 3,
+        'border-color': c.paper,
+        'background-color': c.ink,
+        label: '',
+        'z-index': 99,
+        events: 'no'
+      }
+    },
   ];
 
   function fit() {
@@ -2017,11 +2676,17 @@ if (globalThis.Trace?.started) return;
       elements: [
         ...nodes.map((n) => {
           const p = place[n.id];
-          return { data: { id: n.id, label: p?.note ? `${n.id}   ${p.note}` : n.id, depth: n.depth ?? 0 }, position: p && { x: p.x, y: p.y }, classes: `${n.id === focus ? 'focus ' : ''}${n.wallet ? 'wallet ' : `${Trace.levelOf(n.score)} `}${p?.side ?? ''}` };
+          return {
+            data: { id: n.id, label: p?.note ? `${n.id}   ${p.note}` : n.id, depth: n.depth ?? 0 },
+            position: p && { x: p.x, y: p.y },
+            classes: `${n.id === focus ? 'focus ' : ''}${n.wallet ? 'wallet ' : `${Trace.levelOf(n.score)} `}${p?.side ?? ''}`
+          };
         }),
         ...edges.map((e) => ({ data: {
           id: e.id, source: e.from, target: e.to, width: e.score < high ? 2.5 : edges.length > 7 ? 4 : 6,
-          label: labels && !place[e.from]?.note && !place[e.to]?.note ? `${money(e.amount)}\n${e.count > 1 ? `операций: ${e.count}` : stamp(e.first, dated)}` : '',
+          label: labels && !place[e.from]?.note && !place[e.to]?.note
+            ? `${money(e.amount)}\n${e.count > 1 ? `операций: ${e.count}` : stamp(e.first, dated)}`
+            : '',
         }, classes: e.crypto ? `crypto ${e.crypto}` : `${labelAt}${e.score >= high ? ' hot' : ''}` })),
       ],
       style: styles(palette()),
@@ -2059,7 +2724,15 @@ if (globalThis.Trace?.started) return;
     if (Trace.motion.still() || !node.length || node.scratch('pulse')) return;
     const size = node.width(), done = () => { if (!node.removed()) { node.removeStyle('width height'); node.removeScratch('pulse'); } };
     node.scratch('pulse', true);
-    node.animate({ style: { width: size * 1.45, height: size * 1.45 } }, { duration: 140, queue: false, complete: () => node.animate({ style: { width: size, height: size } }, { duration: 220, queue: false, complete: done }) });
+    node.animate(
+      { style: { width: size * 1.45, height: size * 1.45 } },
+      {
+        duration: 140,
+        queue: false,
+        complete: () =>
+          node.animate({ style: { width: size, height: size } }, { duration: 220, queue: false, complete: done })
+      }
+    );
     setTimeout(done, 600);
   }
 
@@ -2094,7 +2767,12 @@ if (globalThis.Trace?.started) return;
       if (still) await new Promise((r) => setTimeout(r, 700));
       else {
         const runner = view.add({ group: 'nodes', data: { id: 'money-runner' }, position: { ...a.position() } });
-        await runner.animation({ position: { ...b.position() } }, { duration: steps.length > 7 ? 420 : 800, easing: 'ease-in-out' }).play().promise('completed');
+        await runner.animation(
+          { position: { ...b.position() } },
+          { duration: steps.length > 7 ? 420 : 800, easing: 'ease-in-out' }
+        )
+          .play()
+          .promise('completed');
       }
       if (mine !== run) return false;
       view.getElementById('money-runner').remove();
@@ -2110,7 +2788,17 @@ if (globalThis.Trace?.started) return;
   const setSteps = (list) => { steps = list; };
   const repaint = () => view?.style(styles(palette()));
   // Для отчёта граф всегда рисуется светлым.
-  const image = () => { if (!view) return ''; settle(); view.style(styles(LIGHT)); const wait = view.elements('.waiting'); wait.removeClass('waiting'); const png = view.png({ full: true, scale: 2, bg: '#ffffff' }); wait.addClass('waiting'); repaint(); return png; };
+  const image = () => {
+    if (!view) return '';
+    settle();
+    view.style(styles(LIGHT));
+    const wait = view.elements('.waiting');
+    wait.removeClass('waiting');
+    const png = view.png({ full: true, scale: 2, bg: '#ffffff' });
+    wait.addClass('waiting');
+    repaint();
+    return png;
+  };
   new ResizeObserver(() => { if (view && box.clientWidth) { view.resize(); fit(); } }).observe(box);
 
   Trace.graphView = { loadLibrary, draw, focus, setSteps, showStep, play, stop, repaint, image };
@@ -2123,16 +2811,25 @@ if (globalThis.Trace?.started) return;
   let jobs = new Map(); // счёт → { status: 'loading' | 'done' | 'error', ... }
 
   const factsOf = (id) => Trace.aiFacts(state.result, id, state.crypto?.links);
-  const sent = (facts, title) => `<details><summary>${title}</summary><pre>${esc(facts.text)}</pre><p class="muted">Номера счетов и операций, города и даты в запрос не попадают. Соответствие меток номерам остаётся на этой странице.</p></details>`;
+  const sent = (facts, title) =>
+    `<details><summary>${title}</summary><pre>${esc(facts.text)}</pre><p class="muted">Номера счетов и операций, города и даты в запрос не попадают. Соответствие меток номерам остаётся на этой странице.</p></details>`;
 
   // ---------- Черновик ----------
   function part(p, labels) {
     // Сумма не должна разрываться между строками.
     if (!p.label) return esc(p.text.replace(/(\d) (?=\d{3}(?!\d)|₸)/g, '$1\u00a0'));
     const { kind, id } = labels.get(p.label);
-    return kind === 'account' ? accountLink(id) : kind === 'operation' ? transactionLink(id) : `<a href="${esc(link.wallet(id))}">${esc(id)}</a>`;
+    return kind === 'account'
+      ? accountLink(id)
+      : kind === 'operation'
+      ? transactionLink(id)
+      : `<a href="${esc(link.wallet(id))}">${esc(id)}</a>`;
   }
-  const doubts = (list) => (list.length ? ` <span class="doubt">${list.length > 1 ? 'Этих чисел' : 'Этого числа'} нет в расчёте: ${list.map(esc).join(', ')}</span>` : '');
+  const doubts = (list) => (
+    list.length
+      ? ` <span class="doubt">${list.length > 1 ? 'Этих чисел' : 'Этого числа'} нет в расчёте: ${list.map(esc).join(', ')}</span>`
+      : ''
+  );
   const say = (item, labels) => item.parts.map((p) => part(p, labels)).join('') + doubts(item.doubts);
 
   function draftHtml({ answer, facts }) {
@@ -2147,18 +2844,34 @@ if (globalThis.Trace?.started) return;
 
   // ---------- Состояния ----------
   function body(id) {
-    const job = jobs.get(id), button = (action, text) => `<button type="button" class="button" data-action="${action}" data-id="${esc(id)}">${text}</button>`;
+    const job = jobs.get(id),
+      button = (action, text) =>
+        `<button type="button" class="button" data-action="${action}" data-id="${esc(id)}">${text}</button>`;
     if (!job) return button('ai-ask', 'Объяснить счёт с ИИ');
-    if (job.status === 'loading') return `<h3>Объяснить счёт с ИИ</h3><p>ИИ читает признаки и пишет справку…</p><div class="writing" aria-hidden="true"><i></i><i></i><i></i></div><div class="row">${button('ai-close', 'Остановить')}</div>${sent(job.facts, 'Что отправлено')}`;
-    if (job.status === 'error') return `<h3>Объяснить счёт с ИИ</h3><p class="ai-error" role="alert">${esc(job.error)}</p><div class="row">${button('ai-ask', 'Попробовать ещё раз')}${button('ai-close', 'Закрыть')}</div>`;
+    if (job.status === 'loading') {
+      return `<h3>Объяснить счёт с ИИ</h3><p>ИИ читает признаки и пишет справку…</p><div class="writing" aria-hidden="true"><i></i><i></i><i></i></div><div class="row">${button('ai-close', 'Остановить')}</div>${sent(job.facts, 'Что отправлено')}`;
+    }
+    if (job.status === 'error') {
+      return `<h3>Объяснить счёт с ИИ</h3><p class="ai-error" role="alert">${esc(job.error)}</p><div class="row">${button('ai-ask', 'Попробовать ещё раз')}${button('ai-close', 'Закрыть')}</div>`;
+    }
     return `<h3>Черновик от ИИ</h3>${draftHtml(job)}<div class="row">${button('ai-close', 'Убрать')}</div>${sent(job.facts, 'Что было отправлено')}`;
   }
 
   // Пока адрес сервера не указан в настройках, кнопки нет.
-  const html = (id) => (!Trace.config.ai.server ? '' : `<section class="ai${jobs.has(id) ? ' open' : ''}" data-ai="${esc(id)}" aria-live="polite">${body(id)}</section>`);
+  const html = (id) => (
+    !Trace.config.ai.server
+      ? ''
+      : `<section class="ai${jobs.has(id) ? ' open' : ''}" data-ai="${esc(id)}" aria-live="polite">${body(id)}</section>`
+  );
   function show(id, job) {
     if (job) jobs.set(id, job); else jobs.delete(id);
-    document.querySelectorAll('[data-ai]').forEach((box) => { if (box.dataset.ai === id) { box.classList.toggle('open', jobs.has(id)); box.innerHTML = body(id); Trace.motion.arrive(box); } });
+    document.querySelectorAll('[data-ai]').forEach((box) => {
+      if (box.dataset.ai === id) {
+        box.classList.toggle('open', jobs.has(id));
+        box.innerHTML = body(id);
+        Trace.motion.arrive(box);
+      }
+    });
   }
 
   // ---------- Действия ----------
@@ -2185,7 +2898,25 @@ if (globalThis.Trace?.started) return;
 // ===== src/ui/investigation.js =====
 // Вкладка «Граф»: граф, путь денег по шагам и справка по счёту.
 (function (Trace) {
-  const { state, $, esc, cap, day, when, icon, link, risk, scoreLine, transactionLink, whyList, markButton, download, narrow, closeButton, LEVELS } = Trace.ui;
+  const {
+    state,
+    $,
+    esc,
+    cap,
+    day,
+    when,
+    icon,
+    link,
+    risk,
+    scoreLine,
+    transactionLink,
+    whyList,
+    markButton,
+    download,
+    narrow,
+    closeButton,
+    LEVELS
+  } = Trace.ui;
   const { number, money, clock, plural, duration, csvCell, manyDays } = Trace.helpers;
   let steps = [], playing = false, depth = 1, centre = null;
 
@@ -2193,35 +2924,64 @@ if (globalThis.Trace?.started) return;
   // Схемы собраны по видам, внутри вида сначала самые крупные.
   function schemeGroups() {
     const byType = new Map();
-    for (const s of [...state.result.schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)) byType.set(s.title, [...(byType.get(s.title) ?? []), s]);
+    for (
+      const s of [...state.result.schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)
+    ) byType.set(s.title, [...(byType.get(s.title) ?? []), s]);
     return [...byType.values()];
   }
 
   function renderCases() {
     document.querySelectorAll('#case-kind button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.cases === state.cases));
-    const item = (href, id, text, amount) => `<a class="case" href="${href}" aria-current="${state.caseId === id}"><span>${text}</span><b>${money(amount)}</b></a>`;
+    const item = (href, id, text, amount) =>
+      `<a class="case" href="${href}" aria-current="${state.caseId === id}"><span>${text}</span><b>${money(amount)}</b></a>`;
     $('case-list').innerHTML = state.cases === 'crypto' ? Trace.cryptoView.casesHtml() : (state.cases === 'schemes'
-      ? schemeGroups().map((list) => `<section><h3>${Trace.glyph(list[0])}${esc(list[0].title)}</h3>${list.map((s) => item(link.scheme(s.id), s.id, when(s.transactions[0].tx.time), s.amount)).join('')}</section>`)
-      : state.groups.map((g, i) => item(link.group(g.id), g.id, `Группа ${i + 1}, ${g.accounts.length} ${plural(g.accounts.length, 'счёт', 'счёта', 'счетов')}`, g.amount))
+      ? schemeGroups().map(
+        (list) =>
+          `<section><h3>${Trace.glyph(list[0])}${esc(list[0].title)}</h3>${list.map((s) => item(link.scheme(s.id), s.id, when(s.transactions[0].tx.time), s.amount)).join('')}</section>`
+      )
+      : state.groups.map(
+        (g, i) =>
+          item(
+            link.group(g.id),
+            g.id,
+            `Группа ${i + 1}, ${g.accounts.length} ${plural(g.accounts.length, 'счёт', 'счёта', 'счетов')}`,
+            g.amount
+          )
+      )
     ).join('') || '<p class="muted">Ничего не найдено. Можно открыть любой счёт по номеру.</p>';
     const current = $('case-list').querySelector('[aria-current=true]'), box = $('case-list');
     if (current) box.scrollTop = Math.max(0, current.offsetTop - box.offsetTop - box.clientHeight / 2);
   }
 
   // ---------- Справка справа ----------
+  // Объясняет, как из ролей и операций получилась оценка счёта. Правило то же, что в risk/score.js.
+  function scoreRule(acc) {
+    const { account, signals } = Trace.config, part = `${Math.round(account.ownShare * 100)}%`;
+    if (!acc.schemes.length) {
+      return `Счёт не участвует в схемах, поэтому берётся ${part} оценки самой рискованной операции, которую он отправил.`;
+    }
+    const next = `${account.nextScheme} ${plural(account.nextScheme, 'балл', 'балла', 'баллов')}`;
+    const limit = acc.score === signals.cap ? ` Совпадение может быть случайным, поэтому оценка не выше ${signals.cap}.` : '';
+    return `Берётся самая высокая роль, за каждую следующую схему добавляется ${next}. Если ${part} оценки отправленной операции вне схем больше, берётся это число.${limit}`;
+  }
+
   function accountHtml(id, withGraph) {
     const b = Trace.briefing(state.result, id), acc = b.account;
-    const facts = b.facts.map((f) => `<li><b>${f.scheme ? `<a href="${link.scheme(f.scheme)}">${esc(f.title)}</a>` : esc(f.title)}</b><br>${esc(cap(f.text))}. <span class="sources">Операции: ${f.transactions.slice(0, 4).map(transactionLink).join(', ')}${f.transactions.length > 4 ? ` и ещё ${f.transactions.length - 4}` : ''}</span></li>`).join('');
+    const facts = b.facts.map(
+      (f) =>
+        `<li><b>${f.scheme ? `<a href="${link.scheme(f.scheme)}">${esc(f.title)}</a>` : esc(f.title)}</b><br>${esc(cap(f.text))}. <span class="sources">Операции: ${f.transactions.slice(0, 4).map(transactionLink).join(', ')}${f.transactions.length > 4 ? ` и ещё ${f.transactions.length - 4}` : ''}</span></li>`
+    ).join('');
     return `${closeButton}<h2>${esc(id)}</h2>${scoreLine(acc)}
       <div class="actions">${withGraph ? `<a class="button primary" href="${esc(link.account(id))}">Показать на графе</a>` : ''}${markButton(id)}
         ${withGraph ? '' : `<button type="button" class="button" data-action="print" data-id="${esc(id)}">Отчёт в PDF</button>`}<button type="button" class="button" data-action="report" data-id="${esc(id)}">${withGraph ? 'Скачать CSV' : 'В CSV'}</button></div>
       <p>${b.flow}</p>
+      ${b.note ? `<p>${esc(b.note.text)}</p>` : ''}
       ${facts ? Trace.aiView.html(id) : ''}
       ${facts ? `<h3>Что произошло</h3><ul class="facts">${facts}</ul>` : '<p>Заметных признаков риска нет.</p>'}
       ${Trace.cryptoView.accountHtml(id)}
       ${b.checks.length ? `<h3>Что проверить</h3><ul class="checks">${b.checks.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${b.honest.length ? `<h3>Возможное честное объяснение</h3><p>Возможно, ${b.honest.slice(0, 2).map(esc).join('. Или ')}.</p>` : ''}
-      ${b.facts.length ? `<details><summary>Как посчитана оценка</summary>${whyList(acc.details)}<p class="muted">Берётся самая высокая роль, за каждую следующую схему добавляется 4 балла.</p></details>` : ''}
+      ${b.facts.length ? `<details><summary>Как посчитана оценка</summary>${whyList(acc.details)}<p class="muted">${scoreRule(acc)}</p></details>` : ''}
       <p class="muted">Черновик для аналитика. Составлен программой по данным файла.</p>`;
   }
 
@@ -2235,13 +2995,19 @@ if (globalThis.Trace?.started) return;
   }
 
   // ---------- Путь денег ----------
-  function setPlaying(value) { playing = value; $('play').innerHTML = value ? `${icon('pause')}Пауза` : `${icon('play')}Показать путь денег`; }
+  function setPlaying(value) {
+    playing = value;
+    $('play').innerHTML = value ? `${icon('pause')}Пауза` : `${icon('play')}Показать путь денег`;
+  }
 
   function showStep(n) {
     $('step').value = n;
     const tx = steps[n - 1];
     $('step-text').textContent = tx ? `Шаг ${n} из ${steps.length}: ${tx.from} → ${tx.to}, ${money(tx.amount)}` : 'Начало';
-    document.querySelectorAll('#trail tbody tr').forEach((row, i) => { row.classList.toggle('now', i === n - 1); row.classList.toggle('ahead', i >= n); });
+    document.querySelectorAll('#trail tbody tr').forEach((row, i) => {
+      row.classList.toggle('now', i === n - 1);
+      row.classList.toggle('ahead', i >= n);
+    });
   }
   // Пока показ не запущен, схема видна целиком и ни один шаг не выделен.
   function showAll() {
@@ -2313,7 +3079,15 @@ if (globalThis.Trace?.started) return;
     $('graph-box').classList.toggle('flat', s.type === 'splitting' || s.type === 'cardJump' || (s.type === 'chain' && !vertical));
     setHeading(s.title, `${day(steps[0].time)}. ${s.summary}`);
     $('case-place').textContent = `${order().indexOf(id) + 1} из ${state.result.schemes.length}`;
-    Trace.graphView.draw({ nodes: Object.keys(positions).map(nodeOf), edges: Trace.graph.mergeEdges(steps), positions, labels: true, dated: manyDays(steps), labelAt: s.type !== 'chain' && s.type !== 'splitting' ? '' : vertical ? 'right' : 'above', onSelect: pick });
+    Trace.graphView.draw({
+      nodes: Object.keys(positions).map(nodeOf),
+      edges: Trace.graph.mergeEdges(steps),
+      positions,
+      labels: true,
+      dated: manyDays(steps),
+      labelAt: s.type !== 'chain' && s.type !== 'splitting' ? '' : vertical ? 'right' : 'above',
+      onSelect: pick
+    });
     renderTrail(s);
     showPath(steps);
     selectAccount([...s.accounts].sort((a, b) => b.points - a.points)[0].id);
@@ -2325,8 +3099,16 @@ if (globalThis.Trace?.started) return;
     begin('group');
     const top = [...g.accounts].sort((a, b) => state.accounts.get(b).score - state.accounts.get(a).score)[0];
     const near = new Set(g.transactions.flatMap((t) => (t.from === top ? [t.to] : t.to === top ? [t.from] : [])));
-    setHeading(`Группа ${state.groups.indexOf(g) + 1}`, `${g.accounts.length} ${plural(g.accounts.length, 'счёт связан', 'счёта связаны', 'счетов связаны')} операциями высокого риска на ${money(g.amount)}. Схемы: ${[...new Set(g.schemes.map((s) => state.schemes.get(s).title.toLowerCase()))].join(', ')}.`);
-    Trace.graphView.draw({ nodes: g.accounts.map((a) => ({ ...nodeOf(a), depth: a === top ? 0 : near.has(a) ? 1 : 2 })), edges: Trace.graph.mergeEdges(g.transactions), labels: false, onSelect: pick });
+    setHeading(
+      `Группа ${state.groups.indexOf(g) + 1}`,
+      `${g.accounts.length} ${plural(g.accounts.length, 'счёт связан', 'счёта связаны', 'счетов связаны')} операциями высокого риска на ${money(g.amount)}. Схемы: ${[...new Set(g.schemes.map((s) => state.schemes.get(s).title.toLowerCase()))].join(', ')}.`
+    );
+    Trace.graphView.draw({
+      nodes: g.accounts.map((a) => ({ ...nodeOf(a), depth: a === top ? 0 : near.has(a) ? 1 : 2 })),
+      edges: Trace.graph.mergeEdges(g.transactions),
+      labels: false,
+      onSelect: pick
+    });
     selectAccount(top);
   }
 
@@ -2336,7 +3118,10 @@ if (globalThis.Trace?.started) return;
     const data = Trace.graph.neighbourhood(state.result, id, depth), n = data.nodes.length - 1;
     $('account-input').value = id;
     document.querySelectorAll('#graph-steps button').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.depth) === depth));
-    setHeading(`Счёт ${id} и соседи`, `${n} ${plural(n, 'счёт', 'счёта', 'счетов')} на графе.${data.hidden ? ` Ещё ${data.hidden} с меньшим риском не показаны.` : ''}`);
+    setHeading(
+      `Счёт ${id} и соседи`,
+      `${n} ${plural(n, 'счёт', 'счёта', 'счетов')} на графе.${data.hidden ? ` Ещё ${data.hidden} с меньшим риском не показаны.` : ''}`
+    );
     // Двух счетов хватает на одну строку: отправитель слева, получатель справа.
     const pair = data.nodes.length === 2 && data.edges.length === 1 ? data.edges[0] : null;
     $('graph-box').classList.toggle('flat', Boolean(pair));
@@ -2350,13 +3135,30 @@ if (globalThis.Trace?.started) return;
   function pick(id) { selectAccount(id); if (narrow.matches) Trace.ui.sheet.open(); }
 
   // ---------- Отчёты ----------
-  const ownTransactions = (id) => state.result.transactions.filter((t) => t.from === id || t.to === id).sort((a, b) => b.score - a.score || a.time - b.time);
+  const ownTransactions = (id) =>
+    state.result.transactions.filter((t) => t.from === id || t.to === id).sort(
+      (a, b) => b.score - a.score || a.time - b.time
+    );
 
   function reportCsv(id) {
     const b = Trace.briefing(state.result, id), crypto = Trace.cryptoView.accountLinks(id);
     const rows = [
-      ['Отчёт по счёту', id], ['Оценка риска', b.account.score, LEVELS[b.account.level]], ['Важно', 'Оценка не доказывает вину. Решение принимает аналитик.'], [],
-      ['Что произошло'], ...b.facts.map((f) => [f.title, f.text, f.transactions.join(', ')]), [], ...(crypto.length ? [['Возможная связь с криптой'], ...crypto.map((l) => [Trace.cryptoView.describe(l, true)]), []] : []), ['Что проверить'], ...b.checks.map((c) => [c]), [],
+      ['Отчёт по счёту', id],
+      ['Оценка риска', b.account.score, LEVELS[b.account.level]],
+      ['Важно', 'Оценка не доказывает вину. Решение принимает аналитик.'],
+      [],
+      ...(b.note ? [['Пояснение', b.note.text, b.note.transactions.join(', ')], []] : []),
+      ['Что произошло'],
+      ...b.facts.map((f) => [f.title, f.text, f.transactions.join(', ')]),
+      [],
+      ...(
+        crypto.length
+          ? [['Возможная связь с криптой'], ...crypto.map((l) => [Trace.cryptoView.describe(l, true)]), []]
+          : []
+      ),
+      ['Что проверить'],
+      ...b.checks.map((c) => [c]),
+      [],
       ['Операция', 'Время', 'Отправитель', 'Получатель', 'Сумма', 'Риск', 'Причины'],
       ...ownTransactions(id).map((t) => [t.id, t.timestamp, t.from, t.to, t.amount, t.score, t.reasons.join('; ')]),
     ];
@@ -2366,7 +3168,7 @@ if (globalThis.Trace?.started) return;
   function printReport(id) {
     const b = Trace.briefing(state.result, id), list = ownTransactions(id).slice(0, 25), crypto = Trace.cryptoView.accountLinks(id);
     const picture = Trace.graphView.image();
-    $('print-report').innerHTML = `<h1>Счёт ${esc(id)}</h1><p><b>Оценка ${b.account.score} из 100, ${LEVELS[b.account.level]}.</b> ${b.flow}</p>
+    $('print-report').innerHTML = `<h1>Счёт ${esc(id)}</h1><p><b>Оценка ${b.account.score} из 100, ${LEVELS[b.account.level]}.</b> ${b.flow}${b.note ? ` ${esc(b.note.text)}` : ''}</p>
       <p>Файл: ${esc(state.fileName)}. Оценка не доказывает вину, решение принимает аналитик.</p>
       ${b.facts.length ? `<h2>Что произошло</h2><ul>${b.facts.map((f) => `<li><b>${esc(f.title)}.</b> ${esc(cap(f.text))}. Операции: ${f.transactions.map(esc).join(', ')}.</li>`).join('')}</ul>` : ''}
       ${crypto.length ? `<h2>Возможная связь с криптой</h2><ul>${crypto.map((l) => `<li>${esc(Trace.cryptoView.describe(l, true))}</li>`).join('')}</ul><p>Совпали сумма и время, это предположение. На оценку риска оно не влияет.</p>` : ''}
@@ -2379,7 +3181,25 @@ if (globalThis.Trace?.started) return;
     (image ? image.decode().catch(() => {}) : Promise.resolve()).then(() => window.print());
   }
 
-  Trace.investigation = { begin, showPath, pick, accountHtml, selectAccount, drawScheme, drawGroup, drawAccount, setDepth, nextScheme, firstScheme: () => [...state.result.schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)[0]?.id, renderCases, togglePlay, scrub, reportCsv, printReport };
+  Trace.investigation = {
+    begin,
+    showPath,
+    pick,
+    accountHtml,
+    selectAccount,
+    drawScheme,
+    drawGroup,
+    drawAccount,
+    setDepth,
+    nextScheme,
+    firstScheme: () =>
+      [...state.result.schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)[0]?.id,
+    renderCases,
+    togglePlay,
+    scrub,
+    reportCsv,
+    printReport
+  };
 })((globalThis.Trace ??= {}));
 
 // ===== src/ui/crypto-view.js =====
@@ -2405,7 +3225,10 @@ if (globalThis.Trace?.started) return;
     if (!c) return `<div class="crypto-start"><p>Загрузите второй CSV: кошелёк, сумма в тенге и время. Программа поищет, на какие кошельки могли уйти деньги со счетов.</p>
       <button type="button" class="button primary" data-action="pick-crypto">Выбрать крипто-CSV</button>
       ${state.demo ? '<button type="button" class="button" data-action="demo-crypto">Открыть учебный пример</button>' : ''}</div>`;
-    const list = c.cases.map((x) => `<a class="case" href="${esc(link.wallet(x.id))}" aria-current="${state.caseId === x.id}"><span>${esc(x.wallet)}, ${accountsWord(x.accounts.length)}</span><b>${money(x.amount)}</b></a>`).join('');
+    const list = c.cases.map(
+      (x) =>
+        `<a class="case" href="${esc(link.wallet(x.id))}" aria-current="${state.caseId === x.id}"><span>${esc(x.wallet)}, ${accountsWord(x.accounts.length)}</span><b>${money(x.amount)}</b></a>`
+    ).join('');
     return `${list || '<p class="muted">Совпадений по сумме и времени не нашлось.</p>'}
       <div class="crypto-start"><p class="muted">${trust(c)}</p><p class="muted">${esc(c.name)}: ${number.format(c.transfers.length)} ${plural(c.transfers.length, 'перевод', 'перевода', 'переводов')}</p>
       <button type="button" class="button" data-action="pick-crypto">Другой крипто-CSV</button></div>`;
@@ -2413,14 +3236,19 @@ if (globalThis.Trace?.started) return;
 
   // Слева счета, дальше кошельки по ходу денег, последним стоит кошелёк, где деньги остановились.
   function layout(item, vertical) {
-    const positions = Object.create(null), column = new Map(), last = Math.max(1, ...item.links.map((l) => l.path.length / l.transfers.length + 1));
+    const positions = Object.create(null),
+      column = new Map(),
+      last = Math.max(1, ...item.links.map((l) => l.path.length / l.transfers.length + 1));
     for (const l of item.links) {
       if (l.wallet !== item.wallet) column.set(l.wallet, 1);
-      l.path.forEach((t) => { if (t.to !== item.wallet) column.set(t.to, Math.max(column.get(t.to) ?? 0, (column.get(t.from) ?? 0) + 1)); });
+      l.path.forEach((t) => {
+        if (t.to !== item.wallet) column.set(t.to, Math.max(column.get(t.to) ?? 0, (column.get(t.from) ?? 0) + 1));
+      });
     }
     column.set(item.wallet, Math.max(Math.ceil(last), ...[...column.values()].map((v) => v + 1)));
     const width = vertical ? 100 : 190, gap = 58;
-    const place = (ids, x, extra) => ids.forEach((id, i) => { positions[id] = { x, y: (i - (ids.length - 1) / 2) * gap, ...extra?.(id) }; });
+    const place = (ids, x, extra) =>
+      ids.forEach((id, i) => { positions[id] = { x, y: (i - (ids.length - 1) / 2) * gap, ...extra?.(id) }; });
     place(item.accounts, 0, (id) => ({ side: 'left', note: money(sum(item.links.filter((l) => l.account === id))) }));
     const columns = new Map();
     for (const [id, c] of column) columns.set(c, [...(columns.get(c) ?? []), id]);
@@ -2442,7 +3270,9 @@ if (globalThis.Trace?.started) return;
     const positions = layout(item, $('graph-box').clientWidth < 560);
     const guessed = new Set(steps.filter((t) => t.guess).map((t) => `${t.from}>${t.to}`));
     Trace.graphView.draw({
-      nodes: Object.keys(positions).map((x) => (state.accounts.has(x) ? { id: x, score: state.accounts.get(x).score } : { id: x, wallet: true })),
+      nodes: Object.keys(positions).map((x) => (
+        state.accounts.has(x) ? { id: x, score: state.accounts.get(x).score } : { id: x, wallet: true }
+      )),
       edges: Trace.graph.mergeEdges(steps).map((e) => ({ ...e, crypto: guessed.has(e.id) ? 'guess' : 'known' })),
       positions, labels: false, onSelect: investigation.pick,
     });
@@ -2451,8 +3281,13 @@ if (globalThis.Trace?.started) return;
     investigation.selectAccount(item.wallet);
   }
 
-  const parts = (l) => (l.transfers.length > 1 ? `, ${l.transfers.length}\u00a0${plural(l.transfers.length, 'частью', 'частями', 'частями')}` : '');
-  const reason = (l) => `Через ${duration(l.gap)} после ${l.received.slice(0, 3).map((t) => transactionLink(t.id)).join(', ')}, ${Math.round(l.share * 100)}% суммы${parts(l)}. Случайно так совпало бы в\u00a0${percent(l.chance)} случаев`;
+  const parts = (l) => (
+    l.transfers.length > 1
+      ? `, ${l.transfers.length}\u00a0${plural(l.transfers.length, 'частью', 'частями', 'частями')}`
+      : ''
+  );
+  const reason = (l) =>
+    `Через ${duration(l.gap)} после ${l.received.slice(0, 3).map((t) => transactionLink(t.id)).join(', ')}, ${Math.round(l.share * 100)}% суммы${parts(l)}. Случайно так совпало бы в\u00a0${percent(l.chance)} случаев`;
 
   // Раздел в справке по счёту. plain нужен для отчётов, там ссылки не работают.
   function accountLinks(id) { return state.crypto?.links.filter((l) => l.account === id) ?? []; }
@@ -2462,7 +3297,9 @@ if (globalThis.Trace?.started) return;
   }
   function accountHtml(id) {
     const own = accountLinks(id);
-    return own.length ? `<h3>Возможная связь с криптой</h3><ul class="facts">${own.map((l) => `<li>${describe(l)}</li>`).join('')}</ul><p class="muted">Совпали сумма и время. На оценку риска это не влияет.</p>` : '';
+    return own.length
+      ? `<h3>Возможная связь с криптой</h3><ul class="facts">${own.map((l) => `<li>${describe(l)}</li>`).join('')}</ul><p class="muted">Совпали сумма и время. На оценку риска это не влияет.</p>`
+      : '';
   }
 
   function walletHtml(id) {
@@ -2483,21 +3320,56 @@ if (globalThis.Trace?.started) return;
 // ===== src/ui/tables.js =====
 // Вкладки «Риски» и «Данные».
 (function (Trace) {
-  const { state, $, esc, cap, when, channel, link, risk, scoreLine, accountLink, whyList, markButton, sortHead, compare, matcher, pager, sheet, closeButton, PAGE } = Trace.ui;
+  const {
+    state,
+    $,
+    esc,
+    cap,
+    when,
+    channel,
+    link,
+    risk,
+    scoreLine,
+    accountLink,
+    whyList,
+    markButton,
+    sortHead,
+    compare,
+    matcher,
+    pager,
+    sheet,
+    closeButton,
+    PAGE
+  } = Trace.ui;
   const { money, number } = Trace.helpers;
   const UNUSUAL = 95;
-  const FILTERS = [['all', 'Все'], ['high', 'Высокий'], ['medium', 'Средний'], ['low', 'Низкий'], ['unusual', 'Заметила модель'], ['marked', 'Отмеченные']];
+  const FILTERS = [
+    ['all', 'Все'],
+    ['high', 'Высокий'],
+    ['medium', 'Средний'],
+    ['low', 'Низкий'],
+    ['unusual', 'Заметила модель'],
+    ['marked', 'Отмеченные']
+  ];
   const FITS = { all: () => true, marked: (x) => state.marks.has(x.id), unusual: (x) => x.unusual >= UNUSUAL && x.level !== 'high' };
   const fits = (level) => FITS[level] ?? ((x) => x.level === level);
 
   // ---------- Данные ----------
   function renderData() {
     const { transactions, accounts, total } = state.result, p = state.problems, sort = state.dataSort;
-    $('stats').innerHTML = [['операций', number.format(transactions.length)], ['счетов', number.format(accounts.length)], ['общая сумма', money(total)]]
+    $('stats').innerHTML = [
+      ['операций', number.format(transactions.length)],
+      ['счетов', number.format(accounts.length)],
+      ['общая сумма', money(total)]
+    ]
       .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-    $('problems').innerHTML = p.length ? `<details class="problems" open><summary>Пропущено строк с ошибками: ${p.length}</summary>${p.slice(0, 20).map((x) => `<div>Строка ${x.row}: ${esc(x.text)}</div>`).join('')}${p.length > 20 ? `<div>И ещё ${p.length - 20}</div>` : ''}</details>` : '';
+    $('problems').innerHTML = p.length
+      ? `<details class="problems" open><summary>Пропущено строк с ошибками: ${p.length}</summary>${p.slice(0, 20).map((x) => `<div>Строка ${x.row}: ${esc(x.text)}</div>`).join('')}${p.length > 20 ? `<div>И ещё ${p.length - 20}</div>` : ''}</details>`
+      : '';
     const found = matcher($('data-search').value);
-    const list = transactions.filter((t) => found(`${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`)).sort((a, b) => compare(a, b, sort));
+    const list = transactions.filter(
+      (t) => found(`${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`)
+    ).sort((a, b) => compare(a, b, sort));
     const rows = list.slice(state.dataPage * PAGE, (state.dataPage + 1) * PAGE);
     const head = (key, label, numeric) => sortHead(key, label, sort, 'sort-data', numeric);
     $('data-table').innerHTML = `<thead><tr>${head('id', 'Операция')}${head('time', 'Время')}${head('from', 'Отправитель')}${head('to', 'Получатель')}${head('amount', 'Сумма', true)}${head('channel', 'Канал')}${head('city', 'Город')}${head('age', 'Возраст счёта, дней', true)}${head('score', 'Риск', true)}</tr></thead><tbody>${rows.map((t, i) => `
@@ -2510,7 +3382,12 @@ if (globalThis.Trace?.started) return;
     const found = matcher($('risk-search').value), byModel = state.level === 'unusual' && state.riskSort.key === 'score';
     return state.result[state.kind].filter(fits(state.level))
       .filter((x) => found(`${x.id} ${x.from ?? ''} ${x.to ?? ''}`))
-      .sort((a, b) => (byModel ? b.unusual - a.unusual : compare(a, b, state.riskSort)) || b.score - a.score || (b.amount ?? b.sentTotal) - (a.amount ?? a.sentTotal));
+      .sort(
+        (a, b) =>
+          (byModel ? b.unusual - a.unusual : compare(a, b, state.riskSort)) ||
+          b.score - a.score ||
+          (b.amount ?? b.sentTotal) - (a.amount ?? a.sentTotal)
+      );
   }
 
   function rowHtml(x, isTx, i) {
@@ -2529,7 +3406,10 @@ if (globalThis.Trace?.started) return;
     if (!isTx && state.level === 'unusual') state.level = 'all'; // Модель оценивает только операции.
     document.querySelectorAll('#risk-kind button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.kind === state.kind));
     $('risk-level').innerHTML = FILTERS.filter(([key]) => isTx || key !== 'unusual')
-      .map(([key, name]) => `<button type="button" data-level="${key}" aria-pressed="${state.level === key}">${name} <span>${number.format(all.filter(fits(key)).length)}</span></button>`).join('');
+      .map(
+        ([key, name]) =>
+          `<button type="button" data-level="${key}" aria-pressed="${state.level === key}">${name} <span>${number.format(all.filter(fits(key)).length)}</span></button>`
+      ).join('');
     const list = riskList(), index = showId ? list.findIndex((x) => x.id === showId) : -1;
     if (index >= 0) { state.riskPage = Math.floor(index / PAGE); state.selected = showId; }
     state.riskPage = Math.min(state.riskPage, Math.max(0, Math.ceil(list.length / PAGE) - 1));
@@ -2557,7 +3437,9 @@ if (globalThis.Trace?.started) return;
 
   // Стрелки двигают выбор по строкам, на краю страницы открывают соседнюю.
   function move(step) {
-    const rows = [...document.querySelectorAll('#risk-table tr[data-row]')], i = rows.findIndex((r) => r.dataset.row === state.selected), next = rows[i + step];
+    const rows = [...document.querySelectorAll('#risk-table tr[data-row]')],
+      i = rows.findIndex((r) => r.dataset.row === state.selected),
+      next = rows[i + step];
     if (next) { select(next.dataset.row, { focus: true }); return; }
     const page = state.riskPage + step;
     if (page < 0 || page * PAGE >= riskList().length) return;
@@ -2569,8 +3451,16 @@ if (globalThis.Trace?.started) return;
 
   function secondOpinion(tx) {
     const text = tx.level === 'high'
-      ? (tx.unusual >= 85 ? 'Модель согласна с правилами.' : 'Сама по себе операция выглядит обычной, схема видна только по связям с другими.')
-      : (tx.unusual >= UNUSUAL ? 'Правила схему не нашли, но операция выделяется. На неё стоит взглянуть.' : 'Модель не видит ничего особенного.');
+      ? (
+        tx.unusual >= 85
+          ? 'Модель согласна с правилами.'
+          : 'Сама по себе операция выглядит обычной, схема видна только по связям с другими.'
+      )
+      : (
+        tx.unusual >= UNUSUAL
+          ? 'Правила схему не нашли, но операция выделяется. На неё стоит взглянуть.'
+          : 'Модель не видит ничего особенного.'
+      );
     return `<h3>Второе мнение</h3><p>Модель считает операцию необычнее, чем ${tx.unusual}% остальных. ${text}</p>`;
   }
 
@@ -2595,23 +3485,37 @@ if (globalThis.Trace?.started) return;
 (function (Trace) {
   const { state, $, esc, transactionLink } = Trace.ui;
   const { number } = Trace.helpers;
-  const NAMES = { chain: 'Цепочка посредников', scatter: 'Раздали и собрали', loop: 'Деньги по кругу', collector: 'Сборщик переводов', splitting: 'Дробление суммы', nightBurst: 'Ночная серия', cardJump: 'Карта в двух городах', slow: 'Возможная схема' };
+  const NAMES = {
+    chain: 'Цепочка посредников',
+    scatter: 'Раздали и собрали',
+    loop: 'Деньги по кругу',
+    collector: 'Сборщик переводов',
+    splitting: 'Дробление суммы',
+    nightBurst: 'Ночная серия',
+    cardJump: 'Карта в двух городах',
+    slow: 'Возможная схема'
+  };
 
   const share = (v) => (v === null ? 'нет данных' : `${number.format(v)}%`);
   const HEAD = '<th class="num">Верных среди отмеченных (precision)</th><th class="num">Найдено из всех (recall)</th><th class="num">Пропущено</th><th class="num">Отмечено зря</th>';
-  const cells = (s) => `<td class="num">${share(s.precision)}</td><td class="num">${share(s.recall)}</td><td class="num">${number.format(s.missed)}</td><td class="num">${number.format(s.falseAlarm)}</td>`;
+  const cells = (s) =>
+    `<td class="num">${share(s.precision)}</td><td class="num">${share(s.recall)}</td><td class="num">${number.format(s.missed)}</td><td class="num">${number.format(s.falseAlarm)}</td>`;
 
   // Если в загруженном файле есть разметка, показываем и ошибки, и пропуски со ссылками.
   function ownFile(q) {
     if (!q) return '';
-    const list = (title, items) => `<h3>${title}: ${items.length}</h3>${items.length ? `<p>${items.slice(0, 20).map((t) => transactionLink(t.id)).join(', ')}${items.length > 20 ? ` и ещё ${items.length - 20}` : ''}</p>` : ''}`;
+    const list = (title, items) =>
+      `<h3>${title}: ${items.length}</h3>${items.length ? `<p>${items.slice(0, 20).map((t) => transactionLink(t.id)).join(', ')}${items.length > 20 ? ` и ещё ${items.length - 20}` : ''}</p>` : ''}`;
     return `<h3>По разметке в файле ${esc(state.fileName)}</h3><div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Наши правила</b></td>${cells({ precision: q.precision, recall: q.recall, missed: q.missed.length, falseAlarm: q.falseAlarm.length })}</tr></tbody></table></div>
       ${list('Пропустили', q.missed)}${list('Отметили зря', q.falseAlarm)}<h3>На учебных данных</h3>`;
   }
 
   Trace.renderMethod = function () {
     const schemes = Object.entries(Trace.config.schemes).sort((a, b) => b[1].points - a[1].points);
-    $('method-schemes').innerHTML = schemes.map(([key, s]) => `<tr><td class="nowrap"><b>${NAMES[key]}</b></td><td>${esc(Trace.advice[key].about)}</td><td class="num">${s.points}</td></tr>`).join('');
+    $('method-schemes').innerHTML = schemes.map(
+      ([key, s]) =>
+        `<tr><td class="nowrap"><b>${NAMES[key]}</b></td><td>${esc(Trace.advice[key].about)}</td><td class="num">${s.points}</td></tr>`
+    ).join('');
     const e = Trace.evaluation;
     $('method-check').innerHTML = `${ownFile(state.quality)}
       <p>Мы создали ${e.months} учебных месяцев, ${number.format(e.operations)} операций, где заранее известно, что подозрительно. Среди них есть зарплаты, сборы на подарок, крупные покупки и поездки.</p>
@@ -2637,7 +3541,11 @@ if (globalThis.Trace?.started) return;
   const { number } = Trace.helpers;
 
   // ---------- Файл ----------
-  function showMessage(text, more = false) { $('message-text').textContent = text; $('message-link').hidden = !more; $('message').hidden = !text; }
+  function showMessage(text, more = false) {
+    $('message-text').textContent = text;
+    $('message-link').hidden = !more;
+    $('message').hidden = !text;
+  }
 
   async function openFile(file, crypto = false) {
     if (!file) return;
@@ -2665,9 +3573,21 @@ if (globalThis.Trace?.started) return;
     showMessage(p && !restored ? `Пропущено строк с ошибками: ${p}.` : '', true);
     const result = demo?.result ?? Trace.analyze(parsed.transactions);
     Object.assign(state, {
-      fileName: name, result, crypto: null, quality: Trace.measure(result.transactions), demo: text.replace(/\r/g, '') === Trace.demoCsv.replace(/\r/g, ''), problems: parsed.problems, groups: Trace.graph.findGroups(result),
+      fileName: name,
+      result,
+      crypto: null,
+      quality: Trace.measure(result.transactions),
+      demo: text.replace(/\r/g, '') === Trace.demoCsv.replace(/\r/g, ''),
+      problems: parsed.problems,
+      groups: Trace.graph.findGroups(result),
       accounts: new Map(result.accounts.map((a) => [a.id, a])), transactions: new Map(result.transactions.map((t) => [t.id, t])),
-      schemes: new Map(result.schemes.map((s) => [s.id, s])), dataPage: 0, riskPage: 0, selected: null, caseId: null, account: null, cases: 'schemes',
+      schemes: new Map(result.schemes.map((s) => [s.id, s])),
+      dataPage: 0,
+      riskPage: 0,
+      selected: null,
+      caseId: null,
+      account: null,
+      cases: 'schemes',
       kind: 'transactions', level: 'all', riskSort: { key: 'score', dir: -1 }, dataSort: { key: 'time', dir: 1 },
     });
     state.marks = loadMarks();
@@ -2689,7 +3609,13 @@ if (globalThis.Trace?.started) return;
     if (!state.result) { showMessage(`${name}: это файл с крипто-переводами. Сначала откройте CSV с банковскими операциями.`); return; }
     const { error, transfers, problems } = Trace.crypto.parse(text);
     if (error) { showMessage(`${name}: ${error}`); return; }
-    if (!restored) showMessage(problems.length ? `${name}: пропущено строк с ошибками: ${problems.length}. Первая ошибка в строке ${problems[0].row}: ${problems[0].text}.` : '');
+    if (!restored) {
+      showMessage(
+        problems.length
+          ? `${name}: пропущено строк с ошибками: ${problems.length}. Первая ошибка в строке ${problems[0].row}: ${problems[0].text}.`
+          : ''
+      );
+    }
     state.crypto = { name, transfers, problems, ...Trace.crypto.findLinks(state.result.transactions, transfers) };
     Trace.aiView.reset();
     if (restored) return;
@@ -2711,7 +3637,12 @@ if (globalThis.Trace?.started) return;
   }
   function showMarked() {
     const own = [...state.marks];
-    Object.assign(state, { kind: own.some((id) => state.transactions.has(id)) ? 'transactions' : 'accounts', level: 'marked', riskPage: 0, selected: null });
+    Object.assign(state, {
+      kind: own.some((id) => state.transactions.has(id)) ? 'transactions' : 'accounts',
+      level: 'marked',
+      riskPage: 0,
+      selected: null
+    });
     $('risk-search').value = '';
     go('#risks');
   }
@@ -2726,13 +3657,23 @@ if (globalThis.Trace?.started) return;
     document.body.dataset.view = view;
     for (const name of ['start', ...VIEWS]) $(`panel-${name}`).hidden = name !== view;
     document.title = 'TRACE Lite: путь денег';
-    document.querySelectorAll('#tabs a').forEach((a) => { if (a.dataset.tab === view) { a.setAttribute('aria-current', 'page'); document.title = `${a.textContent.trim()}, TRACE Lite`; } else a.removeAttribute('aria-current'); });
+    document.querySelectorAll('#tabs a').forEach((a) => {
+      if (a.dataset.tab === view) {
+        a.setAttribute('aria-current', 'page');
+        document.title = `${a.textContent.trim()}, TRACE Lite`;
+      } else a.removeAttribute('aria-current');
+    });
     if (view !== 'graph') Trace.graphView.stop();
     if (changed) { window.scrollTo(0, 0); Trace.motion.arrive($(`panel-${view}`)); }
   }
 
   function openGraph(kind, id, play) {
-    const draw = { scheme: [state.schemes, investigation.drawScheme], account: [state.accounts, investigation.drawAccount], group: [new Map(state.groups.map((g) => [g.id, g])), investigation.drawGroup], crypto: [new Map((state.crypto?.cases ?? []).map((c) => [c.id, c])), Trace.cryptoView.draw] }[kind];
+    const draw = {
+      scheme: [state.schemes, investigation.drawScheme],
+      account: [state.accounts, investigation.drawAccount],
+      group: [new Map(state.groups.map((g) => [g.id, g])), investigation.drawGroup],
+      crypto: [new Map((state.crypto?.cases ?? []).map((c) => [c.id, c])), Trace.cryptoView.draw]
+    }[kind];
     if (draw?.[0].has(id)) {
       draw[1](id);
       if (play) { history.replaceState(history.state, '', link.scheme(id)); investigation.togglePlay(); }
@@ -2742,7 +3683,11 @@ if (globalThis.Trace?.started) return;
     // Кошелёк в середине пути открывает ту схему, через которую он проходит.
     const through = crypto && state.crypto?.cases.find((c) => c.links.some((l) => l.wallet === id || l.path.some((t) => t.to === id)));
     if (through) { Trace.cryptoView.draw(through.id); investigation.selectAccount(id); return; }
-    if (crypto && !id && state.crypto?.cases.length) { history.replaceState(history.state, '', link.wallet(state.crypto.cases[0].id)); Trace.cryptoView.draw(state.crypto.cases[0].id); return; }
+    if (crypto && !id && state.crypto?.cases.length) {
+      history.replaceState(history.state, '', link.wallet(state.crypto.cases[0].id));
+      Trace.cryptoView.draw(state.crypto.cases[0].id);
+      return;
+    }
     const first = investigation.firstScheme(), risky = [...state.result.accounts].sort((a, b) => b.score - a.score)[0].id;
     if (!crypto) history.replaceState(history.state, '', first ? link.scheme(first) : link.account(risky));
     if (first) investigation.drawScheme(first); else investigation.drawAccount(risky);
@@ -2786,7 +3731,9 @@ if (globalThis.Trace?.started) return;
     let found = state.accounts.has(typed) ? [typed] : ids.filter((id) => id.toLowerCase() === typed.toLowerCase());
     if (!found.length && /^\d+$/.test(typed)) found = ids.filter((id) => bare(id) === bare(typed));
     if (found.length === 1) go(link.account(found[0]));
-    else $('account-note').textContent = found.length ? `Подходят несколько счетов: ${found.slice(0, 4).join(', ')}. Введите номер целиком.` : `Счёта ${typed} нет в файле. Проверьте номер.`;
+    else $('account-note').textContent = found.length
+      ? `Подходят несколько счетов: ${found.slice(0, 4).join(', ')}. Введите номер целиком.`
+      : `Счёта ${typed} нет в файле. Проверьте номер.`;
   }
 
   // Для карты месяца.
@@ -2801,14 +3748,41 @@ if (globalThis.Trace?.started) return;
     'download-results': () => download('results.csv', Trace.resultsCsv(state.result.transactions)),
     'close-message': () => showMessage(''),
     theme: (b) => Trace.motion.reveal(b, () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')),
-    'show-level': (b) => { Object.assign(state, { kind: b.dataset.of, level: b.dataset.name, riskPage: 0, selected: null, riskSort: { key: 'score', dir: -1 } }); $('risk-search').value = ''; go('#risks'); },
+    'show-level': (b) => {
+      Object.assign(state, {
+        kind: b.dataset.of,
+        level: b.dataset.name,
+        riskPage: 0,
+        selected: null,
+        riskSort: { key: 'score', dir: -1 }
+      });
+      $('risk-search').value = '';
+      go('#risks');
+    },
     'close-sheet': () => sheet.close(),
     'open-card': () => sheet.open(),
     marked: showMarked,
-    'data-page': (b) => { state.dataPage += Number(b.dataset.step); tables.renderData(); $('data-table').scrollIntoView({ block: 'start' }); },
+    'data-page': (b) => {
+      state.dataPage += Number(b.dataset.step);
+      tables.renderData();
+      $('data-table').scrollIntoView({ block: 'start' });
+    },
     'risk-page': (b) => { state.riskPage += Number(b.dataset.step); state.selected = null; tables.renderRisks(); window.scrollTo(0, 0); },
-    'sort-risk': (b) => { Trace.motion.finish(); state.riskSort = nextSort(state.riskSort, b.dataset.key); state.riskPage = 0; state.selected = null; tables.renderRisks(); $('risk-table').querySelector(`[data-key="${b.dataset.key}"]`).focus(); },
-    'sort-data': (b) => { Trace.motion.finish(); state.dataSort = nextSort(state.dataSort, b.dataset.key); state.dataPage = 0; tables.renderData(); $('data-table').querySelector(`[data-key="${b.dataset.key}"]`).focus(); },
+    'sort-risk': (b) => {
+      Trace.motion.finish();
+      state.riskSort = nextSort(state.riskSort, b.dataset.key);
+      state.riskPage = 0;
+      state.selected = null;
+      tables.renderRisks();
+      $('risk-table').querySelector(`[data-key="${b.dataset.key}"]`).focus();
+    },
+    'sort-data': (b) => {
+      Trace.motion.finish();
+      state.dataSort = nextSort(state.dataSort, b.dataset.key);
+      state.dataPage = 0;
+      tables.renderData();
+      $('data-table').querySelector(`[data-key="${b.dataset.key}"]`).focus();
+    },
     'next-case': (b) => go(link.scheme(investigation.nextScheme(Number(b.dataset.step)))),
     play: () => investigation.togglePlay(),
     report: (b) => investigation.reportCsv(b.dataset.id),
@@ -2821,9 +3795,29 @@ if (globalThis.Trace?.started) return;
   document.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (button?.dataset.action) { actions[button.dataset.action](button); return; }
-    if (button?.dataset.kind) { Object.assign(state, { kind: button.dataset.kind, riskPage: 0, selected: null, riskSort: { key: 'score', dir: -1 } }); tables.renderRisks(); Trace.motion.arrive($('risk-table')); return; }
-    if (button?.dataset.level) { Object.assign(state, { level: button.dataset.level, riskPage: 0, selected: null }); tables.renderRisks(); Trace.motion.arrive($('risk-table')); return; }
-    if (button?.dataset.cases) { state.cases = button.dataset.cases; investigation.renderCases(); Trace.motion.arrive($('case-list')); return; }
+    if (button?.dataset.kind) {
+      Object.assign(state, {
+        kind: button.dataset.kind,
+        riskPage: 0,
+        selected: null,
+        riskSort: { key: 'score', dir: -1 }
+      });
+      tables.renderRisks();
+      Trace.motion.arrive($('risk-table'));
+      return;
+    }
+    if (button?.dataset.level) {
+      Object.assign(state, { level: button.dataset.level, riskPage: 0, selected: null });
+      tables.renderRisks();
+      Trace.motion.arrive($('risk-table'));
+      return;
+    }
+    if (button?.dataset.cases) {
+      state.cases = button.dataset.cases;
+      investigation.renderCases();
+      Trace.motion.arrive($('case-list'));
+      return;
+    }
     if (button?.dataset.depth) { investigation.setDepth(Number(button.dataset.depth)); return; }
     // Промах рядом с галочкой ставит отметку, а не открывает справку.
     const near = event.target.closest('.c-mark');
@@ -2850,11 +3844,22 @@ if (globalThis.Trace?.started) return;
   $('risk-search').addEventListener('input', () => { Trace.motion.finish(); state.riskPage = 0; tables.renderRisks(); });
   $('step').addEventListener('input', () => investigation.scrub());
   // Счёт из подсказки открывается сразу, без отдельной кнопки.
-  $('account-input').addEventListener('input', (e) => { $('account-note').textContent = ''; if (state.accounts.has(e.target.value.trim())) findAccount(e.target.value.trim()); });
-  $('account-form').addEventListener('submit', (e) => { e.preventDefault(); const id = $('account-input').value.trim(); if (id) findAccount(id); });
+  $('account-input').addEventListener('input', (e) => {
+    $('account-note').textContent = '';
+    if (state.accounts.has(e.target.value.trim())) findAccount(e.target.value.trim());
+  });
+  $('account-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const id = $('account-input').value.trim();
+    if (id) findAccount(id);
+  });
   document.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('dropping'); });
   document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
-  document.addEventListener('drop', (e) => { e.preventDefault(); document.body.classList.remove('dropping'); openFile(e.dataTransfer.files[0]); });
+  document.addEventListener('drop', (e) => {
+    e.preventDefault();
+    document.body.classList.remove('dropping');
+    openFile(e.dataTransfer.files[0]);
+  });
   window.addEventListener('hashchange', route);
 
   // ---------- Запуск ----------

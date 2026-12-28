@@ -4,16 +4,25 @@
   let jobs = new Map(); // счёт → { status: 'loading' | 'done' | 'error', ... }
 
   const factsOf = (id) => Trace.aiFacts(state.result, id, state.crypto?.links);
-  const sent = (facts, title) => `<details><summary>${title}</summary><pre>${esc(facts.text)}</pre><p class="muted">Номера счетов и операций, города и даты в запрос не попадают. Соответствие меток номерам остаётся на этой странице.</p></details>`;
+  const sent = (facts, title) =>
+    `<details><summary>${title}</summary><pre>${esc(facts.text)}</pre><p class="muted">Номера счетов и операций, города и даты в запрос не попадают. Соответствие меток номерам остаётся на этой странице.</p></details>`;
 
   // ---------- Черновик ----------
   function part(p, labels) {
     // Сумма не должна разрываться между строками.
     if (!p.label) return esc(p.text.replace(/(\d) (?=\d{3}(?!\d)|₸)/g, '$1\u00a0'));
     const { kind, id } = labels.get(p.label);
-    return kind === 'account' ? accountLink(id) : kind === 'operation' ? transactionLink(id) : `<a href="${esc(link.wallet(id))}">${esc(id)}</a>`;
+    return kind === 'account'
+      ? accountLink(id)
+      : kind === 'operation'
+      ? transactionLink(id)
+      : `<a href="${esc(link.wallet(id))}">${esc(id)}</a>`;
   }
-  const doubts = (list) => (list.length ? ` <span class="doubt">${list.length > 1 ? 'Этих чисел' : 'Этого числа'} нет в расчёте: ${list.map(esc).join(', ')}</span>` : '');
+  const doubts = (list) => (
+    list.length
+      ? ` <span class="doubt">${list.length > 1 ? 'Этих чисел' : 'Этого числа'} нет в расчёте: ${list.map(esc).join(', ')}</span>`
+      : ''
+  );
   const say = (item, labels) => item.parts.map((p) => part(p, labels)).join('') + doubts(item.doubts);
 
   function draftHtml({ answer, facts }) {
@@ -28,18 +37,34 @@
 
   // ---------- Состояния ----------
   function body(id) {
-    const job = jobs.get(id), button = (action, text) => `<button type="button" class="button" data-action="${action}" data-id="${esc(id)}">${text}</button>`;
+    const job = jobs.get(id),
+      button = (action, text) =>
+        `<button type="button" class="button" data-action="${action}" data-id="${esc(id)}">${text}</button>`;
     if (!job) return button('ai-ask', 'Объяснить счёт с ИИ');
-    if (job.status === 'loading') return `<h3>Объяснить счёт с ИИ</h3><p>ИИ читает признаки и пишет справку…</p><div class="writing" aria-hidden="true"><i></i><i></i><i></i></div><div class="row">${button('ai-close', 'Остановить')}</div>${sent(job.facts, 'Что отправлено')}`;
-    if (job.status === 'error') return `<h3>Объяснить счёт с ИИ</h3><p class="ai-error" role="alert">${esc(job.error)}</p><div class="row">${button('ai-ask', 'Попробовать ещё раз')}${button('ai-close', 'Закрыть')}</div>`;
+    if (job.status === 'loading') {
+      return `<h3>Объяснить счёт с ИИ</h3><p>ИИ читает признаки и пишет справку…</p><div class="writing" aria-hidden="true"><i></i><i></i><i></i></div><div class="row">${button('ai-close', 'Остановить')}</div>${sent(job.facts, 'Что отправлено')}`;
+    }
+    if (job.status === 'error') {
+      return `<h3>Объяснить счёт с ИИ</h3><p class="ai-error" role="alert">${esc(job.error)}</p><div class="row">${button('ai-ask', 'Попробовать ещё раз')}${button('ai-close', 'Закрыть')}</div>`;
+    }
     return `<h3>Черновик от ИИ</h3>${draftHtml(job)}<div class="row">${button('ai-close', 'Убрать')}</div>${sent(job.facts, 'Что было отправлено')}`;
   }
 
   // Пока адрес сервера не указан в настройках, кнопки нет.
-  const html = (id) => (!Trace.config.ai.server ? '' : `<section class="ai${jobs.has(id) ? ' open' : ''}" data-ai="${esc(id)}" aria-live="polite">${body(id)}</section>`);
+  const html = (id) => (
+    !Trace.config.ai.server
+      ? ''
+      : `<section class="ai${jobs.has(id) ? ' open' : ''}" data-ai="${esc(id)}" aria-live="polite">${body(id)}</section>`
+  );
   function show(id, job) {
     if (job) jobs.set(id, job); else jobs.delete(id);
-    document.querySelectorAll('[data-ai]').forEach((box) => { if (box.dataset.ai === id) { box.classList.toggle('open', jobs.has(id)); box.innerHTML = body(id); Trace.motion.arrive(box); } });
+    document.querySelectorAll('[data-ai]').forEach((box) => {
+      if (box.dataset.ai === id) {
+        box.classList.toggle('open', jobs.has(id));
+        box.innerHTML = body(id);
+        Trace.motion.arrive(box);
+      }
+    });
   }
 
   // ---------- Действия ----------

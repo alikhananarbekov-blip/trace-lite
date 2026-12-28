@@ -12,8 +12,26 @@
       scatter: { points: 80, minMiddle: 3, maxGap: 2 * HOUR, window: 6 * HOUR, keep: 0.8, minAmount: 20000 },
       loop: { points: 78, minHops: 3, maxHops: 6, maxGap: 24 * HOUR, keep: 0.9, minAmount: 20000 },
       // calm: старый счёт, а суммы одинаковые или потрачены картой. Так собирают на подарок, это средний уровень.
-      collector: { points: 74, cashOutPoints: 85, minSenders: 6, window: 72 * HOUR, keep: 0.8, maxParts: 3, partsWindow: 6 * HOUR, minPart: 0.05, maxSpent: 0.2, calm: { points: 45, minAge: 180, sameAmounts: 0.7 } },
-      splitting: { points: 76, minCount: 3, window: 24 * HOUR, near: 0.97, maxReceivers: 7, limits: [50000, 100000, 200000, 500000, 1000000] },
+      collector: {
+        points: 74,
+        cashOutPoints: 85,
+        minSenders: 6,
+        window: 72 * HOUR,
+        keep: 0.8,
+        maxParts: 3,
+        partsWindow: 6 * HOUR,
+        minPart: 0.05,
+        maxSpent: 0.2,
+        calm: { points: 45, minAge: 180, sameAmounts: 0.7 }
+      },
+      splitting: {
+        points: 76,
+        minCount: 3,
+        window: 24 * HOUR,
+        near: 0.97,
+        maxReceivers: 7,
+        limits: [50000, 100000, 200000, 500000, 1000000]
+      },
       nightBurst: { points: 76, minCount: 4, window: 20 * MINUTE, fromHour: 23, untilHour: 6, minTotal: 50000 },
       cardJump: { points: 72, carSpeed: 130, planeSpeed: 800, airportHours: 2, unknownGap: HOUR, unknownPoints: 45 },
       // Те же цепочка, раздача и круг, но деньги ждут на счетах днями. За такое время похожие суммы чаще
@@ -26,6 +44,9 @@
         loop: { minHops: 3, maxHops: 6, maxGap: 120 * HOUR, keep: 0.8, minAmount: 50000 },
       },
     },
+
+    // Оценка счёта: самая высокая роль плюс баллы за каждую следующую схему или доля оценки его операции вне схем.
+    account: { nextScheme: 4, ownShare: 0.9 },
 
     // Одиночные признаки: повод присмотреться, но не больше среднего уровня.
     signals: {
@@ -52,7 +73,14 @@
 
     // Справка от ИИ по кнопке. Модель и цены: https://platform.claude.com/docs/en/about-claude/pricing
     // server: адрес после публикации папки server. Пустая строка убирает кнопку с сайта.
-    ai: { server: 'https://trace-lite-ai.trace-lite-team.workers.dev/', model: 'claude-opus-5-6', effort: 'medium', maxTokens: 8000, maxOperations: 24, timeout: 2 * MINUTE },
+    ai: {
+      server: 'https://trace-lite-ai.trace-lite-team.workers.dev/',
+      model: 'claude-opus-5-6',
+      effort: 'medium',
+      maxTokens: 8000,
+      maxOperations: 24,
+      timeout: 2 * MINUTE
+    },
 
     // Смягчающие признаки: похоже на обычную жизнь.
     calming: {

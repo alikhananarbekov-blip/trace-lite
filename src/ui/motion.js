@@ -13,7 +13,10 @@
       const node = [...el.childNodes].find((n) => n.nodeType === 3 && /\d/.test(n.data));
       const found = node?.data.match(/\d[\d\s]*(?:,\d+)?/);
       if (!found) return;
-      const text = node.data, shown = found[0].trimEnd(), goal = Number(shown.replace(/\s/g, '').replace(',', '.')), tenths = shown.includes(',');
+      const text = node.data,
+        shown = found[0].trimEnd(),
+        goal = Number(shown.replace(/\s/g, '').replace(',', '.')),
+        tenths = shown.includes(',');
       Object.assign(el.style, { width: `${widths[i]}px`, whiteSpace: 'nowrap' });
       const begin = performance.now(), end = () => { node.data = text; Object.assign(el.style, { width: '', whiteSpace: '' }); };
       const tick = (now) => {
@@ -49,7 +52,14 @@
     const now = tabs.querySelector('[aria-current]');
     tabs.classList.toggle('placed', Boolean(now?.offsetWidth));
     if (!now?.offsetWidth) return;
-    for (const [name, value] of [['x', now.offsetLeft], ['y', now.offsetTop], ['w', now.offsetWidth], ['h', now.offsetHeight]]) tabs.style.setProperty(`--${name}`, `${value}px`);
+    for (
+      const [name, value] of [
+        ['x', now.offsetLeft],
+        ['y', now.offsetTop],
+        ['w', now.offsetWidth],
+        ['h', now.offsetHeight]
+      ]
+    ) tabs.style.setProperty(`--${name}`, `${value}px`);
   }
   new ResizeObserver(slideMenu).observe(tabs);
 

@@ -16,7 +16,11 @@
     const quiet = (path) => {
       if (!cfg.quiet) return true;
       const from = path[0].time - 24 * HOUR, to = path[path.length - 1].time + 24 * HOUR;
-      return path.slice(1).every((out, i) => sum(all.receivedBetween(out.from, from, to)) <= path[i].amount * cfg.quiet && sum(all.sentBetween(out.from, from, to)) <= out.amount * cfg.quiet);
+      return path.slice(1).every(
+        (out, i) =>
+          sum(all.receivedBetween(out.from, from, to)) <= path[i].amount * cfg.quiet &&
+          sum(all.sentBetween(out.from, from, to)) <= out.amount * cfg.quiet
+      );
     };
     let looks = 0;
     const longest = (path) => {
@@ -54,7 +58,11 @@
         accounts: accounts.map((id, i) => {
           if (i === 0) return { id, points: 50, role: 'с этого счёта началась цепочка, возможно, владелец пострадал' };
           if (i === accounts.length - 1) return { id, points: 78, role: 'на этом счёте цепочка закончилась' };
-          return { id, points: 88, role: `посредник: получил ${money(path[i - 1].amount)} и через ${duration(path[i].time - path[i - 1].time)} отправил ${money(path[i].amount)}` };
+          return {
+            id,
+            points: 88,
+            role: `посредник: получил ${money(path[i - 1].amount)} и через ${duration(path[i].time - path[i - 1].time)} отправил ${money(path[i].amount)}`
+          };
         }),
       });
     }
@@ -70,7 +78,14 @@
       for (const second of index.received(collector)) {
         if (second.amount < cfg.minAmount) continue;
         const first = index.receivedBetween(second.from, second.time - cfg.maxGap, second.time)
-          .filter((t) => t.from !== collector && t.id !== second.id && !taken.has(t.id) && second.amount <= t.amount && second.amount >= t.amount * cfg.keep).pop();
+          .filter(
+            (t) =>
+              t.from !== collector &&
+              t.id !== second.id &&
+              !taken.has(t.id) &&
+              second.amount <= t.amount &&
+              second.amount >= t.amount * cfg.keep
+          ).pop();
         if (!first) continue;
         taken.add(first.id);
         if (!groups.has(first.from)) groups.set(first.from, []);
@@ -92,8 +107,20 @@
             type: 'scatter', title: 'Раздали и собрали', amount: total,
             summary: `${source} раздал ${money(total)} на ${middle.length} ${plural(middle.length, 'счёт', 'счёта', 'счетов')}, и они перевели ${money(sum(seconds))} на ${collector}.`,
             transactions: [
-              ...(origin ? [{ tx: origin, points: cfg.points, text: `деньги пришли и через ${duration(start - origin.time)} были разделены между счетами` }] : []),
-              ...firsts.map((t) => ({ tx: t, points: cfg.points, text: `сумму разделили на ${pairs.length} ${plural(pairs.length, 'часть', 'части', 'частей')}, и все они сошлись на ${collector}` })),
+              ...(
+                origin
+                  ? [{
+                    tx: origin,
+                    points: cfg.points,
+                    text: `деньги пришли и через ${duration(start - origin.time)} были разделены между счетами`
+                  }]
+                  : []
+              ),
+              ...firsts.map((t) => ({
+                tx: t,
+                points: cfg.points,
+                text: `сумму разделили на ${pairs.length} ${plural(pairs.length, 'часть', 'части', 'частей')}, и все они сошлись на ${collector}`
+              })),
               ...seconds.map((t) => ({ tx: t, points: cfg.points, text: `часть разделённой суммы собрана на ${collector}` })),
             ],
             accounts: [
@@ -136,8 +163,18 @@
       found.push({
         type: 'loop', title: 'Деньги по кругу', amount: tx.amount,
         summary: `${money(tx.amount)} за ${time} прошли круг и вернулись на ${tx.from} (${back}% суммы).`,
-        transactions: path.map((t, i) => ({ tx: t, points: cfg.points, text: `шаг ${i + 1} из ${path.length} в круге: деньги вернулись на ${tx.from} через ${time}` })),
-        accounts: path.map((t, i) => ({ id: t.from, points: i === 0 ? 80 : 76, role: i === 0 ? `отправил ${money(tx.amount)} и получил обратно ${money(last.amount)}` : 'участник круга, по которому деньги вернулись к отправителю' })),
+        transactions: path.map((t, i) => ({
+          tx: t,
+          points: cfg.points,
+          text: `шаг ${i + 1} из ${path.length} в круге: деньги вернулись на ${tx.from} через ${time}`
+        })),
+        accounts: path.map((t, i) => ({
+          id: t.from,
+          points: i === 0 ? 80 : 76,
+          role: i === 0
+            ? `отправил ${money(tx.amount)} и получил обратно ${money(last.amount)}`
+            : 'участник круга, по которому деньги вернулись к отправителю'
+        })),
       });
     }
     return found;
@@ -159,25 +196,58 @@
           if (sum(index.sentBetween(acc, incoming[0].time, start).filter((t) => t.time < start)) > total * cfg.maxSpent) continue;
           // Остаток могли вывести следом.
           for (const next of sent.slice(i + 1)) {
-            if (outs.length >= cfg.maxParts || next.time - start > cfg.partsWindow || next.amount < total * cfg.minPart || sum(outs) + next.amount > total * 1.05) break;
+            if (
+              outs.length >= cfg.maxParts ||
+              next.time - start > cfg.partsWindow ||
+              next.amount < total * cfg.minPart ||
+              sum(outs) + next.amount > total * 1.05
+            ) break;
             outs.push(next); i++;
           }
           incoming.forEach((t) => used.add(t.id));
           const repeats = Math.max(...incoming.map((t) => incoming.filter((x) => x.amount === t.amount).length));
-          const calm = (outs[0].age ?? 0) >= cfg.calm.minAge && (repeats >= incoming.length * cfg.calm.sameAmounts || outs.every((t) => t.channel === 'card'));
-          const points = (value) => (calm ? Math.min(value, cfg.calm.points) : value), away = money(sum(outs)), to = unique(outs.map((t) => t.to));
+          const calm = (outs[0].age ?? 0) >= cfg.calm.minAge &&
+            (repeats >= incoming.length * cfg.calm.sameAmounts || outs.every((t) => t.channel === 'card'));
+          const points = (value) => (calm ? Math.min(value, cfg.calm.points) : value),
+            away = money(sum(outs)),
+            to = unique(outs.map((t) => t.to));
           const maybe = calm ? '. Похоже и на обычный сбор: счёт старый' : '';
           found.push({
             type: 'collector', title: 'Сборщик переводов', amount: total,
             summary: `${acc} собрал ${money(total)} от ${senders.length} разных людей, затем ${outs.length > 1 ? `за ${outs.length} ${plural(outs.length, 'перевод', 'перевода', 'переводов')} ` : ''}отправил ${away} на ${to.join(', ')}${maybe}.`,
             transactions: [
-              ...incoming.map((t) => ({ tx: t, points: points(cfg.points), medium: calm, text: `один из ${incoming.length} переводов от разных людей на ${acc}, затем почти все деньги ушли дальше${maybe}` })),
-              ...outs.map((t) => ({ tx: t, points: points(cfg.cashOutPoints), medium: calm, text: `вывод ${Math.round((t.amount / total) * 100)}% денег, собранных от ${senders.length} разных людей${maybe}` })),
+              ...incoming.map((t) => ({
+                tx: t,
+                points: points(cfg.points),
+                medium: calm,
+                text: `один из ${incoming.length} переводов от разных людей на ${acc}, затем почти все деньги ушли дальше${maybe}`
+              })),
+              ...outs.map((t) => ({
+                tx: t,
+                points: points(cfg.cashOutPoints),
+                medium: calm,
+                text: `вывод ${Math.round((t.amount / total) * 100)}% денег, собранных от ${senders.length} разных людей${maybe}`
+              })),
             ],
             accounts: [
-              ...senders.map((id) => ({ id, points: points(42), medium: calm, role: `перевёл деньги на счёт-сборщик ${acc}, возможно, пострадал` })),
-              { id: acc, points: points(90), medium: calm, role: `собрал ${money(total)} от ${senders.length} людей и сразу вывел${maybe}` },
-              ...to.map((id) => ({ id, points: points(74), medium: calm, role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}` })),
+              ...senders.map((id) => ({
+                id,
+                points: points(42),
+                medium: calm,
+                role: `перевёл деньги на счёт-сборщик ${acc}, возможно, пострадал`
+              })),
+              {
+                id: acc,
+                points: points(90),
+                medium: calm,
+                role: `собрал ${money(total)} от ${senders.length} людей и сразу вывел${maybe}`
+              },
+              ...to.map((id) => ({
+                id,
+                points: points(74),
+                medium: calm,
+                role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}`
+              })),
             ],
           });
           break;
@@ -203,7 +273,11 @@
           found.push({
             type: 'splitting', title: 'Дробление суммы', amount: sum(group),
             summary: `${acc} отправил ${group.length} ${plural(group.length, 'перевод', 'перевода', 'переводов')} чуть меньше ${money(limit)}, всего ${money(sum(group))}.`,
-            transactions: group.map((t, k) => ({ tx: t, points: cfg.points, text: `перевод ${k + 1} из ${group.length} за день чуть ниже ${money(limit)}` })),
+            transactions: group.map((t, k) => ({
+              tx: t,
+              points: cfg.points,
+              text: `перевод ${k + 1} из ${group.length} за день чуть ниже ${money(limit)}`
+            })),
             accounts: [
               { id: acc, points: 78, role: `разбил ${money(sum(group))} на части чуть ниже ${money(limit)}` },
               ...receivers.map((id) => ({ id, points: 72, role: `получил сумму, разбитую на части чуть ниже ${money(limit)}` })),
@@ -229,7 +303,11 @@
         found.push({
           type: 'nightBurst', title: 'Ночная серия', amount: sum(group),
           summary: `${acc} ночью, с ${clock(group[0].time)}, отправил ${money(sum(group))} на ${receivers.length} разных счетов за ${time}.`,
-          transactions: group.map((t, k) => ({ tx: t, points: cfg.points, text: `перевод в ${clock(t.time)} ночи, ${k + 1} из ${group.length} за ${time} разным людям` })),
+          transactions: group.map((t, k) => ({
+            tx: t,
+            points: cfg.points,
+            text: `перевод в ${clock(t.time)} ночи, ${k + 1} из ${group.length} за ${time} разным людям`
+          })),
           accounts: [
             { id: acc, points: 78, role: `${group.length} ночных переводов за ${time}, возможно, доступ к счёту украден` },
             ...receivers.map((id) => ({ id, points: 40, role: `получил ночной перевод из серии от ${acc}` })),
@@ -250,12 +328,42 @@
   };
   // Один город пишут по-разному: по-английски, по-казахски, старым именем или с «г.».
   const NAMES = {
-    'нур-султан': 'астана', astana: 'астана', 'nur-sultan': 'астана', 'алма-ата': 'алматы', almaty: 'алматы', aktobe: 'актобе', 'ақтөбе': 'актобе',
-    shymkent: 'шымкент', karaganda: 'караганда', karagandy: 'караганда', 'қарағанды': 'караганда', atyrau: 'атырау', uralsk: 'уральск', oral: 'уральск', 'орал': 'уральск',
-    aktau: 'актау', 'ақтау': 'актау', kostanay: 'костанай', 'қостанай': 'костанай', pavlodar: 'павлодар', taraz: 'тараз', kyzylorda: 'кызылорда', 'қызылорда': 'кызылорда',
-    semey: 'семей', 'өскемен': 'усть-каменогорск', oskemen: 'усть-каменогорск', turkistan: 'туркестан', 'түркістан': 'туркестан', moscow: 'москва', tashkent: 'ташкент', bishkek: 'бишкек',
+    'нур-султан': 'астана',
+    astana: 'астана',
+    'nur-sultan': 'астана',
+    'алма-ата': 'алматы',
+    almaty: 'алматы',
+    aktobe: 'актобе',
+    'ақтөбе': 'актобе',
+    shymkent: 'шымкент',
+    karaganda: 'караганда',
+    karagandy: 'караганда',
+    'қарағанды': 'караганда',
+    atyrau: 'атырау',
+    uralsk: 'уральск',
+    oral: 'уральск',
+    'орал': 'уральск',
+    aktau: 'актау',
+    'ақтау': 'актау',
+    kostanay: 'костанай',
+    'қостанай': 'костанай',
+    pavlodar: 'павлодар',
+    taraz: 'тараз',
+    kyzylorda: 'кызылорда',
+    'қызылорда': 'кызылорда',
+    semey: 'семей',
+    'өскемен': 'усть-каменогорск',
+    oskemen: 'усть-каменогорск',
+    turkistan: 'туркестан',
+    'түркістан': 'туркестан',
+    moscow: 'москва',
+    tashkent: 'ташкент',
+    bishkek: 'бишкек',
   };
-  const cityName = (text) => { const name = text.trim().toLowerCase().replace(/^(г\.\s*|город\s+|қ\.\s*)/, ''); return NAMES[name] ?? name; };
+  const cityName = (text) => {
+    const name = text.trim().toLowerCase().replace(/^(г\.\s*|город\s+|қ\.\s*)/, '');
+    return NAMES[name] ?? name;
+  };
   function distance(a, b) {
     const p = CITIES[cityName(a)], q = CITIES[cityName(b)];
     if (!p || !q) return null;
@@ -273,7 +381,9 @@
         const a = card[i - 1], b = card[i];
         if (cityName(a.city) === cityName(b.city)) continue;
         const km = distance(a.city, b.city), gap = b.time - a.time;
-        const impossible = km === null ? gap <= cfg.unknownGap : gap / HOUR < Math.min(km / cfg.carSpeed, cfg.airportHours + km / cfg.planeSpeed);
+        const impossible = km === null
+          ? gap <= cfg.unknownGap
+          : gap / HOUR < Math.min(km / cfg.carSpeed, cfg.airportHours + km / cfg.planeSpeed);
         if (!impossible) continue;
         // Незнакомое название может быть пригородом, поэтому без расстояния это только средний уровень.
         const way = km === null ? ', расстояние между ними неизвестно' : `, между ними ${Trace.helpers.number.format(km)} км`;
@@ -285,7 +395,12 @@
             { tx: a, points: 45, medium: true, text: `через ${duration(gap)} той же картой заплатили в другом городе: ${b.city}` },
             { tx: b, points, medium: km === null, text: `карта «переместилась»: ${a.city} → ${b.city} за ${duration(gap)}${way}` },
           ],
-          accounts: [{ id: acc, points, medium: km === null, role: `карта сработала в двух городах за ${duration(gap)}, возможно, её данные украдены` }],
+          accounts: [{
+            id: acc,
+            points,
+            medium: km === null,
+            role: `карта сработала в двух городах за ${duration(gap)}, возможно, её данные украдены`
+          }],
         });
       }
     }
@@ -296,7 +411,11 @@
   const SLOW = { chain: { title: 'Возможная цепочка' }, scatter: { title: 'Возможная раздача' }, loop: { title: 'Возможный круг' } };
   const idsOf = (schemes) => new Set(schemes.flatMap((s) => s.transactions.map((h) => h.tx.id)));
   function findSlow(transactions, index, fast, cfg) {
-    const found = [], rest = () => { const used = idsOf([...fast, ...found]); return buildIndex(transactions.filter((t) => !used.has(t.id))); };
+    const found = [],
+      rest = () => {
+        const used = idsOf([...fast, ...found]);
+        return buildIndex(transactions.filter((t) => !used.has(t.id)));
+      };
     found.push(...findLoops(rest(), cfg.loop));
     found.push(...findScatters(rest(), cfg.scatter));
     found.push(...findChains(rest(), cfg.chain, new Set(), index));

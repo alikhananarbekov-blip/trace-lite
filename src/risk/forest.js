@@ -22,7 +22,9 @@
       return [id, list[list.length >> 1]];
     }));
     return transactions.map((t) => {
-      const before = index.receivedBetween(t.from, t.time - 24 * HOUR, t.time).filter((x) => x.time < t.time && x.amount >= t.amount * 0.95 && x.amount <= t.amount * 1.2);
+      const before = index.receivedBetween(t.from, t.time - 24 * HOUR, t.time).filter(
+        (x) => x.time < t.time && x.amount >= t.amount * 0.95 && x.amount <= t.amount * 1.2
+      );
       const wait = before.length ? (t.time - before[before.length - 1].time) / HOUR : 24;
       return [
         Math.log10(t.amount),
@@ -63,7 +65,10 @@
   Trace.isolationForest = function (transactions, { trees = 150, sample = 256, seed = 2027 } = {}) {
     const rows = features(transactions), random = seeded(seed);
     const size = Math.min(sample, rows.length), limit = Math.ceil(Math.log2(Math.max(2, size)));
-    const forest = Array.from({ length: trees }, () => growTree(Array.from({ length: size }, () => rows[Math.floor(random() * rows.length)]), 0, limit, random));
+    const forest = Array.from(
+      { length: trees },
+      () => growTree(Array.from({ length: size }, () => rows[Math.floor(random() * rows.length)]), 0, limit, random)
+    );
     const raw = rows.map((row) => 2 ** (-forest.reduce((a, tree) => a + pathLength(tree, row), 0) / trees / (averagePath(size) || 1)));
     const order = raw.map((value, i) => [value, i]).sort((a, b) => a[0] - b[0]);
     const rank = new Map();

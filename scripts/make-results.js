@@ -9,7 +9,10 @@ const { error, transactions, problems } = Trace.parseCsv(text);
 if (error) { console.error(error); process.exit(1); }
 const result = Trace.analyze(transactions);
 fs.writeFileSync(path.join(root, 'results.csv'), Trace.resultsCsv(result.transactions));
-fs.writeFileSync(path.join(root, 'data/demo-data.js'), `// Создано командой npm run results из transactions.csv\n(globalThis.Trace ??= {}).demoCsv = ${JSON.stringify(text)};\n`);
+fs.writeFileSync(
+  path.join(root, 'data/demo-data.js'),
+  `// Создано командой npm run results из transactions.csv\n(globalThis.Trace ??= {}).demoCsv = ${JSON.stringify(text)};\n`
+);
 
 const count = (level) => result.transactions.filter((t) => t.level === level).length;
 console.log(`Операций: ${transactions.length}, пропущено строк: ${problems.length}`);

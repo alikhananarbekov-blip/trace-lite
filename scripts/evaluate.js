@@ -10,7 +10,11 @@ const zero = () => ({ found: 0, missed: 0, falseAlarm: 0 });
 const rules = zero(), model = zero(), crypto = zero(), byScheme = {};
 let operations = 0;
 
-const count = (stats, flagged, suspicious) => { if (flagged && suspicious) stats.found++; else if (suspicious) stats.missed++; else if (flagged) stats.falseAlarm++; };
+const count = (stats, flagged, suspicious) => {
+  if (flagged && suspicious) stats.found++;
+  else if (suspicious) stats.missed++;
+  else if (flagged) stats.falseAlarm++;
+};
 for (let month = 1; month <= MONTHS; month++) {
   const data = makeMonth(month);
   const result = Trace.analyze(data);
@@ -31,6 +35,18 @@ for (let month = 1; month <= MONTHS; month++) {
 }
 const percent = (a, b) => Math.round((a / b) * 1000) / 10;
 const summary = (s) => ({ precision: percent(s.found, s.found + s.falseAlarm), recall: percent(s.found, s.found + s.missed), ...s });
-const report = { months: MONTHS, operations, rules: summary(rules), model: summary(model), crypto: summary(crypto), schemes: Object.fromEntries(Object.entries(byScheme).map(([k, v]) => [k, { ...v, recall: percent(v.found, v.total) }])) };
-fs.writeFileSync(path.join(__dirname, '..', 'data', 'evaluation.js'), `// Создано командой npm run evaluate\n(globalThis.Trace ??= {}).evaluation = ${JSON.stringify(report, null, 2)};\n`);
+const report = {
+  months: MONTHS,
+  operations,
+  rules: summary(rules),
+  model: summary(model),
+  crypto: summary(crypto),
+  schemes: Object.fromEntries(
+    Object.entries(byScheme).map(([k, v]) => [k, { ...v, recall: percent(v.found, v.total) }])
+  )
+};
+fs.writeFileSync(
+  path.join(__dirname, '..', 'data', 'evaluation.js'),
+  `// Создано командой npm run evaluate\n(globalThis.Trace ??= {}).evaluation = ${JSON.stringify(report, null, 2)};\n`
+);
 console.log(JSON.stringify(report, null, 1));

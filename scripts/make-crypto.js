@@ -45,11 +45,21 @@ if (require.main === module) {
   const result = Trace.analyze(Trace.parseCsv(fs.readFileSync(path.join(data, 'transactions.csv'), 'utf8')).transactions);
   const { transfers, truth } = makeCrypto(result, 2027);
   const stamp = (time) => new Date(time).toISOString().slice(0, 19).replace('T', ' ');
-  const text = ['transfer_id,timestamp,from_wallet,to_wallet,amount_kzt', ...transfers.map((t) => [t.id, stamp(t.time), t.from, t.to, t.amount].join(','))].join('\n') + '\n';
+  const text = [
+    'transfer_id,timestamp,from_wallet,to_wallet,amount_kzt',
+    ...transfers.map((t) => [t.id, stamp(t.time), t.from, t.to, t.amount].join(','))
+  ].join('\n') + '\n';
   fs.writeFileSync(path.join(data, 'crypto-demo.csv'), text);
-  fs.writeFileSync(path.join(data, 'crypto-demo.js'), `// Создано командой npm run crypto из crypto-demo.csv\n(globalThis.Trace ??= {}).demoCrypto = ${JSON.stringify(text)};\n`);
+  fs.writeFileSync(
+    path.join(data, 'crypto-demo.js'),
+    `// Создано командой npm run crypto из crypto-demo.csv\n(globalThis.Trace ??= {}).demoCrypto = ${JSON.stringify(text)};\n`
+  );
   const found = Trace.crypto.findLinks(result.transactions, Trace.crypto.parse(text).transfers);
-  console.log(`Переводов: ${transfers.length}, спрятано связей: ${truth.length}, найдено: ${truth.filter((x) => found.links.some((l) => l.account === x.account && l.wallet === x.wallet)).length}`);
-  for (const l of found.links) console.log(`${l.account} → ${l.wallet} → ${l.end}: ${l.amount}, случайность ${(l.chance * 100).toFixed(1)}%${truth.some((x) => x.account === l.account && x.wallet === l.wallet) ? '' : ' (лишняя)'}`);
+  console.log(
+    `Переводов: ${transfers.length}, спрятано связей: ${truth.length}, найдено: ${truth.filter((x) => found.links.some((l) => l.account === x.account && l.wallet === x.wallet)).length}`
+  );
+  for (const l of found.links) console.log(
+    `${l.account} → ${l.wallet} → ${l.end}: ${l.amount}, случайность ${(l.chance * 100).toFixed(1)}%${truth.some((x) => x.account === l.account && x.wallet === l.wallet) ? '' : ' (лишняя)'}`
+  );
   console.log(`При сдвиге на другие дни в среднем: ${found.random.toFixed(2)}`);
 }

@@ -1,13 +1,17 @@
 // Справка по счёту: собирает факты из расчёта в короткий текст. Языковая модель не используется,
 // поэтому справка не может придумать операцию или сумму.
 (function (Trace) {
-  const { money, plural } = Trace.helpers;
+  const { money, plural, duration } = Trace.helpers;
 
   // Что проверить и как это может объясняться честно. Для каждого вида схемы.
   const ADVICE = {
     chain: {
       about: 'Деньги быстро проходят через несколько счетов и почти не уменьшаются.',
-      check: ['Уточнить у владельца первого счёта, сам ли он отправил деньги', 'Проверить, связаны ли владельцы промежуточных счетов: телефон, адрес, устройство', 'Посмотреть, снимали ли деньги с последнего счёта наличными'],
+      check: [
+        'Уточнить у владельца первого счёта, сам ли он отправил деньги',
+        'Проверить, связаны ли владельцы промежуточных счетов: телефон, адрес, устройство',
+        'Посмотреть, снимали ли деньги с последнего счёта наличными'
+      ],
       honest: 'родственники или коллеги могли быстро передать деньги друг другу, например на общую покупку',
     },
     scatter: {
@@ -43,12 +47,49 @@
   };
 
   // slow и slowChain: только описания, советы у медленных схем те же, что у быстрых.
-  ADVICE.slow = { about: 'Те же цепочка, раздача и круг, но деньги ждут на счетах до пяти дней или по дороге остаётся до 20% на каждом шаге. Совпасть могло и случайно, поэтому риск средний.' };
-  ADVICE.slowChain = { about: 'Деньги за несколько дней проходят через счета, где почти нет других переводов.', honest: 'знакомые могли по очереди вернуть друг другу долг' };
+  ADVICE.slow = {
+    about: 'Те же цепочка, раздача и круг, но деньги ждут на счетах до пяти дней или по дороге остаётся до 20% на каждом шаге. Совпасть могло и случайно, поэтому риск средний.'
+  };
+  ADVICE.slowChain = {
+    about: 'Деньги за несколько дней проходят через счета, где почти нет других переводов.',
+    honest: 'знакомые могли по очереди вернуть друг другу долг'
+  };
   Trace.advice = ADVICE;
   Trace.adviceOf = (scheme) => ({ ...ADVICE[scheme.type], ...(scheme.slow && scheme.type === 'chain' ? ADVICE.slowChain : {}) });
 
-  Trace.briefing = function (result, id) {
+  // Много людей прислали одинаковую сумму, а деньги остались на счёте. Так собирают на подарок или поездку.
+  // Это пояснение, а не признак риска: на оценку оно не влияет. Пороги те же, что у схемы «Сборщик переводов».
+  function gathering(result, account, config) {
+    const cfg = config.schemes.collector;
+    const collects = account.schemes.some((s) => {
+      const scheme = result.schemes.find((x) => x.id === s);
+      return scheme.type === 'collector' && scheme.transactions.some((h) => h.tx.to === account.id);
+    });
+    if (collects) return null;
+    const total = (list) => list.reduce((a, t) => a + t.amount, 0);
+    const byAmount = new Map();
+    for (const t of result.transactions) {
+      if (t.to === account.id && t.from !== account.id) byAmount.set(t.amount, [...(byAmount.get(t.amount) ?? []), t]);
+    }
+    let best = null;
+    for (const [amount, list] of byAmount) {
+      list.sort((a, b) => a.time - b.time);
+      for (const first of list) {
+        const got = list.filter((t) => t.time >= first.time && t.time <= first.time + cfg.window);
+        const people = new Set(got.map((t) => t.from)).size;
+        if (people < cfg.minSenders || people <= (best?.people ?? 0)) continue;
+        const last = got[got.length - 1];
+        const gone = result.transactions.filter((t) => t.from === account.id && t.time >= first.time && t.time <= last.time + cfg.window);
+        if (total(gone) <= total(got) * cfg.maxSpent) best = { people, amount, got, time: last.time - first.time };
+      }
+    }
+    return best && {
+      text: `Похоже на обычный сбор: ${best.people} ${plural(best.people, 'человек прислал', 'человека прислали', 'человек прислали')} по ${money(best.amount)} за ${duration(best.time)}, и почти все деньги остались на счёте. На оценку это не влияет.`,
+      transactions: best.got.map((t) => t.id),
+    };
+  }
+
+  Trace.briefing = function (result, id, config = Trace.config) {
     const account = result.accounts.find((a) => a.id === id);
     const own = result.transactions.filter((t) => t.from === id || t.to === id);
     const facts = [], checks = [], honest = [];
@@ -76,6 +117,13 @@
       : account.sentCount
         ? `Только отправлял: ${account.sentCount} ${plural(account.sentCount, 'операция', 'операции', 'операций')} на ${money(account.sentTotal)}.`
         : `Только получал: ${account.receivedCount} ${plural(account.receivedCount, 'операция', 'операции', 'операций')} на ${money(account.receivedTotal)}.`;
-    return { account, flow, facts, checks: [...new Set(checks)].slice(0, 4), honest: [...new Set(honest)] };
+    return {
+      account,
+      flow,
+      note: gathering(result, account, config),
+      facts,
+      checks: [...new Set(checks)].slice(0, 4),
+      honest: [...new Set(honest)]
+    };
   };
 })((globalThis.Trace ??= {}));

@@ -20,7 +20,10 @@
     if (!c) return `<div class="crypto-start"><p>Загрузите второй CSV: кошелёк, сумма в тенге и время. Программа поищет, на какие кошельки могли уйти деньги со счетов.</p>
       <button type="button" class="button primary" data-action="pick-crypto">Выбрать крипто-CSV</button>
       ${state.demo ? '<button type="button" class="button" data-action="demo-crypto">Открыть учебный пример</button>' : ''}</div>`;
-    const list = c.cases.map((x) => `<a class="case" href="${esc(link.wallet(x.id))}" aria-current="${state.caseId === x.id}"><span>${esc(x.wallet)}, ${accountsWord(x.accounts.length)}</span><b>${money(x.amount)}</b></a>`).join('');
+    const list = c.cases.map(
+      (x) =>
+        `<a class="case" href="${esc(link.wallet(x.id))}" aria-current="${state.caseId === x.id}"><span>${esc(x.wallet)}, ${accountsWord(x.accounts.length)}</span><b>${money(x.amount)}</b></a>`
+    ).join('');
     return `${list || '<p class="muted">Совпадений по сумме и времени не нашлось.</p>'}
       <div class="crypto-start"><p class="muted">${trust(c)}</p><p class="muted">${esc(c.name)}: ${number.format(c.transfers.length)} ${plural(c.transfers.length, 'перевод', 'перевода', 'переводов')}</p>
       <button type="button" class="button" data-action="pick-crypto">Другой крипто-CSV</button></div>`;
@@ -28,14 +31,19 @@
 
   // Слева счета, дальше кошельки по ходу денег, последним стоит кошелёк, где деньги остановились.
   function layout(item, vertical) {
-    const positions = Object.create(null), column = new Map(), last = Math.max(1, ...item.links.map((l) => l.path.length / l.transfers.length + 1));
+    const positions = Object.create(null),
+      column = new Map(),
+      last = Math.max(1, ...item.links.map((l) => l.path.length / l.transfers.length + 1));
     for (const l of item.links) {
       if (l.wallet !== item.wallet) column.set(l.wallet, 1);
-      l.path.forEach((t) => { if (t.to !== item.wallet) column.set(t.to, Math.max(column.get(t.to) ?? 0, (column.get(t.from) ?? 0) + 1)); });
+      l.path.forEach((t) => {
+        if (t.to !== item.wallet) column.set(t.to, Math.max(column.get(t.to) ?? 0, (column.get(t.from) ?? 0) + 1));
+      });
     }
     column.set(item.wallet, Math.max(Math.ceil(last), ...[...column.values()].map((v) => v + 1)));
     const width = vertical ? 100 : 190, gap = 58;
-    const place = (ids, x, extra) => ids.forEach((id, i) => { positions[id] = { x, y: (i - (ids.length - 1) / 2) * gap, ...extra?.(id) }; });
+    const place = (ids, x, extra) =>
+      ids.forEach((id, i) => { positions[id] = { x, y: (i - (ids.length - 1) / 2) * gap, ...extra?.(id) }; });
     place(item.accounts, 0, (id) => ({ side: 'left', note: money(sum(item.links.filter((l) => l.account === id))) }));
     const columns = new Map();
     for (const [id, c] of column) columns.set(c, [...(columns.get(c) ?? []), id]);
@@ -57,7 +65,9 @@
     const positions = layout(item, $('graph-box').clientWidth < 560);
     const guessed = new Set(steps.filter((t) => t.guess).map((t) => `${t.from}>${t.to}`));
     Trace.graphView.draw({
-      nodes: Object.keys(positions).map((x) => (state.accounts.has(x) ? { id: x, score: state.accounts.get(x).score } : { id: x, wallet: true })),
+      nodes: Object.keys(positions).map((x) => (
+        state.accounts.has(x) ? { id: x, score: state.accounts.get(x).score } : { id: x, wallet: true }
+      )),
       edges: Trace.graph.mergeEdges(steps).map((e) => ({ ...e, crypto: guessed.has(e.id) ? 'guess' : 'known' })),
       positions, labels: false, onSelect: investigation.pick,
     });
@@ -66,8 +76,13 @@
     investigation.selectAccount(item.wallet);
   }
 
-  const parts = (l) => (l.transfers.length > 1 ? `, ${l.transfers.length}\u00a0${plural(l.transfers.length, 'частью', 'частями', 'частями')}` : '');
-  const reason = (l) => `Через ${duration(l.gap)} после ${l.received.slice(0, 3).map((t) => transactionLink(t.id)).join(', ')}, ${Math.round(l.share * 100)}% суммы${parts(l)}. Случайно так совпало бы в\u00a0${percent(l.chance)} случаев`;
+  const parts = (l) => (
+    l.transfers.length > 1
+      ? `, ${l.transfers.length}\u00a0${plural(l.transfers.length, 'частью', 'частями', 'частями')}`
+      : ''
+  );
+  const reason = (l) =>
+    `Через ${duration(l.gap)} после ${l.received.slice(0, 3).map((t) => transactionLink(t.id)).join(', ')}, ${Math.round(l.share * 100)}% суммы${parts(l)}. Случайно так совпало бы в\u00a0${percent(l.chance)} случаев`;
 
   // Раздел в справке по счёту. plain нужен для отчётов, там ссылки не работают.
   function accountLinks(id) { return state.crypto?.links.filter((l) => l.account === id) ?? []; }
@@ -77,7 +92,9 @@
   }
   function accountHtml(id) {
     const own = accountLinks(id);
-    return own.length ? `<h3>Возможная связь с криптой</h3><ul class="facts">${own.map((l) => `<li>${describe(l)}</li>`).join('')}</ul><p class="muted">Совпали сумма и время. На оценку риска это не влияет.</p>` : '';
+    return own.length
+      ? `<h3>Возможная связь с криптой</h3><ul class="facts">${own.map((l) => `<li>${describe(l)}</li>`).join('')}</ul><p class="muted">Совпали сумма и время. На оценку риска это не влияет.</p>`
+      : '';
   }
 
   function walletHtml(id) {

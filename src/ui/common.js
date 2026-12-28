@@ -23,7 +23,10 @@
 
   const PATHS = {
     up: '<path d="m6 11 4-4 4 4"/>', down: '<path d="m6 9 4 4 4-4"/>', left: '<path d="m12 5-5 5 5 5"/>', right: '<path d="m8 5 5 5-5 5"/>',
-    plus: '<path d="M10 4v12M4 10h12"/>', close: '<path d="m5 5 10 10M15 5 5 15"/>', play: '<path d="M7 5v10l8-5z"/>', pause: '<path d="M7.5 5v10M12.5 5v10"/>',
+    plus: '<path d="M10 4v12M4 10h12"/>',
+    close: '<path d="m5 5 10 10M15 5 5 15"/>',
+    play: '<path d="M7 5v10l8-5z"/>',
+    pause: '<path d="M7.5 5v10M12.5 5v10"/>',
   };
   const icon = (name) => `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">${PATHS[name]}</svg>`;
 
@@ -49,8 +52,13 @@
   const risk = (item) => `<span class="risk ${item.level}" title="${LEVELS[item.level]}">${item.score}</span>`;
   const accountLink = (id) => `<a href="${esc(link.account(id))}">${esc(id)}</a>`;
   const transactionLink = (id) => `<a href="${esc(link.risk(id))}">${esc(id)}</a>`;
-  const whyList = (details) => (details.every((d) => !d.points) ? `<p>${esc(cap(details[0].text))}.</p>` : `<ul class="why">${details.map((d) => `<li><b>${d.points > 0 ? '+' : '−'}${Math.abs(d.points)}</b><span>${esc(cap(d.text))}</span></li>`).join('')}</ul>`);
-  const markButton = (id) => `<button type="button" class="button mark" data-action="mark" data-id="${esc(id)}" aria-pressed="${state.marks.has(id)}">${state.marks.has(id) ? 'Отмечено для проверки' : 'Отметить для проверки'}</button>`;
+  const whyList = (details) => (
+    details.every((d) => !d.points)
+      ? `<p>${esc(cap(details[0].text))}.</p>`
+      : `<ul class="why">${details.map((d) => `<li><b>${d.points > 0 ? '+' : '−'}${Math.abs(d.points)}</b><span>${esc(cap(d.text))}</span></li>`).join('')}</ul>`
+  );
+  const markButton = (id) =>
+    `<button type="button" class="button mark" data-action="mark" data-id="${esc(id)}" aria-pressed="${state.marks.has(id)}">${state.marks.has(id) ? 'Отмечено для проверки' : 'Отметить для проверки'}</button>`;
 
   // Шкала от 0 до 100 с границами уровней показывает, насколько оценка далеко от порога.
   const scoreLine = (item) => `<div class="score ${item.level}"><p><b>${item.score}</b> из 100, ${LEVELS[item.level]}</p>
@@ -110,5 +118,33 @@
   window.addEventListener('popstate', (e) => { if (!e.state?.sheet) closed(); });
   const closeButton = `<button type="button" class="button sheet-close" data-action="close-sheet">${icon('close')}Закрыть</button>`;
 
-  Trace.ui = { state, $, esc, cap, day, when, channel, icon, color, link, risk, scoreLine, accountLink, transactionLink, whyList, markButton, sortHead, nextSort, compare, matcher, pager, download, sheet, narrow, closeButton, LEVELS, PAGE };
+  Trace.ui = {
+    state,
+    $,
+    esc,
+    cap,
+    day,
+    when,
+    channel,
+    icon,
+    color,
+    link,
+    risk,
+    scoreLine,
+    accountLink,
+    transactionLink,
+    whyList,
+    markButton,
+    sortHead,
+    nextSort,
+    compare,
+    matcher,
+    pager,
+    download,
+    sheet,
+    narrow,
+    closeButton,
+    LEVELS,
+    PAGE
+  };
 })((globalThis.Trace ??= {}));

@@ -34,7 +34,14 @@
     // Сначала операции самого счёта, потом остальные шаги его схем.
     const inSchemes = schemes.flatMap((s) => s.transactions.map((h) => byId.get(h.tx.id)));
     const risky = result.transactions.filter((t) => own(t) && t.score >= 20).sort((a, b) => b.score - a.score);
-    const wanted = [...new Set([...crypto.flatMap((l) => l.received.map((t) => byId.get(t.id))), ...inSchemes.filter(own), ...risky, ...inSchemes])];
+    const wanted = [
+      ...new Set([
+        ...crypto.flatMap((l) => l.received.map((t) => byId.get(t.id))),
+        ...inSchemes.filter(own),
+        ...risky,
+        ...inSchemes
+      ])
+    ];
     const list = wanted.slice(0, config.ai.maxOperations).sort((a, b) => a.time - b.time);
 
     const accounts = new Map([[id, 'A1']]), operations = new Map(), wallets = new Map();
@@ -44,20 +51,33 @@
     const lines = [`Счёт A1: оценка риска ${account.score} из 100, ${LEVELS[account.level]}.`];
     const side = (word, total, n) => `${word} ${about(total)} (${count(n, 'операция', 'операции', 'операций')})`;
     const share = account.receivedTotal && account.sentTotal ? percent(account.sentTotal, account.receivedTotal) : null;
-    lines.push(`За весь период: ${[account.receivedCount && side('получил', account.receivedTotal, account.receivedCount), account.sentCount && side('отправил', account.sentTotal, account.sentCount)].filter(Boolean).join(', ')}.${share === null ? '' : ` Отправлено ${share}% от полученного.`}`);
+    lines.push(
+      `За весь период: ${[account.receivedCount && side('получил', account.receivedTotal, account.receivedCount), account.sentCount && side('отправил', account.sentTotal, account.sentCount)].filter(Boolean).join(', ')}.${share === null ? '' : ` Отправлено ${share}% от полученного.`}`
+    );
 
-    const near = Trace.graph.neighbourhood(result, id, 1, Infinity).nodes.slice(1), high = near.filter((n) => n.score >= config.levels.high).length;
+    const near = Trace.graph.neighbourhood(result, id, 1, Infinity).nodes.slice(1),
+      high = near.filter((n) => n.score >= config.levels.high).length;
     const group = Trace.graph.findGroups(result).find((g) => g.accounts.includes(id));
-    lines.push(`Граф: переводы связывают A1 с другими счетами, их ${near.length}, из них с высоким риском ${high}.${group ? ` Операции высокого риска соединяют A1 в группу, в ней ${count(group.accounts.length, 'счёт', 'счёта', 'счетов')}.` : ''}`);
+    lines.push(
+      `Граф: переводы связывают A1 с другими счетами, их ${near.length}, из них с высоким риском ${high}.${group ? ` Операции высокого риска соединяют A1 в группу, в ней ${count(group.accounts.length, 'счёт', 'счёта', 'счетов')}.` : ''}`
+    );
 
     if (schemes.length) lines.push('', 'Найденные схемы:');
     for (const s of schemes) {
       const steps = s.transactions.map((h) => h.tx), role = s.accounts.find((a) => a.id === id);
       const into = steps.some((t) => t.to === id), out = steps.some((t) => t.from === id);
       // Отправитель в начале схемы мог быть обманут, а при ночной серии и карте в двух городах доступ могли украсть.
-      const victim = !out ? '' : ['nightBurst', 'cardJump'].includes(s.type) ? 'Возможно, доступ к A1 украли у владельца.' : !into && role.points < 60 ? 'Владелец A1 мог сам пострадать.' : '';
+      const victim = !out
+        ? ''
+        : ['nightBurst', 'cardJump'].includes(s.type)
+        ? 'Возможно, доступ к A1 украли у владельца.'
+        : !into && role.points < 60
+        ? 'Владелец A1 мог сам пострадать.'
+        : '';
       const shown = steps.filter((t) => operations.has(t.id)).sort((a, b) => a.time - b.time).map((t) => operations.get(t.id));
-      lines.push(`- ${s.title}. ${Trace.adviceOf(s).about} A1 в этой схеме ${into && out ? 'получает деньги и отправляет дальше' : out ? 'только отправляет' : 'только получает'}, за роль ${role.points} из 100 баллов.${victim ? ` ${victim}` : ''} Всего в схеме ${count(s.accounts.length, 'счёт', 'счёта', 'счетов')}.${shown.length ? ` Операции: ${shown.join(', ')}.` : ''}`);
+      lines.push(
+        `- ${s.title}. ${Trace.adviceOf(s).about} A1 в этой схеме ${into && out ? 'получает деньги и отправляет дальше' : out ? 'только отправляет' : 'только получает'}, за роль ${role.points} из 100 баллов.${victim ? ` ${victim}` : ''} Всего в схеме ${count(s.accounts.length, 'счёт', 'счёта', 'счетов')}.${shown.length ? ` Операции: ${shown.join(', ')}.` : ''}`
+      );
     }
 
     if (list.length) lines.push('', 'Операции по порядку, время считается от T1, если не сказано иначе:');
@@ -70,21 +90,42 @@
         : ` До этого на ${from} ${plural(income.length, 'пришла', 'пришли', 'пришло')} ${count(income.length, 'операция', 'операции', 'операций')} на ${about(sum(income))}, ушло ${share}% этих денег.`;
       const passed = t.time - list[0].time, step = i ? t.time - list[i - 1].time : 0;
       // Спустя дни важнее, сколько прошло после соседней операции.
-      const when = !i ? 'начало' : passed > 48 * 3600000 && step < 24 * 3600000 ? `через ${duration(step)} после T${i}` : `через ${duration(passed)}`;
-      const signs = [...new Set(t.details.flatMap((d) => (d.scheme ? [result.schemes.find((s) => s.id === d.scheme).title.toLowerCase()] : SIGNALS[d.code] ? [SIGNALS[d.code](d.value)] : [])))];
-      lines.push(`${operations.get(t.id)}: ${accounts.get(t.from)} → ${accounts.get(t.to)}, ${about(t.amount)}, ${when}, риск ${t.score}.${signs.length ? ` Признаки: ${signs.join(', ')}.` : ''}${source}`);
+      const when = !i
+        ? 'начало'
+        : passed > 48 * 3600000 && step < 24 * 3600000
+        ? `через ${duration(step)} после T${i}`
+        : `через ${duration(passed)}`;
+      const signs = [
+        ...new Set(
+          t.details.flatMap((d) => (
+            d.scheme
+              ? [result.schemes.find((s) => s.id === d.scheme).title.toLowerCase()]
+              : SIGNALS[d.code]
+              ? [SIGNALS[d.code](d.value)]
+              : []
+          ))
+        )
+      ];
+      lines.push(
+        `${operations.get(t.id)}: ${accounts.get(t.from)} → ${accounts.get(t.to)}, ${about(t.amount)}, ${when}, риск ${t.score}.${signs.length ? ` Признаки: ${signs.join(', ')}.` : ''}${source}`
+      );
     });
     if (wanted.length > list.length) lines.push(`Ещё операций, которые не поместились: ${wanted.length - list.length}.`);
 
     if (crypto.length) lines.push('', 'Возможная связь с криптокошельками. Это предположение по сумме и времени, на оценку оно не влияет:');
     for (const l of crypto) {
       const from = l.received.map((t) => operations.get(t.id)).filter(Boolean);
-      lines.push(`- Через ${duration(l.gap)} после ${from.join(', ') || 'поступления'} на кошелёк ${label(wallets, 'W', l.wallet)} пришло ${about(l.amount)}, это ${Math.round(l.share * 100)}% денег. Случайно так совпало бы в ${number.format(Math.round(l.chance * 1000) / 10)}% случаев.`);
+      lines.push(
+        `- Через ${duration(l.gap)} после ${from.join(', ') || 'поступления'} на кошелёк ${label(wallets, 'W', l.wallet)} пришло ${about(l.amount)}, это ${Math.round(l.share * 100)}% денег. Случайно так совпало бы в ${number.format(Math.round(l.chance * 1000) / 10)}% случаев.`
+      );
     }
     if (!schemes.length) lines.push('', 'Схем с участием A1 не найдено, оценка складывается из одиночных признаков.');
 
     const back = (map, kind) => [...map].map(([real, name]) => [name, { kind, id: real }]);
-    return { text: lines.join('\n'), labels: new Map([...back(accounts, 'account'), ...back(operations, 'operation'), ...back(wallets, 'wallet')]) };
+    return {
+      text: lines.join('\n'),
+      labels: new Map([...back(accounts, 'account'), ...back(operations, 'operation'), ...back(wallets, 'wallet')])
+    };
   };
 
   // ---------- Запрос к модели. Его собирает сервер ----------
@@ -110,7 +151,14 @@
         type: 'array', description: 'От двух до четырёх фактов, самый важный первым',
         items: {
           type: 'object',
-          properties: { text: text('Что произошло и чем это необычно, одно или два предложения'), operations: { type: 'array', description: 'Метки операций, на которых держится факт, например T1', items: { type: 'string' } } },
+          properties: {
+            text: text('Что произошло и чем это необычно, одно или два предложения'),
+            operations: {
+              type: 'array',
+              description: 'Метки операций, на которых держится факт, например T1',
+              items: { type: 'string' }
+            }
+          },
           required: ['text', 'operations'], additionalProperties: false,
         },
       },
@@ -136,7 +184,18 @@
   // Модель иногда пишет метку русской буквой, поэтому А и Т принимаются в обеих раскладках.
   const LABEL = /(?<![\p{L}\p{N}_])([AАTТW])(\d+)(?![\p{L}\p{N}_])/gu;
   const latin = { А: 'A', Т: 'T' };
-  const ACCUSING = /заблокир|блокировк|блокировать|винов|преступ|мошенник(?!ов|ам|ами|ах)/i;
+  // Обвинения и советы, которые решают за человека. «Невиновен» и «не виноват» обвинением не считаются.
+  const ACCUSING = new RegExp([
+    'блокир',
+    'блокировк',
+    'заморо[зж]',
+    'замораж',
+    'арест',
+    'конфиск',
+    'приостан[ао]в',
+    'огранич\\p{L}*\\s+(?:доступ|операци|сч[её]т|перевод)',
+    '(?<!не\\s*)винов', 'преступ', 'мошенник(?!ов|ам|ами|ах)',
+  ].join('|'), 'iu');
   const NUMBER = /\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g;
   const COUNTED = /^\s*(?:\p{L}+\s+)?(?:операц|перевод|сч[её]т|раз|шаг|посредник|отправител|получател|людей|человек|кошел|схем)/iu;
 
@@ -157,17 +216,35 @@
       const scale = /^\s*тыс/i.test(after) ? 1e3 : /^\s*млн/i.test(after) ? 1e6 : 1;
       // Проценты сверяются только с процентами: «37 мин» в данных не оправдывает «37%» в ответе.
       const unit = /^\s*(?:%|процент)/i.test(after) ? '%' : '';
-      return { shown: m[0] + unit, value: Math.round(Number(m[0].replace(/[ \u00a0\u202f]/g, '').replace(',', '.')) * scale * 100) / 100 + unit, amount: Number(m[0]), counted: COUNTED.test(after) };
+      return {
+        shown: m[0] + unit,
+        value: Math.round(Number(m[0].replace(/[ \u00a0\u202f]/g, '').replace(',', '.')) * scale * 100) / 100 + unit,
+        amount: Number(m[0]),
+        counted: COUNTED.test(after)
+      };
     });
   }
 
   // Оставляет только то, что держится на операциях из запроса. Числа, которых там не было, отмечает.
   Trace.aiCheck = function (answer, facts) {
     const known = new Set(numbers(facts.text).map((n) => n.value)), size = facts.labels.size;
-    const fine = (value) => typeof value === 'string' && value.trim() && !ACCUSING.test(value) && split(value).every((p) => !p.label || facts.labels.has(p.label));
-    const read = (value) => ({ parts: split(value.trim()), doubts: [...new Set(numbers(value).filter((n) => !known.has(n.value) && !(n.counted && n.amount <= size)).map((n) => n.shown))] });
+    const fine = (value) =>
+      typeof value === 'string' && value.trim() && !ACCUSING
+        .test(value) && split(value)
+        .every((p) => !p.label || facts.labels.has(p.label));
+    const read = (value) => ({
+      parts: split(value.trim()),
+      doubts: [
+        ...new Set(
+          numbers(value).filter((n) => !known.has(n.value) && !(n.counted && n.amount <= size)).map((n) => n.shown)
+        )
+      ]
+    });
     const list = (value) => (Array.isArray(value) ? value : []);
-    const operation = (label) => { const key = String(label).trim().replace(/^Т/, 'T'); return facts.labels.get(key)?.kind === 'operation' ? key : null; };
+    const operation = (label) => {
+      const key = String(label).trim().replace(/^Т/, 'T');
+      return facts.labels.get(key)?.kind === 'operation' ? key : null;
+    };
 
     const kept = list(answer?.facts).filter((f) => fine(f?.text) && list(f.operations).length && f.operations.every(operation));
     const checks = list(answer?.checks).filter(fine), single = ['summary', 'honest', 'unknown'].filter((key) => fine(answer?.[key]));
@@ -189,7 +266,12 @@
     signal?.addEventListener('abort', cancel);
     if (signal?.aborted) cancel();
     try {
-      response = await send(server, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: facts.text }), signal: stop.signal });
+      response = await send(server, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: facts.text }),
+        signal: stop.signal
+      });
       body = await response.json();
     } catch {
       if (signal?.aborted) return null;

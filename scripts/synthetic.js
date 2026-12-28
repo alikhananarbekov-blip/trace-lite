@@ -11,12 +11,32 @@ module.exports = function makeMonth(seed) {
   const pick = (list) => list[Math.floor(random() * list.length)];
   const start = Date.UTC(2026, 9, 1);
   const list = [];
-  const people = Array.from({ length: 170 }, (_, i) => ({ id: `P${1000 + i}`, city: pick(CITIES), age: whole(60, 2800), typical: 10 ** between(3.5, 4.3) }));
+  const people = Array.from(
+    { length: 170 },
+    (_, i) => ({ id: `P${1000 + i}`, city: pick(CITIES), age: whole(60, 2800), typical: 10 ** between(3.5, 4.3) })
+  );
   const shops = Array.from({ length: 18 }, (_, i) => ({ id: `SHOP${i}` }));
   let young = 0;
   const mule = () => ({ id: `N${seed}-${young++}`, city: pick(CITIES), age: whole(5, 60) });
-  const others = (n, except) => { const set = new Set(); while (set.size < n) { const p = pick(people); if (p !== except) set.add(p); } return [...set]; };
-  const send = (time, from, to, amount, scheme = null, channel = 'mobile', city = from.city) => list.push({ time, from: from.id, to: to.id, amount: Math.max(500, Math.round(amount / 10) * 10), channel, city, age: from.age, scheme });
+  const others = (n, except) => {
+    const set = new Set();
+    while (set.size < n) {
+      const p = pick(people);
+      if (p !== except) set.add(p);
+    }
+    return [...set];
+  };
+  const send = (time, from, to, amount, scheme = null, channel = 'mobile', city = from.city) =>
+    list.push({
+      time,
+      from: from.id,
+      to: to.id,
+      amount: Math.max(500, Math.round(amount / 10) * 10),
+      channel,
+      city,
+      age: from.age,
+      scheme
+    });
   const day = (from, to) => start + whole(0, 27) * DAY + between(from, to) * HOUR;
 
   // Обычная жизнь
@@ -33,14 +53,26 @@ module.exports = function makeMonth(seed) {
   const birthday = pick(people), party = day(9, 12);
   others(whole(8, 13), birthday).forEach((p) => send(party + between(0, 30) * HOUR, p, birthday, 5000));
   for (let k = 0; k < 4; k++) { const p = pick(people); send(day(10, 20), p, pick(shops), 10 ** between(5.6, 6.6), null, 'web'); }
-  for (let k = 0; k < 3; k++) { const [a, b, c] = others(3), t = day(10, 20), sum = between(30000, 120000); send(t, a, b, sum); send(t + between(5, 50) * MIN, b, c, sum * between(0.85, 1)); }
-  for (let k = 0; k < 3; k++) { const p = pick(people), t = day(8, 11); send(t, p, pick(shops), p.typical, null, 'card'); send(t + between(5, 11) * HOUR, p, pick(shops), p.typical, null, 'card', pick(CITIES)); }
+  for (let k = 0; k < 3; k++) {
+    const [a, b, c] = others(3), t = day(10, 20), sum = between(30000, 120000);
+    send(t, a, b, sum);
+    send(t + between(5, 50) * MIN, b, c, sum * between(0.85, 1));
+  }
+  for (let k = 0; k < 3; k++) {
+    const p = pick(people), t = day(8, 11);
+    send(t, p, pick(shops), p.typical, null, 'card');
+    send(t + between(5, 11) * HOUR, p, pick(shops), p.typical, null, 'card', pick(CITIES));
+  }
 
   // Схемы
   for (let k = 0; k < 4; k++) {
     const path = [pick(people), ...Array.from({ length: whole(3, 5) }, mule)];
     let t = day(10, 19), sum = between(200000, 900000);
-    for (let i = 1; i < path.length; i++) { send(t, path[i - 1], path[i], sum, 'chain'); t += between(8, 68) * MIN; sum *= between(0.86, 0.985); }
+    for (let i = 1; i < path.length; i++) {
+      send(t, path[i - 1], path[i], sum, 'chain');
+      t += between(8, 68) * MIN;
+      sum *= between(0.86, 0.985);
+    }
   }
   { const [z, s, c] = [pick(people), mule(), mule()], n = whole(3, 5), t = day(10, 18), sum = between(400000, 1000000);
     send(t, z, s, sum, 'scatter');
@@ -63,9 +95,20 @@ module.exports = function makeMonth(seed) {
     for (let i = 0; i < parts; i++) send(t + (span + 0.5 + i * between(0.2, 1.5)) * HOUR, c, mule(), (sum * between(0.84, 0.99)) / parts, 'collector', pick(['mobile', 'atm'])); }
   { const ring = others(whole(3, 5)); let t = day(9, 14), sum = between(80000, 400000);
     ring.forEach((p, i) => { send(t, p, ring[(i + 1) % ring.length], sum, 'loop', 'web'); t += between(0.3, 6) * HOUR; sum *= between(0.89, 0.97); }); }
-  { const host = pick(people); let t = day(0.2, 3); others(whole(4, 6), host).forEach((p) => { send(t, host, p, between(1500, 9000)); t += between(1, 4) * MIN; }); }
-  { const p = pick(people), t = day(9, 12), n = whole(8, 13); others(n, p).forEach((x) => send(t + between(0, 30) * HOUR, x, p, 5000)); send(t + between(31, 40) * HOUR, p, pick(shops), n * 5000 * between(0.85, 1), null, 'card'); }
-  { const boss = pick(people), t = day(9, 11), pay = pick([48000, 49500, 98000]); others(whole(9, 14), boss).forEach((p) => send(t + between(0, 40) * MIN, boss, p, pay, null, 'web')); }
+  {
+    const host = pick(people);
+    let t = day(0.2, 3);
+    others(whole(4, 6), host).forEach((p) => { send(t, host, p, between(1500, 9000)); t += between(1, 4) * MIN; });
+  }
+  {
+    const p = pick(people), t = day(9, 12), n = whole(8, 13);
+    others(n, p).forEach((x) => send(t + between(0, 30) * HOUR, x, p, 5000));
+    send(t + between(31, 40) * HOUR, p, pick(shops), n * 5000 * between(0.85, 1), null, 'card');
+  }
+  {
+    const boss = pick(people), t = day(9, 11), pay = pick([48000, 49500, 98000]);
+    others(whole(9, 14), boss).forEach((p) => send(t + between(0, 40) * MIN, boss, p, pay, null, 'web'));
+  }
 
   return list.sort((a, b) => a.time - b.time).map((t, i) => ({ id: `E${i}`, timestamp: '', ...t }));
 };

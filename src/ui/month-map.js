@@ -17,7 +17,12 @@
     const x = (time) => MARGIN.left + ((time - start) / (days * DAY)) * (width - MARGIN.left - MARGIN.right);
     const y = (hours) => MARGIN.top + (hours / 24) * (height - MARGIN.top - MARGIN.bottom);
     const rank = { low: 0, medium: 1, high: 2 };
-    points = state.result.transactions.map((tx) => ({ tx, x: x(tx.time), y: y((tx.time % DAY) / 3600000), r: radius(tx.amount) })).sort((a, b) => rank[a.tx.level] - rank[b.tx.level]);
+    points = state.result.transactions.map((tx) => ({
+      tx,
+      x: x(tx.time),
+      y: y((tx.time % DAY) / 3600000),
+      r: radius(tx.amount)
+    })).sort((a, b) => rank[a.tx.level] - rank[b.tx.level]);
     return { canvas, width, height, dpr, start, days, x, y };
   }
 
@@ -38,7 +43,11 @@
     }
     c.textAlign = 'center'; c.textBaseline = 'top';
     const step = Math.ceil(days / Math.max(2, Math.floor(width / 110)));
-    for (let d = 0; d < days; d += step) c.fillText(day(start + d * DAY), Math.max(MARGIN.left + 28, Math.min(width - 48, x(start + (d + 0.5) * DAY))), y(24) + 9);
+    for (let d = 0; d < days; d += step) c.fillText(
+      day(start + d * DAY),
+      Math.max(MARGIN.left + 28, Math.min(width - 48, x(start + (d + 0.5) * DAY))),
+      y(24) + 9
+    );
 
     const edge = MARGIN.left + (width - MARGIN.left - MARGIN.right) * shown + 10;
     c.save(); c.beginPath(); c.rect(0, 0, edge, canvas.height); c.clip();

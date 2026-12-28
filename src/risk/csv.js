@@ -1,7 +1,16 @@
 // Чтение CSV: проверка колонок и каждой строки. Плохие строки пропускаются и попадают в список замечаний.
 // Если в файле есть колонка с разметкой, она читается отдельно и на оценку риска не влияет.
 (function (Trace) {
-  const COLUMNS = ['transaction_id', 'timestamp', 'sender_account', 'receiver_account', 'amount', 'channel', 'city', 'sender_account_age_days'];
+  const COLUMNS = [
+    'transaction_id',
+    'timestamp',
+    'sender_account',
+    'receiver_account',
+    'amount',
+    'channel',
+    'city',
+    'sender_account_age_days'
+  ];
 
   const LABEL_COLUMNS = ['is_suspicious', 'is_fraud', 'is_mule', 'suspicious', 'fraud', 'label'];
   const YES = ['1', 'true', 'yes', 'да', 'fraud', 'suspicious', 'mule'], NO = ['0', 'false', 'no', 'нет', 'normal', 'legit', 'ok'];
@@ -35,7 +44,10 @@
 
   // Одна забытая кавычка не должна проглотить строки после неё: тогда каждая строка читается отдельно.
   function splitRows(text, delimiter) {
-    return scan(text, delimiter) ?? text.split('\n').flatMap((line, i) => (scan(line, delimiter) ?? scan(line.replace(/"/g, ''), delimiter)).map((row) => ({ ...row, line: i + 1 })));
+    return scan(text, delimiter) ?? text.split('\n').flatMap(
+      (line, i) =>
+        (scan(line, delimiter) ?? scan(line.replace(/"/g, ''), delimiter)).map((row) => ({ ...row, line: i + 1 }))
+    );
   }
 
   // Время храним как UTC, чтобы часы не сдвигались из-за часового пояса компьютера.
@@ -74,7 +86,9 @@
   // Файл из Excel узнаём по первым байтам, кодировку тоже определяем сами.
   function decode(buffer) {
     const bytes = new Uint8Array(buffer), starts = (...codes) => codes.every((c, i) => bytes[i] === c);
-    if (starts(0x50, 0x4b, 3, 4) || starts(0xd0, 0xcf, 0x11, 0xe0)) return { error: 'Это файл Excel. Откройте его в Excel, выберите «Сохранить как» и формат CSV.' };
+    if (starts(0x50, 0x4b, 3, 4) || starts(0xd0, 0xcf, 0x11, 0xe0)) {
+      return { error: 'Это файл Excel. Откройте его в Excel, выберите «Сохранить как» и формат CSV.' };
+    }
     if (starts(0xff, 0xfe)) return { text: new TextDecoder('utf-16le').decode(bytes) };
     if (starts(0xfe, 0xff)) return { text: new TextDecoder('utf-16be').decode(bytes) };
     try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) }; }
@@ -89,7 +103,15 @@
     if (!table) return { error: 'Файл пустой.', transactions: [], problems: [] };
     const { header, rows } = table;
     const missing = COLUMNS.filter((c) => !header.includes(c));
-    if (missing.length) return { error: missing.length === COLUMNS.length ? `Это не похоже на файл с переводами. Нужны колонки: ${COLUMNS.join(', ')}.` : `В файле не хватает колонок: ${missing.join(', ')}.`, transactions: [], problems: [] };
+    if (missing.length) {
+      return {
+        error: missing.length === COLUMNS.length
+          ? `Это не похоже на файл с переводами. Нужны колонки: ${COLUMNS.join(', ')}.`
+          : `В файле не хватает колонок: ${missing.join(', ')}.`,
+        transactions: [],
+        problems: []
+      };
+    }
 
     const at = Object.fromEntries(COLUMNS.map((c) => [c, header.indexOf(c)]));
     const labelColumn = LABEL_COLUMNS.find((c) => header.includes(c)) ?? null, labelAt = header.indexOf(labelColumn);
@@ -116,7 +138,13 @@
         ...(YES.includes(label) ? { label: true } : NO.includes(label) ? { label: false } : {}),
       });
     });
-    if (!transactions.length) return { error: `В файле нет ни одной правильной операции.${problems.length ? ` Строка ${problems[0].row}: ${problems[0].text}.` : ''}`, transactions, problems };
+    if (!transactions.length) {
+      return {
+        error: `В файле нет ни одной правильной операции.${problems.length ? ` Строка ${problems[0].row}: ${problems[0].text}.` : ''}`,
+        transactions,
+        problems
+      };
+    }
     return { error: null, transactions, problems, labelColumn };
   }
 

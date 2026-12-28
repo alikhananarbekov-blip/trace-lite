@@ -10,5 +10,8 @@ const sources = [
 ];
 const words = [...new Set(sources.join(' ').toLowerCase().match(/[а-яё]+/g))].sort();
 const text = `// Создано командой npm run words. Слова из готовых фраз запроса к ИИ, другие сервер не принимает.\nexport const WORDS = ${JSON.stringify(words)};\n`;
-if (require.main === module) { fs.writeFileSync(path.join(__dirname, '../server/words.js'), text); console.log(`server/words.js: ${words.length} слов`); }
+if (require.main === module) {
+  fs.writeFileSync(path.join(__dirname, '../server/words.js'), text);
+  console.log(`server/words.js: ${words.length} слов`);
+}
 module.exports = text;

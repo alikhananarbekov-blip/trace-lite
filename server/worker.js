@@ -11,7 +11,10 @@ import { Counter } from './counter.js';
 export class Desk extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.counter = new Counter((query, ...values) => ctx.storage.sql.exec(query, ...values).toArray(), { perPerson: Number(env.PER_PERSON), perDay: Number(env.PER_DAY) });
+    this.counter = new Counter(
+      (query, ...values) => ctx.storage.sql.exec(query, ...values).toArray(),
+      { perPerson: Number(env.PER_PERSON), perDay: Number(env.PER_DAY) }
+    );
   }
   take(hash, person) { return this.counter.take(hash, person); }
   save(hash, answer) { return this.counter.save(hash, answer); }
@@ -21,7 +24,14 @@ export class Desk extends DurableObject {
 export default {
   fetch(request, env) {
     const { model, timeout } = globalThis.Trace.config.ai;
-    const claude = env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined, timeout, maxRetries: 1 }) : null;
+    const claude = env.ANTHROPIC_API_KEY
+      ? new Anthropic({
+        apiKey: env.ANTHROPIC_API_KEY,
+        baseURL: env.ANTHROPIC_BASE_URL || undefined,
+        timeout,
+        maxRetries: 1
+      })
+      : null;
     return handle(request, {
       site: env.SITE, model,
       desk: env.DESK.get(env.DESK.idFromName('main')),

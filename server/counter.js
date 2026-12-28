@@ -8,7 +8,15 @@ export class Counter {
     sql('CREATE TABLE IF NOT EXISTS answers (hash TEXT PRIMARY KEY, body TEXT)');
   }
   count(day, person) { return this.sql('SELECT count FROM used WHERE day = ? AND person = ?', day, person)[0]?.count ?? 0; }
-  add(day, person, step) { this.sql('INSERT INTO used VALUES (?, ?, MAX(0, ?)) ON CONFLICT (day, person) DO UPDATE SET count = MAX(0, count + ?)', day, person, step, step); }
+  add(day, person, step) {
+    this.sql(
+      'INSERT INTO used VALUES (?, ?, MAX(0, ?)) ON CONFLICT (day, person) DO UPDATE SET count = MAX(0, count + ?)',
+      day,
+      person,
+      step,
+      step
+    );
+  }
 
   // Готовая справка бесплатна. Новая занимает место в лимите сразу, чтобы одновременные запросы его не обошли.
   take(hash, person, now = Date.now()) {

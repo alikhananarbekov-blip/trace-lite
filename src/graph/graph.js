@@ -21,7 +21,9 @@
     const depth = new Map([[center, 0]]);
     let hidden = 0, ring = [center];
     for (let step = 1; step <= steps; step++) {
-      const next = [...new Set(ring.flatMap((id) => [...(links.get(id) ?? [])]))].filter((id) => !depth.has(id)).sort((a, b) => score.get(b) - score.get(a));
+      const next = [
+        ...new Set(ring.flatMap((id) => [...(links.get(id) ?? [])]))
+      ].filter((id) => !depth.has(id)).sort((a, b) => score.get(b) - score.get(a));
       const shown = next.slice(0, Math.max(0, limit - depth.size));
       hidden += next.length - shown.length;
       shown.forEach((id) => depth.set(id, step));
@@ -36,7 +38,8 @@
   function schemeLayout(scheme, vertical = false) {
     const { money, clock } = Trace.helpers;
     const list = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time);
-    const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))], positions = Object.create(null); // без служебных полей: счёт могут звать и constructor
+    // без служебных полей: счёт могут звать и constructor
+    const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))], positions = Object.create(null);
     const row = (i, n, gap) => (i - (n - 1) / 2) * gap;
     if (scheme.type === 'loop') {
       ids.forEach((id, i) => {
@@ -45,10 +48,14 @@
       });
       return positions;
     }
-    if (scheme.type === 'chain') { ids.forEach((id, i) => { positions[id] = vertical ? { x: 0, y: i * 92, side: 'beside' } : { x: i * 148, y: 0 }; }); return positions; }
+    if (scheme.type === 'chain') {
+      ids.forEach((id, i) => { positions[id] = vertical ? { x: 0, y: i * 92, side: 'beside' } : { x: i * 148, y: 0 }; });
+      return positions;
+    }
     // Много отправителей слева, сборщик в середине, справа счёт, куда ушли деньги.
     if (scheme.type === 'collector') {
-      const middle = list[list.length - 1].from, incoming = list.filter((t, i) => t.from !== middle && list.findIndex((x) => x.from === t.from) === i);
+      const middle = list[list.length - 1].from,
+        incoming = list.filter((t, i) => t.from !== middle && list.findIndex((x) => x.from === t.from) === i);
       const ends = [...new Set(list.filter((t) => t.from === middle).map((t) => t.to))];
       incoming.forEach((t, i) => { positions[t.from] = { x: 0, y: row(i, incoming.length, 34), side: 'left', note: money(t.amount) }; });
       positions[middle] = { x: vertical ? 130 : 260, y: 0 };
@@ -58,7 +65,14 @@
     // Один счёт слева, получатели столбиком справа.
     if (scheme.type === 'nightBurst' || scheme.type === 'cardJump') {
       positions[list[0].from] = { x: 0, y: 0 };
-      list.forEach((t, i) => { positions[t.to] = { x: vertical ? 130 : 260, y: row(i, list.length, 52), side: 'right', note: `${money(t.amount)}, ${clock(t.time)}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}` }; });
+      list.forEach((t, i) => {
+        positions[t.to] = {
+          x: vertical ? 130 : 260,
+          y: row(i, list.length, 52),
+          side: 'right',
+          note: `${money(t.amount)}, ${clock(t.time)}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}`
+        };
+      });
       return positions;
     }
     const column = new Map();
@@ -68,7 +82,11 @@
     }
     const columns = new Map();
     ids.forEach((id) => { const c = column.get(id); columns.set(c, [...(columns.get(c) ?? []), id]); });
-    for (const [c, members] of columns) members.forEach((id, i) => { positions[id] = vertical ? { x: row(i, members.length, 150), y: c * 112, side: 'beside' } : { x: c * 196, y: row(i, members.length, 100) }; });
+    for (const [c, members] of columns) members.forEach((id, i) => {
+      positions[id] = vertical
+        ? { x: row(i, members.length, 150), y: c * 112, side: 'beside' }
+        : { x: c * 196, y: row(i, members.length, 100) };
+    });
     return positions;
   }
 
@@ -90,7 +108,13 @@
     }
     return [...groups.values()].filter((g) => g.accounts.size > 2)
       .sort((a, b) => b.accounts.size - a.accounts.size)
-      .map((g, i) => ({ id: `G${i + 1}`, accounts: [...g.accounts], schemes: [...g.schemes], transactions: g.transactions, amount: g.amount }));
+      .map((g, i) => ({
+        id: `G${i + 1}`,
+        accounts: [...g.accounts],
+        schemes: [...g.schemes],
+        transactions: g.transactions,
+        amount: g.amount
+      }));
   }
 
   Trace.graph = { mergeEdges, neighbourhood, schemeLayout, findGroups };

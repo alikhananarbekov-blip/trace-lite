@@ -6,13 +6,17 @@
   // С чего начать: самая крупная схема каждого вида, не больше трёх.
   function firstCases(schemes) {
     const byType = new Map();
-    for (const s of [...schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)) if (!byType.has(s.title)) byType.set(s.title, s);
+    for (
+      const s of [...schemes].sort((a, b) => Boolean(a.slow) - Boolean(b.slow) || b.amount - a.amount)
+    ) if (!byType.has(s.title)) byType.set(s.title, s);
     return [...byType.values()].slice(0, 3);
   }
 
   const year = (time) => new Date(time).getUTCFullYear(), dayYear = (time) => `${day(time)} ${year(time)}`;
   function period(transactions) {
-    const times = transactions.map((t) => t.time), first = times.reduce((a, b) => Math.min(a, b)), last = times.reduce((a, b) => Math.max(a, b));
+    const times = transactions.map((t) => t.time),
+      first = times.reduce((a, b) => Math.min(a, b)),
+      last = times.reduce((a, b) => Math.max(a, b));
     if (year(first) !== year(last)) return `${dayYear(first)} – ${dayYear(last)}`;
     const a = day(first), b = day(last), sameMonth = a.split(' ')[1] === b.split(' ')[1];
     return `${a === b ? a : sameMonth ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`} ${year(last)}`;
@@ -31,7 +35,9 @@
   // Столбик это день. Если файл длинный, в столбик попадает несколько дней.
   function daysHtml() {
     const DAY = 86400000, list = state.result.transactions, days = list.map((t) => Math.floor(t.time / DAY));
-    const first = days.reduce((a, b) => Math.min(a, b)), last = days.reduce((a, b) => Math.max(a, b)), size = Math.ceil((last - first + 1) / 31);
+    const first = days.reduce((a, b) => Math.min(a, b)),
+      last = days.reduce((a, b) => Math.max(a, b)),
+      size = Math.ceil((last - first + 1) / 31);
     const bars = Array.from({ length: Math.ceil((last - first + 1) / size) }, (_, i) => ({ from: first + i * size, all: 0, hot: 0 }));
     list.forEach((t, i) => { const bar = bars[Math.floor((days[i] - first) / size)]; bar.all++; if (t.level === 'high') bar.hot++; });
     const top = Math.max(...bars.map((b) => b.all)), peak = bars.reduce((a, b) => (b.hot > a.hot ? b : a));
@@ -48,7 +54,9 @@
     const arcs = LEVELS.map(([level]) => {
       const part = (countBy(accounts, level) / accounts.length) * length, at = from;
       from += part;
-      return part ? `<circle cx="74" cy="74" r="${R}" stroke="var(--${level})" stroke-dasharray="${Math.max(1, part - GAP)} ${length}" stroke-dashoffset="${-at}"/>` : '';
+      return part
+        ? `<circle cx="74" cy="74" r="${R}" stroke="var(--${level})" stroke-dasharray="${Math.max(1, part - GAP)} ${length}" stroke-dashoffset="${-at}"/>`
+        : '';
     }).join('');
     const high = countBy(accounts, 'high');
     return `<section class="box levels"><h2>Счета по риску</h2><div class="ring"><svg viewBox="0 0 148 148" role="img" aria-label="${LEVELS.map(([l, n]) => `${n}: ${countBy(accounts, l)}`).join(', ')}">${arcs}</svg><p><b>${number.format(high)}</b>из ${number.format(accounts.length)}<br>высокий</p></div>
@@ -64,7 +72,9 @@
     $('verdict-text').textContent = `${number.format(accounts.length)} ${plural(accounts.length, 'счёт', 'счёта', 'счетов')}, ${money(total)}, ${period(transactions)}`;
     const q = state.quality;
     $('verdict-quality').hidden = !q;
-    if (q) $('verdict-quality').innerHTML = `По разметке в файле: найдено ${q.found.length} из ${q.found.length + q.missed.length} подозрительных, отмечено зря ${q.falseAlarm.length}. <a href="#method">Подробнее</a>`;
+    if (q) {
+      $('verdict-quality').innerHTML = `По разметке в файле: найдено ${q.found.length} из ${q.found.length + q.missed.length} подозрительных, отмечено зря ${q.falseAlarm.length}. <a href="#method">Подробнее</a>`;
+    }
     const [main, ...rest] = firstCases(schemes);
     $('board-cards').innerHTML = totalsHtml() + daysHtml() + levelsHtml() + (!main ? '' : `
       <article class="box lead-case">
@@ -93,7 +103,11 @@
     const high = result.transactions.filter((t) => t.level === 'high').length;
     $('example-title').textContent = `Пример: ${chain.title.toLowerCase()}`;
     $('example-text').textContent = chain.summary.split(':')[0] + '.';
-    $('example-stats').innerHTML = [['операций в демо-данных', result.transactions.length], ['с высоким риском', high], [`${plural(result.schemes.length, 'схема', 'схемы', 'схем')} найдено`, result.schemes.length]].map(([k, v]) => `<div><dt>${k}</dt><dd>${number.format(v)}</dd></div>`).join('');
+    $('example-stats').innerHTML = [
+      ['операций в демо-данных', result.transactions.length],
+      ['с высоким риском', high],
+      [`${plural(result.schemes.length, 'схема', 'схемы', 'схем')} найдено`, result.schemes.length]
+    ].map(([k, v]) => `<div><dt>${k}</dt><dd>${number.format(v)}</dd></div>`).join('');
     Trace.motion.countUp('#example-stats dd');
     Trace.routeMap($('example'), chain, { accounts: new Map(result.accounts.map((a) => [a.id, a])), big: true });
   }
