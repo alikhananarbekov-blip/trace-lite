@@ -94,5 +94,8 @@
   const printHtml = (id) =>
     jobs.get(id)?.status === 'done' ? `<h2>Черновик от ИИ</h2>${draftHtml(jobs.get(id))}` : '';
 
-  Trace.aiView = { html, ask, close, reset, printHtml };
+  // До нажатия можно прочитать весь запрос целиком.
+  const previewHtml = (id) => (Trace.config.ai.server ? sent(factsOf(id), 'Посмотреть, что уйдёт в запрос') : '');
+
+  Trace.aiView = { html, previewHtml, ask, close, reset, printHtml };
 })((globalThis.Trace ??= {}));

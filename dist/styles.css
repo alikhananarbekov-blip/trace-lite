@@ -95,7 +95,7 @@ main { grid-area: main; } footer { grid-area: foot; } .message { grid-area: note
 .brand { display: flex; align-items: center; gap: 12px; padding: 4px 12px; font-size: 18px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .brand svg { width: 28px; height: 28px; fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .brand circle { fill: var(--paper); }
-#tabs { position: relative; display: grid; gap: 4px; margin-top: 32px; }
+#tabs { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 32px; }
 #tabs a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: 14px; color: var(--second); text-decoration: none; transition: background-color .15s var(--ease); }
 #tabs a:hover { background: var(--raised); color: var(--ink); }
 #tabs a[aria-current] { color: var(--on-strong); font-weight: 500; }
@@ -274,6 +274,24 @@ kbd + kbd { margin-left: 0; }
 .stats dd { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .problems { margin-bottom: 16px; padding: 16px 20px; border-radius: 16px; background: var(--paper); }
 
+/* Живые картинки над разделами */
+.scene { margin: 0 0 16px; padding: 12px 20px; border-radius: 24px; background: var(--paper); box-shadow: var(--shadow); }
+.scene canvas { display: block; width: 100%; height: 72px; touch-action: pan-y; }
+.scene figcaption { overflow: hidden; margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ИИ-помощник */
+.ai-page { display: grid; grid-template-columns: 236px minmax(0, 1fr) 312px; gap: 16px; align-items: start; }
+.ai-page aside { position: sticky; top: 16px; padding: 12px; }
+#ai-list { max-height: calc(100vh - 116px); margin-top: 8px; overflow-y: auto; scrollbar-width: thin; } #ai-list p { padding: 8px; }
+#ai-list .case .risk { color: inherit; }
+#ai-main > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+#ai-main > p, #ai-main > details { max-width: 68ch; } #ai-main > p + p { margin-top: 8px; } #ai-main > details { margin-top: 16px; }
+#ai-main .ai:not(.open) > .button { width: auto; border-color: var(--strong); background: var(--strong); color: var(--on-strong); }
+#ai-main .ai h3 { margin: 0 0 8px; } #ai-main .ai details { margin-top: 12px; } #ai-main .ai.open + details { display: none; }
+#ai-main > h3 { margin: 24px 0 8px; } #ai-main > .facts { max-width: 68ch; }
+#ai-main pre { margin: 8px 0 0; font: inherit; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-page .feature ul { display: grid; gap: 16px; margin: 16px 0 0; padding: 0; list-style: none; color: var(--second); } .ai-page .feature b { display: block; color: var(--ink); }
+
 /* Карточка с объяснением */
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 344px; gap: 16px; align-items: start; }
 .card { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 24px; border-radius: 24px; background: var(--paper); box-shadow: var(--shadow); scrollbar-width: thin; }
@@ -401,6 +419,7 @@ kbd + kbd { margin-left: 0; }
   .graph-layout { grid-template-columns: minmax(0, 1fr) 304px; }
   .cases { position: static; grid-column: 1 / -1; } #case-list { max-height: 208px; }
   .split { grid-template-columns: minmax(0, 1fr) 312px; }
+  .ai-page { grid-template-columns: 236px minmax(0, 1fr); } .ai-page .feature { grid-column: 1 / -1; }
   .board .box, .board .totals, .board .levels { grid-column: span 6; } .board .totals, .board .lead-case, .board .month { grid-column: 1 / -1; }
   .hero { padding: 40px 32px; } .hero h1 { font-size: 52px; line-height: 56px; } .example { padding: 32px; }
 }
@@ -416,12 +435,13 @@ kbd + kbd { margin-left: 0; }
   /* Под палец: всё, что нажимают, не ниже 44 пикселей. */
   .switch { border-radius: 26px; } .switch button, .filters button { min-height: 44px; border-radius: 22px; } .case { align-items: center; min-height: 44px; } summary { padding: 11px 0; } .hop a { padding: 11px 0; } th button { min-height: 44px; }
   #tabs::before { border-radius: 18px; }
-  #tabs { position: fixed; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); z-index: 10; grid-template-columns: repeat(4, 1fr); margin: 0; padding: 6px; border-radius: 24px; background: var(--paper); box-shadow: 0 8px 32px rgba(0, 0, 0, .2); }
+  #tabs { position: fixed; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); z-index: 10; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0; padding: 6px; border-radius: 24px; background: var(--paper); box-shadow: 0 8px 32px rgba(0, 0, 0, .2); }
   [data-theme=dark] #tabs { border: 1px solid var(--edge); }
-  #tabs a { flex-direction: column; justify-content: center; gap: 2px; padding: 6px 4px; border-radius: 18px; font-size: 12px; line-height: 16px; } #tabs a[data-tab=method] { display: none; }
+  #tabs a { flex-direction: column; justify-content: center; gap: 2px; padding: 6px 4px; border-radius: 18px; font-size: 12px; line-height: 16px; } #tabs a[data-tab=method], #tabs .long { display: none; }
   .page-head { padding: 8px 4px 16px; }
   .box, .hero, .example, .method { padding: 20px; }
-  .start, .split, .graph-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .start, .split, .graph-layout, .ai-page { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ai-page aside { position: static; } #ai-list { max-height: 156px; } #ai-main .ai:not(.open) > .button { width: 100%; }
   .hero h1 { font-size: 40px; line-height: 44px; } .hero > p { margin-top: 16px; font-size: 16px; line-height: 24px; } .hero .row { margin-top: 24px; } .hero .button { width: 100%; } .hero dl { margin-top: 24px; gap: 12px 24px; } .hero dd { font-size: 24px; line-height: 32px; }
   .board { grid-template-columns: minmax(0, 1fr); gap: 12px; } .board .box.box { grid-column: 1; }
   .lead-case .button { width: 100%; } .totals dd { font-size: 28px; line-height: 36px; } .tiles button { padding: 12px; }
@@ -439,6 +459,8 @@ kbd + kbd { margin-left: 0; }
   #risk-table .c-mark { margin: -12px -8px -8px -16px; padding: 12px 8px 8px 16px; } .c-mark input { width: 22px; height: 22px; }
   .c-id span { display: inline; margin-left: 8px; }
   .c-sum { grid-row: 2; grid-column: 4; font-weight: 600; } .c-route { grid-row: 2; grid-column: 1 / 4; text-align: left !important; } .c-id { grid-column: 3 / -1; } .c-why { grid-column: 1 / -1; }
+  /* На телефоне граф важнее картинки: весь путь денег помещается на один экран. */
+  .scene { margin-bottom: 12px; padding: 8px 16px; border-radius: 20px; } .scene canvas { height: 52px; } #scene-arcs { display: none; }
   .toolbar .switch { width: 100%; } .toolbar .switch button { flex: 1; }
   .find { flex-basis: 100%; gap: 8px; } .find input, .find .button { padding-left: 12px; padding-right: 12px; } .find input { max-width: none; margin: 0; }
   .filters { flex-wrap: nowrap; max-width: calc(100% + 24px); margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }

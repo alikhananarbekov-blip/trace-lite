@@ -27,6 +27,7 @@
     cases: 'schemes',
     caseId: null,
     account: null,
+    aiAccount: null,
     marks: new Set(),
     work: new Map()
   };
@@ -76,7 +77,8 @@
     group: (id) => `#graph/group/${id}`,
     wallet: (id) => `#graph/crypto/${encodeURIComponent(id)}`,
     path: (id) => `#graph/path/${encodeURIComponent(id)}`,
-    risk: (id) => `#risks/${encodeURIComponent(id)}`
+    risk: (id) => `#risks/${encodeURIComponent(id)}`,
+    ai: (id) => `#ai/${encodeURIComponent(id)}`
   };
 
   // Цвета для графа и карты месяца берутся из styles.css, поэтому они меняются вместе с темой.

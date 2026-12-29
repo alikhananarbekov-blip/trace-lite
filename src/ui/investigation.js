@@ -94,15 +94,18 @@
     return `Берётся самая высокая роль, за каждую следующую схему добавляется ${next}. Если ${part} оценки отправленной операции вне схем больше, берётся это число.${limit}`;
   }
 
-  function accountHtml(id, withGraph) {
-    const b = Trace.briefing(state.result, id),
-      acc = b.account;
-    const facts = b.facts
+  const factsHtml = (b) =>
+    b.facts
       .map(
         (f) =>
           `<li><b>${f.scheme ? `<a href="${link.scheme(f.scheme)}">${esc(f.title)}</a>` : esc(f.title)}</b><br>${esc(cap(f.text))}. <span class="sources">Операции: ${f.transactions.slice(0, 4).map(transactionLink).join(', ')}${f.transactions.length > 4 ? ` и ещё ${f.transactions.length - 4}` : ''}</span></li>`
       )
       .join('');
+
+  function accountHtml(id, withGraph) {
+    const b = Trace.briefing(state.result, id),
+      acc = b.account;
+    const facts = factsHtml(b);
     return `${closeButton}<h2>${esc(id)}</h2>${scoreLine(acc)}
       <div class="actions">${withGraph ? `<a class="button primary" href="${esc(link.account(id))}">Показать на графе</a>` : ''}${markButton(id)}
         ${withGraph ? '' : `<button type="button" class="button" data-action="print" data-id="${esc(id)}">Отчёт в PDF</button>`}<button type="button" class="button" data-action="report" data-id="${esc(id)}">${withGraph ? 'Скачать CSV' : 'В CSV'}</button></div>
@@ -357,6 +360,7 @@
     showPath,
     pick,
     accountHtml,
+    factsHtml,
     selectAccount,
     drawScheme,
     drawGroup,

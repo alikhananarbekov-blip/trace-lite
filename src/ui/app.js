@@ -2,7 +2,7 @@
 (function (Trace) {
   const { state, $, esc, download, nextSort, sheet, narrow, link } = Trace.ui;
   const { tables, overview, investigation } = Trace;
-  const VIEWS = ['overview', 'risks', 'graph', 'data', 'method'];
+  const VIEWS = ['overview', 'risks', 'graph', 'ai', 'data', 'method'];
   const { number } = Trace.helpers;
 
   // ---------- Файл ----------
@@ -69,6 +69,7 @@
       selected: null,
       caseId: null,
       account: null,
+      aiAccount: null,
       cases: 'schemes',
       kind: 'transactions',
       level: 'all',
@@ -78,9 +79,10 @@
     state.marks = loadMarks();
     Trace.work.load(marksKey().replace('trace-marks', 'trace-work'));
     Trace.aiView.reset();
-    for (const id of ['data-search', 'risk-search', 'account-input']) $(id).value = '';
+    for (const id of ['data-search', 'risk-search', 'account-input', 'ai-search']) $(id).value = '';
     $('file-name').textContent = name;
     $('tabs').hidden = false;
+    document.querySelector('[data-tab=ai]').hidden = !Trace.config.ai.server;
     $('top-side').hidden = false;
     $('method-link').hidden = false;
     $('account-list').replaceChildren(...[...state.accounts.keys()].sort().map((id) => new Option('', id)));
@@ -269,11 +271,13 @@
       openGraph(a, b, play === 'play');
       if (b) investigation.bringUp(changed);
     }
+    if (view === 'ai') Trace.aiPage.render(a);
     if (view === 'data') {
       tables.renderData();
       Trace.motion.countUp('#stats dd');
     }
     if (view === 'method') Trace.renderMethod();
+    Trace.scenes.refresh();
     Trace.motion.slideMenu();
   }
 
@@ -502,6 +506,14 @@
     tables.renderRisks();
   });
   $('step').addEventListener('input', () => investigation.scrub());
+  $('ai-search').addEventListener('input', () => {
+    Trace.motion.finish();
+    Trace.aiPage.renderList();
+  });
+  $('ai-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    $('ai-list').querySelector('a')?.click();
+  });
   // Счёт из подсказки открывается сразу, без отдельной кнопки.
   $('account-input').addEventListener('input', (e) => {
     $('account-note').textContent = '';
