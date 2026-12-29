@@ -47,9 +47,14 @@
         ['эти люди платили сюда и раньше', earlier(incoming, 20, (tx) => tx.amount)]
       ];
     },
-    splitting: (list) => [
+    // Шесть похожих сумм подозрительны и вдали от порога, поэтому при длинной серии суммы делаем разными.
+    splitting: (list, scheme) => [
       ['переводы шли раз в неделю', wait(list, 7)],
-      ['суммы были заметно меньше порога', scale(list, () => 0.8)]
+      scheme.series
+        ? ['суммы отличались в несколько раз', scale(list, (i) => (i % 2 ? 0.2 : 1))]
+        : list.length < Trace.config.schemes.splitting.series.minCount
+          ? ['суммы были заметно меньше порога', scale(list, () => 0.8)]
+          : ['суммы были разными и заметно меньше порога', scale(list, (i) => (i % 2 ? 0.4 : 0.8))]
     ],
     nightBurst: (list) => [
       ['это было днём', edit(list, (tx) => ({ time: tx.time + DAY / 2 }))],

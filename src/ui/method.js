@@ -17,6 +17,12 @@
     slow: 'Возможная схема'
   };
 
+  // У двух схем есть второй случай, его описываем в той же строке.
+  const MORE = {
+    splitting: ' Второй случай: за сутки одним и тем же людям уходит шесть и больше похожих сумм.',
+    collector: ' Хватит и трёх человек, если деньги ушли за сутки, а других поступлений на счёт почти не было.'
+  };
+
   const share = (v) => (v === null ? 'нет данных' : `${number.format(v)}%`);
   const HEAD =
     '<th class="num">Верных среди отмеченных (precision)</th><th class="num">Найдено из всех (recall)</th><th class="num">Пропущено</th><th class="num">Отмечено зря</th>';
@@ -48,7 +54,7 @@
     $('method-schemes').innerHTML = schemes
       .map(
         ([key, s]) =>
-          `<tr><td class="nowrap"><b>${NAMES[key]}</b></td><td>${esc(Trace.advice[key].about)}</td><td class="num">${s.points}</td></tr>`
+          `<tr><td class="nowrap"><b>${NAMES[key]}</b></td><td>${esc(Trace.advice[key].about + (MORE[key] ?? ''))}</td><td class="num">${s.points}</td></tr>`
       )
       .join('');
     const e = Trace.evaluation;
@@ -73,7 +79,12 @@
       <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">До долгих схем</th><th class="num">Сейчас</th></tr></thead><tbody>
         <tr><td><b>Найдено в 15 новых случаях</b></td><td class="num">14 из 785</td><td class="num">457 из 785</td></tr>
         <tr><td>Верных среди всех отмеченных</td><td class="num">2,3%</td><td class="num">61,8%</td></tr></tbody></table></div>
-      <p class="muted">Схемы через заграничные платежи программа не видит: из 152 таких операций нашлась одна, потому что в файле нет страны и назначения платежа.</p>`;
+      <p class="muted">Схемы через заграничные платежи программа не видит: из 152 таких операций нашлась одна, потому что в файле нет страны и назначения платежа.</p>
+      <p>Второй чужой набор: миллион вымышленных операций и 2075 счетов-посредников. По одной половине мы добавили два случая: много похожих сумм за сутки и быстрый сбор от трёх человек. Другую половину оставили для проверки.</p>
+      <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">Было</th><th class="num">Сейчас</th></tr></thead><tbody>
+        <tr><td><b>Найдено посредников</b></td><td class="num">354 из 877</td><td class="num">641 из 877</td></tr>
+        <tr><td>Верных среди всех отмеченных</td><td class="num">91,2%</td><td class="num">98,5%</td></tr></tbody></table></div>
+      <p class="muted">Из 236 пропущенных 210 связаны только общим телефоном, а таких данных в файле нет. Крупные переводы незнакомцам здесь не считали: на этом наборе они почти всегда ложная тревога.</p>`;
     const c = Trace.config.crypto;
     $('method-crypto').innerHTML =
       `<p>Номера счёта в крипто-файле нет, поэтому программа ищет совпадение: на счёт пришли деньги, и не позже чем через ${c.window / 3600000} часа на кошельке появилось от ${number.format(c.keep * 100)}% этой суммы. Связь показывается, если случайно она нашлась бы не чаще чем в ${number.format(c.maxChance * 100)}% случаев. На оценку риска она не влияет.</p>

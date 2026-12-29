@@ -13,17 +13,35 @@
       loop: { points: 78, minHops: 3, maxHops: 10, maxGap: 24 * HOUR, keep: 0.9, minAmount: 20000 },
       // calm: старый счёт, а суммы одинаковые или потрачены картой. Так собирают на подарок, это средний уровень.
       // regulars: хотя бы половина этих людей платила сюда и в другое время. Обманутые платят один раз, а клиенты возвращаются.
+      // busy: других плательщиков у счёта в четыре раза больше, чем в этом сборе. Так бывает у магазина.
+      // few: собрали всего от трёх-пяти человек. Это подозрительно, только если деньги ушли за сутки,
+      // а сбор составил большую часть (share) всего, что счёт получил за весь файл.
       collector: {
         points: 74,
         cashOutPoints: 85,
         minSenders: 6,
         window: 72 * HOUR,
         keep: 0.8,
+        over: 1.05, // вывод может быть чуть больше сбора: на счёте уже что-то лежало
+        accountPoints: 90,
+        endPoints: 74,
         maxParts: 3,
         partsWindow: 6 * HOUR,
         minPart: 0.05,
         maxSpent: 0.2,
-        calm: { points: 45, minAge: 180, sameAmounts: 0.7, regulars: 0.5 }
+        calm: { points: 45, minAge: 180, sameAmounts: 0.7, regulars: 0.5, busy: 4 },
+        few: {
+          points: 70,
+          cashOutPoints: 76,
+          accountPoints: 78,
+          endPoints: 60,
+          minSenders: 3,
+          window: 48 * HOUR,
+          hold: 24 * HOUR,
+          share: 0.6,
+          minTotal: 100000,
+          over: 1.5
+        }
       },
       splitting: {
         points: 76,
@@ -31,7 +49,11 @@
         window: 24 * HOUR,
         near: 0.97,
         maxReceivers: 7,
-        limits: [50000, 100000, 200000, 500000, 1000000]
+        limits: [50000, 100000, 200000, 500000, 1000000],
+        // series: суммы не у круглого порога, но похожи (разница до полутора раз), и каждому получателю
+        // в среднем пришло хотя бы полтора перевода. У зарплаты каждый получает один раз.
+        // maxCount: длиннее одну серию не собираем, иначе зарплата на тысячи человек проверялась бы долго.
+        series: { minCount: 6, maxCount: 200, spread: 1.5, perReceiver: 1.5, minAmount: 20000 }
       },
       nightBurst: { points: 76, minCount: 4, window: 30 * MINUTE, fromHour: 23, untilHour: 6, minTotal: 50000 },
       cardJump: { points: 72, carSpeed: 130, planeSpeed: 800, airportHours: 2, unknownGap: HOUR, unknownPoints: 45 },

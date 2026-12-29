@@ -355,6 +355,80 @@ test('сборщик: вывод частями находится, сбор н�
   assert.ok(gift.transactions.every((t) => t.level !== 'high'));
 });
 
+test('сбор от трёх-пяти человек: высокий риск, только если деньги сразу ушли и других поступлений почти нет', () => {
+  const paid = (count, amount) => Array.from({ length: count }, (_, i) => row(`1${i}:00`, `P${i}`, 'M', amount(i)));
+  const different = (i) => 50000 + i * 9000;
+  for (const count of [3, 5]) {
+    const r = run(...paid(count, different), row('16:00', 'M', 'X', count === 3 ? 165000 : 330000));
+    assert.deepEqual(types(r), ['collector'], `${count} человек`);
+    assert.ok(r.transactions.every((t) => t.level === 'high'));
+  }
+  // Сняли и сбор, и старый остаток: в тексте не должно быть «вывод 130%».
+  const all = run(...paid(3, different), row('16:00', 'M', 'X', 230000));
+  assert.match(all.transactions.at(-1).reasons[0], /^вывод всех денег/);
+
+  const calm = (name, ...rows) => assert.ok(run(...rows).transactions.every((t) => t.level !== 'high'), name);
+  calm('подарок: суммы одинаковые', ...paid(4, () => 50000), row('16:00', 'M', 'X', 198000));
+  calm('обед: мелкие суммы', ...paid(3, () => 3500), row('16:00', 'M', 'X', 10000));
+  calm('деньги лежали два дня', ...paid(3, different), onDay(13, '16:00', 'M', 'X', 165000));
+  const salary = onDay(1, '10:00', 'JOB', 'M', 400000);
+  calm('есть и другие доходы', salary, ...paid(3, different), row('16:00', 'M', 'X', 165000));
+});
+
+test('похожие переводы одним и тем же людям за сутки это дробление, а зарплата и разные суммы нет', () => {
+  const series = (count, people, amount, channel) =>
+    run(...Array.from({ length: count }, (_, i) => row(`1${i % 10}:0${i}`, 'A', `R${i % people}`, amount(i), channel)));
+  const close = (i) => 34000 + ((i * 7919) % 8000);
+  for (const [count, people] of [
+    [6, 1],
+    [6, 4],
+    [9, 3]
+  ]) {
+    const r = series(count, people, close);
+    assert.deepEqual(types(r), ['splitting'], `${count} переводов, ${people} получателей`);
+    assert.ok(r.transactions.every((t) => t.level === 'high'));
+    assert.equal(Trace.whatIf(r.transactions, r.schemes[0], r.transactions[0].id).length, 2);
+    for (const a of Trace.whatIf(r.transactions, r.schemes[0], r.transactions[0].id)) assert.equal(a.high, 0, a.text);
+  }
+  assert.deepEqual(types(series(8, 8, close)), [], 'каждому по одному разу, как зарплата');
+  assert.deepEqual(types(series(6, 2, (i) => 20000 * (1 + i))), [], 'суммы разные');
+  assert.deepEqual(types(series(8, 1, () => 5000)), [], 'мелкие суммы');
+  assert.deepEqual(types(series(6, 1, close, 'card')), [], 'покупки картой');
+});
+
+test('магазин, которому каждый день платят новые люди, не становится сборщиком с высоким риском', () => {
+  const sales = [];
+  for (let d = 1; d <= 20; d++)
+    for (let i = 0; i < 3; i++) {
+      const price = 20000 + ((d * 31 + i * 17) % 40) * 1000;
+      sales.push(onDay(d, `1${i}:00`, `C${d}-${i}`, 'SHOP', price));
+    }
+  const before = Trace.parseCsv([HEAD, ...sales.slice(0, 9)].join('\n')).transactions.reduce((a, t) => a + t.amount, 0);
+  const r = run(...sales, onDay(4, '08:00', 'SHOP', 'BANK', Math.round(before * 0.95)));
+  assert.ok(r.schemes.some((s) => s.type === 'collector'));
+  assert.ok(r.transactions.every((t) => t.level !== 'high'));
+});
+
+test('новые схемы: сервер ИИ узнаёт запрос, а граф показывает все счета', async () => {
+  const { isOurs } = await import('../server/handle.js');
+  const r = run(
+    ...Array.from({ length: 9 }, (_, i) => row(`1${i}:00`, 'A', `R${i % 3}`, 34000 + i * 500)),
+    ...Array.from({ length: 4 }, (_, i) => row(`1${i}:30`, `P${i}`, 'M', 50000 + i * 9000)),
+    row('15:00', 'M', 'X', 240000)
+  );
+  assert.deepEqual(types(r), ['splitting', 'collector']);
+  for (const s of r.schemes) {
+    const place = Trace.graph.schemeLayout(s);
+    for (const a of s.accounts) assert.ok(place[a.id], `${s.title}: ${a.id}`);
+  }
+  // У каждого получателя подписано, сколько пришло и за сколько переводов.
+  assert.match(Trace.graph.schemeLayout(r.schemes[0]).R0.note, /₸, 3 перевода$/);
+  for (const a of r.accounts.filter((x) => x.score >= 20)) {
+    const { text } = Trace.aiFacts(r, a.id);
+    assert.ok(isOurs(text), text);
+  }
+});
+
 test('честные случаи: ночью разделили счёт, зарплата по 49 500, один город под разными именами, пригород', () => {
   const calm = (...rows) =>
     assert.ok(

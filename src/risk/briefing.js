@@ -103,10 +103,15 @@
     about: 'Деньги за несколько дней проходят через счета, где почти нет других переводов.',
     honest: 'знакомые могли по очереди вернуть друг другу долг'
   };
+  // series и few: второй вид дробления и сбор от трёх-пяти человек. Советы те же, описание своё.
+  ADVICE.series = { about: 'Вместо одной крупной суммы идёт много переводов подряд.' };
+  ADVICE.few = { about: 'Несколько людей переводят на один счёт, и почти сразу всё уходит дальше.' };
   Trace.advice = ADVICE;
   Trace.adviceOf = (scheme) => ({
     ...ADVICE[scheme.type],
-    ...(scheme.slow && scheme.type === 'chain' ? ADVICE.slowChain : {})
+    ...(scheme.slow && scheme.type === 'chain' ? ADVICE.slowChain : {}),
+    ...(scheme.series ? ADVICE.series : {}),
+    ...(scheme.few ? ADVICE.few : {})
   });
 
   // Много людей прислали одинаковую сумму, а деньги остались на счёте. Так собирают на подарок или поездку.

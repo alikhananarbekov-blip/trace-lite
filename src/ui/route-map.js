@@ -23,6 +23,13 @@
   const caption = (x, y, tx, extra = '', dated = false) =>
     `<text x="${x}" y="${y}" text-anchor="middle"><tspan class="sum">${money(tx.amount)}</tspan> <tspan class="time" dx="4">${stamp(tx.time, dated)}${extra}</tspan></text>`;
 
+  // Счетов в столбце несколько, и параллельным линиям тесно: переводы одной пары идут одной линией.
+  const together = (x, y, group) => {
+    const n = group.length,
+      amount = group.reduce((a, t) => a + t.amount, 0);
+    return `<text x="${x}" y="${y}" text-anchor="middle"><tspan class="sum">${money(amount)}</tspan> <tspan class="time" dx="4">${n} ${plural(n, 'перевод', 'перевода', 'переводов')}</tspan></text>`;
+  };
+
   function horizontal(scheme, list, columns, level, width) {
     const k = 1,
       side = 14 * k,
@@ -58,7 +65,7 @@
         a = place.get(t.from),
         b = place.get(t.to);
       if (!a || !b) continue;
-      if (group.length > 1) {
+      if (group.length > 1 && a.size === 1 && b.size === 1) {
         // Несколько переводов между одной парой счетов идут рядом, как пути на пересадке.
         wide = group.length;
         group.forEach((_, i) => {
@@ -91,7 +98,10 @@
           : `<path d="M${a.x} ${a.y}H${to}L${b.x - bend} ${b.y}H${b.x}"/>`;
       const x = d ? (from + to) / 2 : (a.x + b.x) / 2;
       marks += arrow(x, y, 0, k);
-      labels += caption(x, y - 14 * k, t, scheme.type === 'cardJump' ? `, ${esc(t.city)}` : '', dated);
+      labels +=
+        group.length > 1
+          ? together(x, y - 14 * k, group)
+          : caption(x, y - 14 * k, t, scheme.type === 'cardJump' ? `, ${esc(t.city)}` : '', dated);
     }
     let stations = '';
     for (const [id, p] of place) {

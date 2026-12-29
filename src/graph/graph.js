@@ -45,7 +45,7 @@
   // plain: переводы с этого счёта идут слишком тесно, поэтому суммы на линиях не пишем, они есть в таблице шагов.
   // width: ширина поля. Чем оно уже, тем ближе стоят счета, иначе граф сжимается и подписи становятся мелкими.
   function schemeLayout(scheme, vertical = false, width = 1000) {
-    const { money, stamp, manyDays } = Trace.helpers;
+    const { money, stamp, manyDays, plural } = Trace.helpers;
     const list = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time);
     // без служебных полей: счёт могут звать и constructor
     const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))],
@@ -110,6 +110,23 @@
           y: row(i, list.length, 52),
           side: 'right',
           note: `${money(t.amount)}, ${stamp(t.time, scheme.type === 'spread' && manyDays(list))}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}`
+        };
+      });
+      return positions;
+    }
+    // Дробление на несколько счетов: у каждого получателя написано, сколько пришло и за сколько переводов.
+    if (scheme.type === 'splitting' && ids.length > 2) {
+      const from = list[0].from,
+        to = ids.filter((id) => id !== from);
+      positions[from] = { x: 0, y: 0 };
+      to.forEach((id, i) => {
+        const part = list.filter((t) => t.to === id),
+          amount = part.reduce((a, t) => a + t.amount, 0);
+        positions[id] = {
+          x: vertical ? 130 : tight ? 190 : 260,
+          y: row(i, to.length, 52),
+          side: 'right',
+          note: `${money(amount)}, ${part.length} ${plural(part.length, 'перевод', 'перевода', 'переводов')}`
         };
       });
       return positions;

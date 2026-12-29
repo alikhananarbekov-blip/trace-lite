@@ -259,10 +259,13 @@
       vertical = width < 560,
       positions = Trace.graph.schemeLayout(s, vertical, width);
     const line = s.type === 'chain' || s.type === 'stranger';
-    // Схемам в одну строку хватает низкого поля, тогда таблица шагов видна без прокрутки.
+    // Схемам в одну строку и дроблению до четырёх получателей хватает низкого поля, тогда таблица шагов видна
+    // без прокрутки.
     $('graph-box').classList.toggle(
       'flat',
-      ['splitting', 'cardJump'].includes(s.type) || ((line || s.type === 'piling') && !vertical)
+      s.type === 'cardJump' ||
+        (s.type === 'splitting' && s.accounts.length < 6) ||
+        ((line || s.type === 'piling') && !vertical)
     );
     setHeading(s.title, `${day(steps[0].time)}. ${s.summary}`);
     Trace.graphView.draw({

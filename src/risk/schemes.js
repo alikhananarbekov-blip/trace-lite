@@ -231,9 +231,10 @@
   }
 
   // Много разных людей перевели на один счёт, затем почти всё ушло: одним переводом или несколькими подряд.
-  function findCollectors(index, cfg) {
+  // hold, share и minTotal есть только у сбора от трёх-пяти человек, taken это переводы из уже найденных схем.
+  function findCollectors(index, cfg, taken = []) {
     const found = [],
-      used = new Set();
+      used = new Set(taken);
     for (const acc of index.receivers) {
       const sent = index.sent(acc);
       for (let i = 0; i < sent.length; i++) {
@@ -246,7 +247,12 @@
             .filter((t) => t.time < start && !used.has(t.id));
           const senders = unique(incoming.map((t) => t.from)),
             total = sum(incoming);
-          if (senders.length < cfg.minSenders || sum(outs) < total * cfg.keep || sum(outs) > total * 1.05) continue;
+          if (senders.length < cfg.minSenders || sum(outs) < total * cfg.keep || sum(outs) > total * cfg.over) continue;
+          if (cfg.hold) {
+            const waited = start - incoming[incoming.length - 1].time;
+            if (waited > cfg.hold || total < cfg.minTotal || outs.some((t) => used.has(t.id))) continue;
+            if (total < sum(index.received(acc)) * cfg.share) continue;
+          }
           // Сборщик копит деньги до вывода. Если их тратили по ходу, это обычный активный счёт.
           if (sum(index.sentBetween(acc, incoming[0].time, start).filter((t) => t.time < start)) > total * cfg.maxSpent)
             continue;
@@ -256,7 +262,7 @@
               outs.length >= cfg.maxParts ||
               next.time - start > cfg.partsWindow ||
               next.amount < total * cfg.minPart ||
-              sum(outs) + next.amount > total * 1.05
+              sum(outs) + next.amount > total * cfg.over
             )
               break;
             outs.push(next);
@@ -275,7 +281,9 @@
               .map((t) => t.from)
           );
           const regulars = senders.filter((id) => known.has(id)).length >= senders.length * cfg.calm.regulars;
-          const calm = gift || regulars;
+          const busy = known.size >= senders.length * cfg.calm.busy;
+          const calm = gift || regulars || busy;
+          const part = (t) => (t.amount > total ? 'всех' : `${Math.round((t.amount / total) * 100)}%`);
           const points = (value) => (calm ? Math.min(value, cfg.calm.points) : value),
             away = money(sum(outs)),
             to = unique(outs.map((t) => t.to));
@@ -283,10 +291,13 @@
             ? '. Похоже и на обычный сбор: счёт старый'
             : regulars
               ? '. Похоже и на обычную торговлю: эти люди платили сюда не один раз'
-              : '';
+              : busy
+                ? '. Похоже и на обычную торговлю: в другие дни сюда платят много других людей'
+                : '';
           found.push({
             type: 'collector',
             title: 'Сборщик переводов',
+            few: Boolean(cfg.hold),
             amount: total,
             summary: `${acc} собрал ${money(total)} от ${senders.length} разных людей, затем ${outs.length > 1 ? `за ${outs.length} ${plural(outs.length, 'перевод', 'перевода', 'переводов')} ` : ''}отправил ${away} на ${to.join(', ')}${maybe}.`,
             transactions: [
@@ -300,7 +311,7 @@
                 tx: t,
                 points: points(cfg.cashOutPoints),
                 medium: calm,
-                text: `вывод ${Math.round((t.amount / total) * 100)}% денег, собранных от ${senders.length} разных людей${maybe}`
+                text: `вывод ${part(t)} денег, собранных от ${senders.length} разных людей${maybe}`
               }))
             ],
             accounts: [
@@ -312,13 +323,13 @@
               })),
               {
                 id: acc,
-                points: points(90),
+                points: points(cfg.accountPoints),
                 medium: calm,
                 role: `собрал ${money(total)} от ${senders.length} людей и сразу вывел${maybe}`
               },
               ...to.map((id) => ({
                 id,
-                points: points(74),
+                points: points(cfg.endPoints),
                 medium: calm,
                 role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}`
               }))
@@ -367,6 +378,64 @@
             ]
           });
         }
+      }
+    }
+    return found;
+  }
+
+  // Второй вид дробления: суммы не у круглого порога, но за сутки одним и тем же людям ушло много похожих частей.
+  function findSeries(index, used, { points, window, series: cfg }) {
+    const found = [];
+    for (const acc of index.senders) {
+      const sent = index.sent(acc).filter((t) => t.channel !== 'card' && t.amount >= cfg.minAmount && !used.has(t.id));
+      for (let i = 0; i + cfg.minCount <= sent.length;) {
+        // Берём переводы подряд, пока самый большой не больше самого маленького в полтора раза.
+        const group = [],
+          last = Math.min(sent.length, i + cfg.maxCount);
+        let min = Infinity,
+          max = 0;
+        for (let j = i; j < last && sent[j].time - sent[i].time <= window; j++) {
+          min = Math.min(min, sent[j].amount);
+          max = Math.max(max, sent[j].amount);
+          if (max > min * cfg.spread) break;
+          group.push(sent[j]);
+        }
+        const receivers = unique(group.map((t) => t.to)),
+          n = group.length;
+        if (n < cfg.minCount || n < receivers.length * cfg.perReceiver) {
+          i++;
+          continue;
+        }
+        i += n;
+        const amounts = group.map((t) => t.amount),
+          time = duration(group[n - 1].time - group[0].time),
+          range = `от ${money(Math.min(...amounts))} до ${money(Math.max(...amounts))}`,
+          to =
+            receivers.length === 1
+              ? `на ${receivers[0]}`
+              : `на одни и те же ${receivers.length} ${plural(receivers.length, 'счёт', 'счёта', 'счетов')}`,
+          alike = plural(n, 'похожий перевод', 'похожих перевода', 'похожих переводов'),
+          parts = plural(n, 'похожую часть', 'похожие части', 'похожих частей');
+        found.push({
+          type: 'splitting',
+          title: 'Дробление суммы',
+          series: true,
+          amount: sum(group),
+          summary: `${acc} за ${time} отправил ${n} ${alike} ${range} ${to}, всего ${money(sum(group))}.`,
+          transactions: group.map((t, k) => ({
+            tx: t,
+            points,
+            text: `перевод ${k + 1} из ${n} за ${time}: похожие суммы ${range} ${to}`
+          })),
+          accounts: [
+            { id: acc, points: 78, role: `разбил ${money(sum(group))} на ${n} ${parts}` },
+            ...receivers.map((id) => ({
+              id,
+              points: 72,
+              role: `получил похожими частями ${money(sum(group.filter((t) => t.to === id)))}`
+            }))
+          ]
+        });
       }
     }
     return found;
@@ -956,6 +1025,8 @@
     // Долгие схемы ищем среди переводов, которые не объяснились быстрыми.
     fast.push(...findNetworks(index, idsOf(fast), c.network));
     fast.push(...findPilings(index, idsOf(fast), c.piling));
+    fast.push(...findSeries(index, idsOf(fast), c.splitting));
+    fast.push(...findCollectors(index, { ...c.collector, ...c.collector.few }, idsOf(fast)));
     const slow = findSlow(transactions, index, fast, c.slow);
     // Перевод, который уже получил высокий риск в другой схеме, второй раз не считаем.
     const strong = (h) => !h.medium && h.points >= config.levels.high;

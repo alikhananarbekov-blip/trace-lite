@@ -97,17 +97,35 @@ if (globalThis.Trace?.started) return;
       loop: { points: 78, minHops: 3, maxHops: 10, maxGap: 24 * HOUR, keep: 0.9, minAmount: 20000 },
       // calm: старый счёт, а суммы одинаковые или потрачены картой. Так собирают на подарок, это средний уровень.
       // regulars: хотя бы половина этих людей платила сюда и в другое время. Обманутые платят один раз, а клиенты возвращаются.
+      // busy: других плательщиков у счёта в четыре раза больше, чем в этом сборе. Так бывает у магазина.
+      // few: собрали всего от трёх-пяти человек. Это подозрительно, только если деньги ушли за сутки,
+      // а сбор составил большую часть (share) всего, что счёт получил за весь файл.
       collector: {
         points: 74,
         cashOutPoints: 85,
         minSenders: 6,
         window: 72 * HOUR,
         keep: 0.8,
+        over: 1.05, // вывод может быть чуть больше сбора: на счёте уже что-то лежало
+        accountPoints: 90,
+        endPoints: 74,
         maxParts: 3,
         partsWindow: 6 * HOUR,
         minPart: 0.05,
         maxSpent: 0.2,
-        calm: { points: 45, minAge: 180, sameAmounts: 0.7, regulars: 0.5 }
+        calm: { points: 45, minAge: 180, sameAmounts: 0.7, regulars: 0.5, busy: 4 },
+        few: {
+          points: 70,
+          cashOutPoints: 76,
+          accountPoints: 78,
+          endPoints: 60,
+          minSenders: 3,
+          window: 48 * HOUR,
+          hold: 24 * HOUR,
+          share: 0.6,
+          minTotal: 100000,
+          over: 1.5
+        }
       },
       splitting: {
         points: 76,
@@ -115,7 +133,11 @@ if (globalThis.Trace?.started) return;
         window: 24 * HOUR,
         near: 0.97,
         maxReceivers: 7,
-        limits: [50000, 100000, 200000, 500000, 1000000]
+        limits: [50000, 100000, 200000, 500000, 1000000],
+        // series: суммы не у круглого порога, но похожи (разница до полутора раз), и каждому получателю
+        // в среднем пришло хотя бы полтора перевода. У зарплаты каждый получает один раз.
+        // maxCount: длиннее одну серию не собираем, иначе зарплата на тысячи человек проверялась бы долго.
+        series: { minCount: 6, maxCount: 200, spread: 1.5, perReceiver: 1.5, minAmount: 20000 }
       },
       nightBurst: { points: 76, minCount: 4, window: 30 * MINUTE, fromHour: 23, untilHour: 6, minTotal: 50000 },
       cardJump: { points: 72, carSpeed: 130, planeSpeed: 800, airportHours: 2, unknownGap: HOUR, unknownPoints: 45 },
@@ -734,9 +756,10 @@ if (globalThis.Trace?.started) return;
   }
 
   // Много разных людей перевели на один счёт, затем почти всё ушло: одним переводом или несколькими подряд.
-  function findCollectors(index, cfg) {
+  // hold, share и minTotal есть только у сбора от трёх-пяти человек, taken это переводы из уже найденных схем.
+  function findCollectors(index, cfg, taken = []) {
     const found = [],
-      used = new Set();
+      used = new Set(taken);
     for (const acc of index.receivers) {
       const sent = index.sent(acc);
       for (let i = 0; i < sent.length; i++) {
@@ -749,7 +772,12 @@ if (globalThis.Trace?.started) return;
             .filter((t) => t.time < start && !used.has(t.id));
           const senders = unique(incoming.map((t) => t.from)),
             total = sum(incoming);
-          if (senders.length < cfg.minSenders || sum(outs) < total * cfg.keep || sum(outs) > total * 1.05) continue;
+          if (senders.length < cfg.minSenders || sum(outs) < total * cfg.keep || sum(outs) > total * cfg.over) continue;
+          if (cfg.hold) {
+            const waited = start - incoming[incoming.length - 1].time;
+            if (waited > cfg.hold || total < cfg.minTotal || outs.some((t) => used.has(t.id))) continue;
+            if (total < sum(index.received(acc)) * cfg.share) continue;
+          }
           // Сборщик копит деньги до вывода. Если их тратили по ходу, это обычный активный счёт.
           if (sum(index.sentBetween(acc, incoming[0].time, start).filter((t) => t.time < start)) > total * cfg.maxSpent)
             continue;
@@ -759,7 +787,7 @@ if (globalThis.Trace?.started) return;
               outs.length >= cfg.maxParts ||
               next.time - start > cfg.partsWindow ||
               next.amount < total * cfg.minPart ||
-              sum(outs) + next.amount > total * 1.05
+              sum(outs) + next.amount > total * cfg.over
             )
               break;
             outs.push(next);
@@ -778,7 +806,9 @@ if (globalThis.Trace?.started) return;
               .map((t) => t.from)
           );
           const regulars = senders.filter((id) => known.has(id)).length >= senders.length * cfg.calm.regulars;
-          const calm = gift || regulars;
+          const busy = known.size >= senders.length * cfg.calm.busy;
+          const calm = gift || regulars || busy;
+          const part = (t) => (t.amount > total ? 'всех' : `${Math.round((t.amount / total) * 100)}%`);
           const points = (value) => (calm ? Math.min(value, cfg.calm.points) : value),
             away = money(sum(outs)),
             to = unique(outs.map((t) => t.to));
@@ -786,10 +816,13 @@ if (globalThis.Trace?.started) return;
             ? '. Похоже и на обычный сбор: счёт старый'
             : regulars
               ? '. Похоже и на обычную торговлю: эти люди платили сюда не один раз'
-              : '';
+              : busy
+                ? '. Похоже и на обычную торговлю: в другие дни сюда платят много других людей'
+                : '';
           found.push({
             type: 'collector',
             title: 'Сборщик переводов',
+            few: Boolean(cfg.hold),
             amount: total,
             summary: `${acc} собрал ${money(total)} от ${senders.length} разных людей, затем ${outs.length > 1 ? `за ${outs.length} ${plural(outs.length, 'перевод', 'перевода', 'переводов')} ` : ''}отправил ${away} на ${to.join(', ')}${maybe}.`,
             transactions: [
@@ -803,7 +836,7 @@ if (globalThis.Trace?.started) return;
                 tx: t,
                 points: points(cfg.cashOutPoints),
                 medium: calm,
-                text: `вывод ${Math.round((t.amount / total) * 100)}% денег, собранных от ${senders.length} разных людей${maybe}`
+                text: `вывод ${part(t)} денег, собранных от ${senders.length} разных людей${maybe}`
               }))
             ],
             accounts: [
@@ -815,13 +848,13 @@ if (globalThis.Trace?.started) return;
               })),
               {
                 id: acc,
-                points: points(90),
+                points: points(cfg.accountPoints),
                 medium: calm,
                 role: `собрал ${money(total)} от ${senders.length} людей и сразу вывел${maybe}`
               },
               ...to.map((id) => ({
                 id,
-                points: points(74),
+                points: points(cfg.endPoints),
                 medium: calm,
                 role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}`
               }))
@@ -870,6 +903,64 @@ if (globalThis.Trace?.started) return;
             ]
           });
         }
+      }
+    }
+    return found;
+  }
+
+  // Второй вид дробления: суммы не у круглого порога, но за сутки одним и тем же людям ушло много похожих частей.
+  function findSeries(index, used, { points, window, series: cfg }) {
+    const found = [];
+    for (const acc of index.senders) {
+      const sent = index.sent(acc).filter((t) => t.channel !== 'card' && t.amount >= cfg.minAmount && !used.has(t.id));
+      for (let i = 0; i + cfg.minCount <= sent.length;) {
+        // Берём переводы подряд, пока самый большой не больше самого маленького в полтора раза.
+        const group = [],
+          last = Math.min(sent.length, i + cfg.maxCount);
+        let min = Infinity,
+          max = 0;
+        for (let j = i; j < last && sent[j].time - sent[i].time <= window; j++) {
+          min = Math.min(min, sent[j].amount);
+          max = Math.max(max, sent[j].amount);
+          if (max > min * cfg.spread) break;
+          group.push(sent[j]);
+        }
+        const receivers = unique(group.map((t) => t.to)),
+          n = group.length;
+        if (n < cfg.minCount || n < receivers.length * cfg.perReceiver) {
+          i++;
+          continue;
+        }
+        i += n;
+        const amounts = group.map((t) => t.amount),
+          time = duration(group[n - 1].time - group[0].time),
+          range = `от ${money(Math.min(...amounts))} до ${money(Math.max(...amounts))}`,
+          to =
+            receivers.length === 1
+              ? `на ${receivers[0]}`
+              : `на одни и те же ${receivers.length} ${plural(receivers.length, 'счёт', 'счёта', 'счетов')}`,
+          alike = plural(n, 'похожий перевод', 'похожих перевода', 'похожих переводов'),
+          parts = plural(n, 'похожую часть', 'похожие части', 'похожих частей');
+        found.push({
+          type: 'splitting',
+          title: 'Дробление суммы',
+          series: true,
+          amount: sum(group),
+          summary: `${acc} за ${time} отправил ${n} ${alike} ${range} ${to}, всего ${money(sum(group))}.`,
+          transactions: group.map((t, k) => ({
+            tx: t,
+            points,
+            text: `перевод ${k + 1} из ${n} за ${time}: похожие суммы ${range} ${to}`
+          })),
+          accounts: [
+            { id: acc, points: 78, role: `разбил ${money(sum(group))} на ${n} ${parts}` },
+            ...receivers.map((id) => ({
+              id,
+              points: 72,
+              role: `получил похожими частями ${money(sum(group.filter((t) => t.to === id)))}`
+            }))
+          ]
+        });
       }
     }
     return found;
@@ -1459,6 +1550,8 @@ if (globalThis.Trace?.started) return;
     // Долгие схемы ищем среди переводов, которые не объяснились быстрыми.
     fast.push(...findNetworks(index, idsOf(fast), c.network));
     fast.push(...findPilings(index, idsOf(fast), c.piling));
+    fast.push(...findSeries(index, idsOf(fast), c.splitting));
+    fast.push(...findCollectors(index, { ...c.collector, ...c.collector.few }, idsOf(fast)));
     const slow = findSlow(transactions, index, fast, c.slow);
     // Перевод, который уже получил высокий риск в другой схеме, второй раз не считаем.
     const strong = (h) => !h.medium && h.points >= config.levels.high;
@@ -1860,9 +1953,14 @@ if (globalThis.Trace?.started) return;
         ['эти люди платили сюда и раньше', earlier(incoming, 20, (tx) => tx.amount)]
       ];
     },
-    splitting: (list) => [
+    // Шесть похожих сумм подозрительны и вдали от порога, поэтому при длинной серии суммы делаем разными.
+    splitting: (list, scheme) => [
       ['переводы шли раз в неделю', wait(list, 7)],
-      ['суммы были заметно меньше порога', scale(list, () => 0.8)]
+      scheme.series
+        ? ['суммы отличались в несколько раз', scale(list, (i) => (i % 2 ? 0.2 : 1))]
+        : list.length < Trace.config.schemes.splitting.series.minCount
+          ? ['суммы были заметно меньше порога', scale(list, () => 0.8)]
+          : ['суммы были разными и заметно меньше порога', scale(list, (i) => (i % 2 ? 0.4 : 0.8))]
     ],
     nightBurst: (list) => [
       ['это было днём', edit(list, (tx) => ({ time: tx.time + DAY / 2 }))],
@@ -2032,10 +2130,15 @@ if (globalThis.Trace?.started) return;
     about: 'Деньги за несколько дней проходят через счета, где почти нет других переводов.',
     honest: 'знакомые могли по очереди вернуть друг другу долг'
   };
+  // series и few: второй вид дробления и сбор от трёх-пяти человек. Советы те же, описание своё.
+  ADVICE.series = { about: 'Вместо одной крупной суммы идёт много переводов подряд.' };
+  ADVICE.few = { about: 'Несколько людей переводят на один счёт, и почти сразу всё уходит дальше.' };
   Trace.advice = ADVICE;
   Trace.adviceOf = (scheme) => ({
     ...ADVICE[scheme.type],
-    ...(scheme.slow && scheme.type === 'chain' ? ADVICE.slowChain : {})
+    ...(scheme.slow && scheme.type === 'chain' ? ADVICE.slowChain : {}),
+    ...(scheme.series ? ADVICE.series : {}),
+    ...(scheme.few ? ADVICE.few : {})
   });
 
   // Много людей прислали одинаковую сумму, а деньги остались на счёте. Так собирают на подарок или поездку.
@@ -2640,7 +2743,7 @@ if (globalThis.Trace?.started) return;
   // plain: переводы с этого счёта идут слишком тесно, поэтому суммы на линиях не пишем, они есть в таблице шагов.
   // width: ширина поля. Чем оно уже, тем ближе стоят счета, иначе граф сжимается и подписи становятся мелкими.
   function schemeLayout(scheme, vertical = false, width = 1000) {
-    const { money, stamp, manyDays } = Trace.helpers;
+    const { money, stamp, manyDays, plural } = Trace.helpers;
     const list = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time);
     // без служебных полей: счёт могут звать и constructor
     const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))],
@@ -2705,6 +2808,23 @@ if (globalThis.Trace?.started) return;
           y: row(i, list.length, 52),
           side: 'right',
           note: `${money(t.amount)}, ${stamp(t.time, scheme.type === 'spread' && manyDays(list))}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}`
+        };
+      });
+      return positions;
+    }
+    // Дробление на несколько счетов: у каждого получателя написано, сколько пришло и за сколько переводов.
+    if (scheme.type === 'splitting' && ids.length > 2) {
+      const from = list[0].from,
+        to = ids.filter((id) => id !== from);
+      positions[from] = { x: 0, y: 0 };
+      to.forEach((id, i) => {
+        const part = list.filter((t) => t.to === id),
+          amount = part.reduce((a, t) => a + t.amount, 0);
+        positions[id] = {
+          x: vertical ? 130 : tight ? 190 : 260,
+          y: row(i, to.length, 52),
+          side: 'right',
+          note: `${money(amount)}, ${part.length} ${plural(part.length, 'перевод', 'перевода', 'переводов')}`
         };
       });
       return positions;
@@ -3862,6 +3982,13 @@ if (globalThis.Trace?.started) return;
   const caption = (x, y, tx, extra = '', dated = false) =>
     `<text x="${x}" y="${y}" text-anchor="middle"><tspan class="sum">${money(tx.amount)}</tspan> <tspan class="time" dx="4">${stamp(tx.time, dated)}${extra}</tspan></text>`;
 
+  // Счетов в столбце несколько, и параллельным линиям тесно: переводы одной пары идут одной линией.
+  const together = (x, y, group) => {
+    const n = group.length,
+      amount = group.reduce((a, t) => a + t.amount, 0);
+    return `<text x="${x}" y="${y}" text-anchor="middle"><tspan class="sum">${money(amount)}</tspan> <tspan class="time" dx="4">${n} ${plural(n, 'перевод', 'перевода', 'переводов')}</tspan></text>`;
+  };
+
   function horizontal(scheme, list, columns, level, width) {
     const k = 1,
       side = 14 * k,
@@ -3897,7 +4024,7 @@ if (globalThis.Trace?.started) return;
         a = place.get(t.from),
         b = place.get(t.to);
       if (!a || !b) continue;
-      if (group.length > 1) {
+      if (group.length > 1 && a.size === 1 && b.size === 1) {
         // Несколько переводов между одной парой счетов идут рядом, как пути на пересадке.
         wide = group.length;
         group.forEach((_, i) => {
@@ -3930,7 +4057,10 @@ if (globalThis.Trace?.started) return;
           : `<path d="M${a.x} ${a.y}H${to}L${b.x - bend} ${b.y}H${b.x}"/>`;
       const x = d ? (from + to) / 2 : (a.x + b.x) / 2;
       marks += arrow(x, y, 0, k);
-      labels += caption(x, y - 14 * k, t, scheme.type === 'cardJump' ? `, ${esc(t.city)}` : '', dated);
+      labels +=
+        group.length > 1
+          ? together(x, y - 14 * k, group)
+          : caption(x, y - 14 * k, t, scheme.type === 'cardJump' ? `, ${esc(t.city)}` : '', dated);
     }
     let stations = '';
     for (const [id, p] of place) {
@@ -5350,10 +5480,13 @@ if (globalThis.Trace?.started) return;
       vertical = width < 560,
       positions = Trace.graph.schemeLayout(s, vertical, width);
     const line = s.type === 'chain' || s.type === 'stranger';
-    // Схемам в одну строку хватает низкого поля, тогда таблица шагов видна без прокрутки.
+    // Схемам в одну строку и дроблению до четырёх получателей хватает низкого поля, тогда таблица шагов видна
+    // без прокрутки.
     $('graph-box').classList.toggle(
       'flat',
-      ['splitting', 'cardJump'].includes(s.type) || ((line || s.type === 'piling') && !vertical)
+      s.type === 'cardJump' ||
+        (s.type === 'splitting' && s.accounts.length < 6) ||
+        ((line || s.type === 'piling') && !vertical)
     );
     setHeading(s.title, `${day(steps[0].time)}. ${s.summary}`);
     Trace.graphView.draw({
@@ -6064,6 +6197,12 @@ if (globalThis.Trace?.started) return;
     slow: 'Возможная схема'
   };
 
+  // У двух схем есть второй случай, его описываем в той же строке.
+  const MORE = {
+    splitting: ' Второй случай: за сутки одним и тем же людям уходит шесть и больше похожих сумм.',
+    collector: ' Хватит и трёх человек, если деньги ушли за сутки, а других поступлений на счёт почти не было.'
+  };
+
   const share = (v) => (v === null ? 'нет данных' : `${number.format(v)}%`);
   const HEAD =
     '<th class="num">Верных среди отмеченных (precision)</th><th class="num">Найдено из всех (recall)</th><th class="num">Пропущено</th><th class="num">Отмечено зря</th>';
@@ -6095,7 +6234,7 @@ if (globalThis.Trace?.started) return;
     $('method-schemes').innerHTML = schemes
       .map(
         ([key, s]) =>
-          `<tr><td class="nowrap"><b>${NAMES[key]}</b></td><td>${esc(Trace.advice[key].about)}</td><td class="num">${s.points}</td></tr>`
+          `<tr><td class="nowrap"><b>${NAMES[key]}</b></td><td>${esc(Trace.advice[key].about + (MORE[key] ?? ''))}</td><td class="num">${s.points}</td></tr>`
       )
       .join('');
     const e = Trace.evaluation;
@@ -6120,7 +6259,12 @@ if (globalThis.Trace?.started) return;
       <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">До долгих схем</th><th class="num">Сейчас</th></tr></thead><tbody>
         <tr><td><b>Найдено в 15 новых случаях</b></td><td class="num">14 из 785</td><td class="num">457 из 785</td></tr>
         <tr><td>Верных среди всех отмеченных</td><td class="num">2,3%</td><td class="num">61,8%</td></tr></tbody></table></div>
-      <p class="muted">Схемы через заграничные платежи программа не видит: из 152 таких операций нашлась одна, потому что в файле нет страны и назначения платежа.</p>`;
+      <p class="muted">Схемы через заграничные платежи программа не видит: из 152 таких операций нашлась одна, потому что в файле нет страны и назначения платежа.</p>
+      <p>Второй чужой набор: миллион вымышленных операций и 2075 счетов-посредников. По одной половине мы добавили два случая: много похожих сумм за сутки и быстрый сбор от трёх человек. Другую половину оставили для проверки.</p>
+      <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">Было</th><th class="num">Сейчас</th></tr></thead><tbody>
+        <tr><td><b>Найдено посредников</b></td><td class="num">354 из 877</td><td class="num">641 из 877</td></tr>
+        <tr><td>Верных среди всех отмеченных</td><td class="num">91,2%</td><td class="num">98,5%</td></tr></tbody></table></div>
+      <p class="muted">Из 236 пропущенных 210 связаны только общим телефоном, а таких данных в файле нет. Крупные переводы незнакомцам здесь не считали: на этом наборе они почти всегда ложная тревога.</p>`;
     const c = Trace.config.crypto;
     $('method-crypto').innerHTML =
       `<p>Номера счёта в крипто-файле нет, поэтому программа ищет совпадение: на счёт пришли деньги, и не позже чем через ${c.window / 3600000} часа на кошельке появилось от ${number.format(c.keep * 100)}% этой суммы. Связь показывается, если случайно она нашлась бы не чаще чем в ${number.format(c.maxChance * 100)}% случаев. На оценку риска она не влияет.</p>

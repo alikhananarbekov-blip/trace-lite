@@ -338,7 +338,7 @@ kbd + kbd { margin-left: 0; }
 .method h2 { margin: 48px 0 12px; } .method h2[id] { scroll-margin-top: 56px; }
 .method-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 16px; } .method .method-head h2 { margin: 0; }
 .method p, .method li { max-width: 44em; } .method .table-wrap { margin-top: 16px; border: 1px solid var(--hair); border-radius: 16px; box-shadow: none; }
-.method .table-wrap + .muted { margin-top: 12px; } .method h3 { margin: 24px 0 8px; } .method ul:not(.bars) { padding-left: 20px; }
+.method .table-wrap + .muted { margin-top: 12px; } .method .muted + p { margin-top: 24px; } .method h3 { margin: 24px 0 8px; } .method ul:not(.bars) { padding-left: 20px; }
 .compare th { white-space: normal; vertical-align: bottom; }
 .bars { max-width: 640px; margin: 0 0 12px; padding: 0; list-style: none; }
 .bars li { display: grid; grid-template-columns: 184px 1fr 64px; align-items: center; gap: 12px; padding: 4px 0; }
@@ -392,6 +392,7 @@ kbd + kbd { margin-left: 0; }
   #tabs a { flex-direction: column; justify-content: center; gap: 2px; padding: 6px 4px; border-radius: 18px; font-size: 12px; line-height: 16px; } #tabs a[data-tab=method], #tabs .long { display: none; }
   .page-head { padding: 8px 4px 16px; }
   .box, .hero, .example, .method { padding: 20px; }
+  .compare :is(th, td) { padding-inline: 8px; font-size: 14px; } .compare :is(th, td):first-child { padding-left: 14px; } .compare :is(th, td):last-child { padding-right: 14px; }
   .start, .split, .graph-layout, .ai-page { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .ai-page aside { position: static; } #ai-list { max-height: 156px; } #ai-main .ai:not(.open) > .button { width: 100%; }
   .hero h1 { font-size: 40px; line-height: 44px; } .hero > p { margin-top: 16px; font-size: 16px; line-height: 24px; } .hero .row { margin-top: 24px; } .hero .button { width: 100%; } .hero dl { margin-top: 24px; gap: 12px 24px; } .hero dd { font-size: 24px; line-height: 32px; }
