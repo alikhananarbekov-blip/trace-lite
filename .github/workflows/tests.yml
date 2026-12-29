@@ -1,0 +1,26 @@
+# После каждого изменения GitHub сам проверяет проект на чистом компьютере.
+name: Тесты
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Тесты и пересчёт results.csv
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Тесты
+        run: npm test
+      - name: Пересчитать results.csv и сравнить с сохранённым
+        run: |
+          npm run results
+          git diff --exit-code -- results.csv

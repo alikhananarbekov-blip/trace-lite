@@ -53,6 +53,8 @@ npm run evaluate
 npm test
 ```
 
+После каждого изменения GitHub сам запускает тесты на чистом компьютере и проверяет, что `results.csv` пересчитывается без отличий. Итог виден на вкладке [Actions](https://github.com/alikhananarbekov-blip/trace-lite/actions).
+
 ## Как проверить за пять минут
 
 | Что проверить | Где посмотреть |
