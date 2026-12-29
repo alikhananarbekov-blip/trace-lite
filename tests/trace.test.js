@@ -169,6 +169,35 @@ test('круг, раздача со сбором, дробление и ночн
 
 const onDay = (d, ...rest) => row(...rest).replace('2026-01-10', `2026-01-${String(d).padStart(2, '0')}`);
 
+test('схемы с запасом: потеря 27% на шаге, раздача на два счёта, четыре ночных перевода за 28 минут', () => {
+  const chain = (b, c) =>
+    types(run(row('10:00', 'A', 'B', 300000), row('11:00', 'B', 'C', b), row('12:00', 'C', 'D', c)));
+  assert.deepEqual(chain(219000, 160000), ['chain']);
+  assert.ok(!chain(180000, 108000).includes('chain'), 'потеря 40% это уже не та же сумма');
+  const two = (last) =>
+    types(
+      run(
+        row('10:00', 'S', 'M1', 195000),
+        row('10:05', 'S', 'M2', 190000),
+        row('12:30', 'M1', 'K', 185000),
+        row('12:35', 'M2', last, 182000)
+      )
+    );
+  assert.deepEqual(two('K'), ['scatter']);
+  assert.ok(!two('L').includes('scatter'), 'деньги ушли на разные счета');
+  const night = (last) =>
+    types(
+      run(
+        row('02:00', 'A', 'B', 40000),
+        row('02:09', 'A', 'C', 41000),
+        row('02:18', 'A', 'D', 42000),
+        row(last, 'A', 'E', 43000)
+      )
+    );
+  assert.deepEqual(night('02:28'), ['nightBurst']);
+  assert.ok(!night('02:40').includes('nightBurst'));
+});
+
 test('переводы через посредников: сборщик за неделю найден, магазин с многими покупателями нет', () => {
   // Каждый посредник получает деньги от нового человека и через два часа передаёт их на S.
   const passes = ['B', 'C', 'D', 'B', 'C', 'D'].flatMap((middle, i) => [

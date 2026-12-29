@@ -5,8 +5,8 @@
   "rules": {
     "precision": 98.5,
     "recall": 96.3,
-    "found": 4063,
-    "missed": 158,
+    "found": 4064,
+    "missed": 157,
     "falseAlarm": 63
   },
   "model": {
@@ -14,7 +14,7 @@
     "recall": 57.3,
     "found": 2419,
     "missed": 1802,
-    "falseAlarm": 1707
+    "falseAlarm": 1708
   },
   "crypto": {
     "precision": 90.8,
@@ -26,8 +26,8 @@
   "schemes": {
     "nightBurst": {
       "total": 605,
-      "found": 604,
-      "recall": 99.8
+      "found": 605,
+      "recall": 100
     },
     "splitting": {
       "total": 538,

@@ -8,8 +8,8 @@
 
     // Схемы: картина из нескольких операций. Только схема может поднять оценку до 70 и выше.
     schemes: {
-      chain: { points: 80, minHops: 3, maxGap: 2 * HOUR, keep: 0.8, minAmount: 20000 },
-      scatter: { points: 80, minMiddle: 3, maxGap: 2 * HOUR, window: 6 * HOUR, keep: 0.8, minAmount: 20000 },
+      chain: { points: 80, minHops: 3, maxGap: 2 * HOUR, keep: 0.7, minAmount: 20000 },
+      scatter: { points: 80, minMiddle: 2, maxGap: 3 * HOUR, window: 6 * HOUR, keep: 0.7, minAmount: 20000 },
       loop: { points: 78, minHops: 3, maxHops: 6, maxGap: 24 * HOUR, keep: 0.9, minAmount: 20000 },
       // calm: старый счёт, а суммы одинаковые или потрачены картой. Так собирают на подарок, это средний уровень.
       // regulars: хотя бы половина этих людей платила сюда и в другое время. Обманутые платят один раз, а клиенты возвращаются.
@@ -33,7 +33,7 @@
         maxReceivers: 7,
         limits: [50000, 100000, 200000, 500000, 1000000]
       },
-      nightBurst: { points: 76, minCount: 4, window: 20 * MINUTE, fromHour: 23, untilHour: 6, minTotal: 50000 },
+      nightBurst: { points: 76, minCount: 4, window: 30 * MINUTE, fromHour: 23, untilHour: 6, minTotal: 50000 },
       cardJump: { points: 72, carSpeed: 130, planeSpeed: 800, airportHours: 2, unknownGap: HOUR, unknownPoints: 45 },
       // Один перевод, но в нём сошлись три факта. popular: получателю платят многие, это похоже на магазин.
       stranger: { points: 70, minAmount: 100000, times: 10, minHistory: 3, popular: 10 },

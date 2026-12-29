@@ -71,7 +71,7 @@
       <p>Свои данные слишком удобны для своих правил. Поэтому мы взяли открытый искусственный набор Aletheon, 397 624 операции. На 10 случаях отмывания настраивали долгие схемы, остальные 15 оставили для проверки.</p>
       <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">До долгих схем</th><th class="num">Сейчас</th></tr></thead><tbody>
         <tr><td><b>Найдено в 15 новых случаях</b></td><td class="num">14 из 785</td><td class="num">457 из 785</td></tr>
-        <tr><td>Верных среди всех отмеченных</td><td class="num">2,3%</td><td class="num">61,9%</td></tr></tbody></table></div>
+        <tr><td>Верных среди всех отмеченных</td><td class="num">2,3%</td><td class="num">61,8%</td></tr></tbody></table></div>
       <p class="muted">Схемы через заграничные платежи программа не видит: из 152 таких операций нашлась одна, потому что в файле нет страны и назначения платежа.</p>`;
     const c = Trace.config.crypto;
     $('method-crypto').innerHTML =
