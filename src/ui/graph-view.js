@@ -13,13 +13,21 @@
   const palette = () => Object.fromEntries(Object.keys(LIGHT).map((name) => [name, Trace.ui.color(name)]));
   const { money, stamp } = Trace.helpers;
   const box = document.getElementById('graph-box');
-  let view = null, steps = [], run = 0, entering = 0;
-  let last = null, shown = null, waiting = [], tries = 0, timer = 0;
+  let view = null,
+    steps = [],
+    run = 0,
+    entering = 0;
+  let last = null,
+    shown = null,
+    waiting = [],
+    tries = 0,
+    timer = 0;
 
   // Библиотека графа большая, поэтому загружается после первого экрана. Зависшую загрузку повторяем.
   function loadLibrary() {
     if (window.cytoscape || timer) return;
-    const script = document.createElement('script'), attempt = ++tries;
+    const script = document.createElement('script'),
+      attempt = ++tries;
     const next = () => {
       if (attempt !== tries || window.cytoscape) return;
       clearTimeout(timer);
@@ -28,12 +36,14 @@
       else if (last) box.textContent = 'Граф не загрузился. Проверьте интернет и обновите страницу.';
     };
     script.src = `vendor/cytoscape.min.js${attempt > 1 ? `?again=${attempt}` : ''}`;
-    script.onload = ready; script.onerror = next;
+    script.onload = ready;
+    script.onerror = next;
     timer = setTimeout(next, 8000 * attempt);
     document.head.append(script);
   }
   function ready() {
-    clearTimeout(timer); timer = 0;
+    clearTimeout(timer);
+    timer = 0;
     if (view || !last) return;
     render(last);
     if (shown !== null) showStep(shown);
@@ -84,8 +94,14 @@
         'border-width': 5
       }
     },
-    { selector: 'node.beside', style: { 'text-halign': 'right', 'text-valign': 'center', 'text-margin-x': 10, 'text-margin-y': 1 } },
-    { selector: 'node.wallet', style: { shape: 'round-rectangle', 'border-color': c.ink, width: 20, height: 20, 'border-width': 5 } },
+    {
+      selector: 'node.beside',
+      style: { 'text-halign': 'right', 'text-valign': 'center', 'text-margin-x': 10, 'text-margin-y': 1 }
+    },
+    {
+      selector: 'node.wallet',
+      style: { shape: 'round-rectangle', 'border-color': c.ink, width: 20, height: 20, 'border-width': 5 }
+    },
     ...['high', 'medium'].map((level) => ({ selector: `node.${level}`, style: { 'border-color': c[level] } })),
     { selector: 'node.focus', style: { 'background-color': c.ink, 'font-weight': 700 } },
     {
@@ -127,29 +143,41 @@
         'z-index': 99,
         events: 'no'
       }
-    },
+    }
   ];
 
   function fit() {
     view.fit(undefined, 28);
-    if (view.zoom() > 1.25) { view.zoom(1.25); view.center(); }
+    if (view.zoom() > 1.25) {
+      view.zoom(1.25);
+      view.center();
+    }
   }
 
   // labelAt: где стоит подпись перевода. above для цепочки в строку, right для цепочки столбиком.
   function draw(data) {
     run++;
-    last = data; shown = null;
-    if (window.cytoscape) { render(data); return; }
+    last = data;
+    shown = null;
+    if (window.cytoscape) {
+      render(data);
+      return;
+    }
     box.classList.add('loading');
     box.textContent = 'Граф загружается…';
     loadLibrary();
   }
 
   function render({ nodes, edges, positions, focus, labels, labelAt = '', dated = false, onSelect }) {
-    if (box.classList.contains('loading')) { box.classList.remove('loading'); box.textContent = ''; }
-    clearTimeout(entering); entering = 0;
+    if (box.classList.contains('loading')) {
+      box.classList.remove('loading');
+      box.textContent = '';
+    }
+    clearTimeout(entering);
+    entering = 0;
     view?.destroy();
-    const place = positions ?? Object.create(null), high = Trace.config.levels.high;
+    const place = positions ?? Object.create(null),
+      high = Trace.config.levels.high;
     view = cytoscape({
       container: box,
       elements: [
@@ -161,32 +189,55 @@
             classes: `${n.id === focus ? 'focus ' : ''}${n.wallet ? 'wallet ' : `${Trace.levelOf(n.score)} `}${p?.side ?? ''}`
           };
         }),
-        ...edges.map((e) => ({ data: {
-          id: e.id, source: e.from, target: e.to, width: e.main ? 8 : e.score < high ? 2.5 : edges.length > 7 ? 4 : 6,
-          label: labels && !place[e.from]?.note && !place[e.to]?.note && !place[e.from]?.plain
-            ? `${money(e.amount)}\n${e.count > 1 ? `операций: ${e.count}` : stamp(e.first, dated)}`
-            : '',
-        }, classes: e.crypto ? `crypto ${e.crypto}` : `${labelAt}${e.score >= high ? ' hot' : ''}` })),
+        ...edges.map((e) => ({
+          data: {
+            id: e.id,
+            source: e.from,
+            target: e.to,
+            width: e.main ? 8 : e.score < high ? 2.5 : edges.length > 7 ? 4 : 6,
+            label:
+              labels && !place[e.from]?.note && !place[e.to]?.note && !place[e.from]?.plain
+                ? `${money(e.amount)}\n${e.count > 1 ? `операций: ${e.count}` : stamp(e.first, dated)}`
+                : ''
+          },
+          classes: e.crypto ? `crypto ${e.crypto}` : `${labelAt}${e.score >= high ? ' hot' : ''}`
+        }))
       ],
       style: styles(palette()),
       layout: positions
         ? { name: 'preset' }
-        : { name: 'concentric', concentric: (n) => 3 - n.data('depth'), levelWidth: () => 1, minNodeSpacing: labels ? 120 : 34 },
-      minZoom: 0.2, maxZoom: 2.5, userZoomingEnabled: !positions,
+        : {
+            name: 'concentric',
+            concentric: (n) => 3 - n.data('depth'),
+            levelWidth: () => 1,
+            minNodeSpacing: labels ? 120 : 34
+          },
+      minZoom: 0.2,
+      maxZoom: 2.5,
+      userZoomingEnabled: !positions
     });
     fit();
     enter();
     view.on('tap', 'node', (event) => onSelect(event.target.id()));
-    view.on('mouseover', 'node', () => { box.style.cursor = 'pointer'; });
-    view.on('mouseout', 'node', () => { box.style.cursor = ''; });
+    view.on('mouseover', 'node', () => {
+      box.style.cursor = 'pointer';
+    });
+    view.on('mouseout', 'node', () => {
+      box.style.cursor = '';
+    });
   }
 
   // Счета появляются слева направо или сверху вниз, за ними линии.
   function enter() {
     if (Trace.motion.still() || view.nodes().length > 80) return;
-    const box = view.nodes().boundingBox({ includeLabels: false }), tall = box.h > box.w;
-    const at = (n) => (tall ? (n.position('y') - box.y1) / (box.h || 1) : (n.position('x') - box.x1) / (box.w || 1)) * 600;
-    const show = (el, delay) => { el.style('opacity', 0); el.delay(delay).animate({ style: { opacity: 1 } }, { duration: 260 }); };
+    const box = view.nodes().boundingBox({ includeLabels: false }),
+      tall = box.h > box.w;
+    const at = (n) =>
+      (tall ? (n.position('y') - box.y1) / (box.h || 1) : (n.position('x') - box.x1) / (box.w || 1)) * 600;
+    const show = (el, delay) => {
+      el.style('opacity', 0);
+      el.delay(delay).animate({ style: { opacity: 1 } }, { duration: 260 });
+    };
     view.nodes().forEach((n) => show(n, at(n)));
     view.edges().forEach((e) => show(e, Math.max(at(e.source()), at(e.target())) + 160));
     entering = setTimeout(settle, 1200);
@@ -194,14 +245,21 @@
   // Убирает временную прозрачность, даже если появление прервали.
   function settle() {
     if (!entering) return;
-    clearTimeout(entering); entering = 0;
+    clearTimeout(entering);
+    entering = 0;
     view.elements().stop(true).removeStyle('opacity');
   }
 
   // Счёт коротко увеличивается, когда его выбрали или до него дошли деньги.
   function pulse(node) {
     if (Trace.motion.still() || !node.length || node.scratch('pulse')) return;
-    const size = node.width(), done = () => { if (!node.removed()) { node.removeStyle('width height'); node.removeScratch('pulse'); } };
+    const size = node.width(),
+      done = () => {
+        if (!node.removed()) {
+          node.removeStyle('width height');
+          node.removeScratch('pulse');
+        }
+      };
     node.scratch('pulse', true);
     node.animate(
       { style: { width: size * 1.45, height: size * 1.45 } },
@@ -226,30 +284,44 @@
     shown = n;
     if (!view) return;
     settle();
-    const done = steps.slice(0, n), reached = new Set([steps[0]?.from, ...done.flatMap((t) => [t.from, t.to])]);
+    const done = steps.slice(0, n),
+      reached = new Set([steps[0]?.from, ...done.flatMap((t) => [t.from, t.to])]);
     const edges = new Set(done.map((t) => `${t.from}>${t.to}`));
-    view.edges().forEach((e) => { e.toggleClass('waiting', !edges.has(e.id())); });
-    view.nodes().forEach((v) => { v.toggleClass('waiting', !reached.has(v.id())); });
+    view.edges().forEach((e) => {
+      e.toggleClass('waiting', !edges.has(e.id()));
+    });
+    view.nodes().forEach((v) => {
+      v.toggleClass('waiting', !reached.has(v.id()));
+    });
   }
 
-  function stop() { run++; view?.getElementById('money-runner').remove(); }
+  function stop() {
+    run++;
+    view?.getElementById('money-runner').remove();
+  }
 
   // Точка с деньгами проходит по каждой линии. onStep сообщает номер завершённого шага.
   async function play(from, onStep) {
     stop();
-    const mine = run, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const mine = run,
+      still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     showStep(from);
-    if (!view) { await new Promise((go) => waiting.push(go)); if (mine !== run) return false; }
+    if (!view) {
+      await new Promise((go) => waiting.push(go));
+      if (mine !== run) return false;
+    }
     for (let i = from; i < steps.length; i++) {
-      const a = view.getElementById(steps[i].from), b = view.getElementById(steps[i].to);
+      const a = view.getElementById(steps[i].from),
+        b = view.getElementById(steps[i].to);
       a.removeClass('waiting');
       if (still) await new Promise((r) => setTimeout(r, 700));
       else {
         const runner = view.add({ group: 'nodes', data: { id: 'money-runner' }, position: { ...a.position() } });
-        await runner.animation(
-          { position: { ...b.position() } },
-          { duration: steps.length > 7 ? 420 : 800, easing: 'ease-in-out' }
-        )
+        await runner
+          .animation(
+            { position: { ...b.position() } },
+            { duration: steps.length > 7 ? 420 : 800, easing: 'ease-in-out' }
+          )
           .play()
           .promise('completed');
       }
@@ -264,7 +336,9 @@
     return true;
   }
 
-  const setSteps = (list) => { steps = list; };
+  const setSteps = (list) => {
+    steps = list;
+  };
   const repaint = () => view?.style(styles(palette()));
   // Для отчёта граф всегда рисуется светлым.
   const image = () => {
@@ -278,7 +352,12 @@
     repaint();
     return png;
   };
-  new ResizeObserver(() => { if (view && box.clientWidth) { view.resize(); fit(); } }).observe(box);
+  new ResizeObserver(() => {
+    if (view && box.clientWidth) {
+      view.resize();
+      fit();
+    }
+  }).observe(box);
 
   Trace.graphView = { loadLibrary, draw, focus, setSteps, showStep, play, stop, repaint, image };
 })((globalThis.Trace ??= {}));

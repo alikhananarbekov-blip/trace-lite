@@ -6,7 +6,10 @@ const root = path.join(__dirname, '..');
 
 const text = fs.readFileSync(path.join(root, 'data/transactions.csv'), 'utf8');
 const { error, transactions, problems } = Trace.parseCsv(text);
-if (error) { console.error(error); process.exit(1); }
+if (error) {
+  console.error(error);
+  process.exit(1);
+}
 const result = Trace.analyze(transactions);
 fs.writeFileSync(path.join(root, 'results.csv'), Trace.resultsCsv(result.transactions));
 fs.writeFileSync(

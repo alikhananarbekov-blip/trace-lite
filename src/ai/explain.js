@@ -13,7 +13,7 @@
     night: () => 'ночь',
     newReceiver: () => 'новый получатель',
     youngAccount: () => 'новый счёт и крупная сумма',
-    payroll: () => 'похоже на массовые выплаты, например зарплату',
+    payroll: () => 'похоже на массовые выплаты, например зарплату'
   };
 
   // Суммы округляются до трёх значащих цифр: точная сумма вместе со временем могла бы выдать перевод.
@@ -44,9 +44,18 @@
     ];
     const list = wanted.slice(0, config.ai.maxOperations).sort((a, b) => a.time - b.time);
 
-    const accounts = new Map([[id, 'A1']]), operations = new Map(), wallets = new Map();
-    const label = (map, letter, key) => { if (!map.has(key)) map.set(key, `${letter}${map.size + 1}`); return map.get(key); };
-    list.forEach((t) => { label(operations, 'T', t.id); label(accounts, 'A', t.from); label(accounts, 'A', t.to); });
+    const accounts = new Map([[id, 'A1']]),
+      operations = new Map(),
+      wallets = new Map();
+    const label = (map, letter, key) => {
+      if (!map.has(key)) map.set(key, `${letter}${map.size + 1}`);
+      return map.get(key);
+    };
+    list.forEach((t) => {
+      label(operations, 'T', t.id);
+      label(accounts, 'A', t.from);
+      label(accounts, 'A', t.to);
+    });
 
     const lines = [`Счёт A1: оценка риска ${account.score} из 100, ${LEVELS[account.level]}.`];
     const side = (word, total, n) => `${word} ${about(total)} (${count(n, 'операция', 'операции', 'операций')})`;
@@ -64,17 +73,22 @@
 
     if (schemes.length) lines.push('', 'Найденные схемы:');
     for (const s of schemes) {
-      const steps = s.transactions.map((h) => h.tx), role = s.accounts.find((a) => a.id === id);
-      const into = steps.some((t) => t.to === id), out = steps.some((t) => t.from === id);
+      const steps = s.transactions.map((h) => h.tx),
+        role = s.accounts.find((a) => a.id === id);
+      const into = steps.some((t) => t.to === id),
+        out = steps.some((t) => t.from === id);
       // Отправитель в начале схемы мог быть обманут, а при ночной серии и карте в двух городах доступ могли украсть.
       const victim = !out
         ? ''
         : ['nightBurst', 'cardJump'].includes(s.type)
-        ? 'Возможно, доступ к A1 украли у владельца.'
-        : !into && role.points < 60
-        ? 'Владелец A1 мог сам пострадать.'
-        : '';
-      const shown = steps.filter((t) => operations.has(t.id)).sort((a, b) => a.time - b.time).map((t) => operations.get(t.id));
+          ? 'Возможно, доступ к A1 украли у владельца.'
+          : !into && role.points < 60
+            ? 'Владелец A1 мог сам пострадать.'
+            : '';
+      const shown = steps
+        .filter((t) => operations.has(t.id))
+        .sort((a, b) => a.time - b.time)
+        .map((t) => operations.get(t.id));
       lines.push(
         `- ${s.title}. ${Trace.adviceOf(s).about} A1 в этой схеме ${into && out ? 'получает деньги и отправляет дальше' : out ? 'только отправляет' : 'только получает'}, за роль ${role.points} из 100 баллов.${victim ? ` ${victim}` : ''} Всего в схеме ${count(s.accounts.length, 'счёт', 'счёта', 'счетов')}.${shown.length ? ` Операции: ${shown.join(', ')}.` : ''}`
       );
@@ -83,36 +97,46 @@
     if (list.length) lines.push('', 'Операции по порядку, время считается от T1, если не сказано иначе:');
     list.forEach((t, i) => {
       // Откуда взялись деньги: всё, что пришло отправителю за три дня до перевода.
-      const income = list.filter((p) => p.to === t.from && p.time < t.time && t.time - p.time <= 72 * 3600000), from = accounts.get(t.from);
+      const income = list.filter((p) => p.to === t.from && p.time < t.time && t.time - p.time <= 72 * 3600000),
+        from = accounts.get(t.from);
       const share = income.length ? percent(t.amount, sum(income)) : 0;
-      const source = !income.length || share > 105 ? '' : income.length === 1
-        ? ` До этого на ${from} пришла ${operations.get(income[0].id)}, прошло ${duration(t.time - income[0].time)}, ушло ${share}% от неё.`
-        : ` До этого на ${from} ${plural(income.length, 'пришла', 'пришли', 'пришло')} ${count(income.length, 'операция', 'операции', 'операций')} на ${about(sum(income))}, ушло ${share}% этих денег.`;
-      const passed = t.time - list[0].time, step = i ? t.time - list[i - 1].time : 0;
+      const source =
+        !income.length || share > 105
+          ? ''
+          : income.length === 1
+            ? ` До этого на ${from} пришла ${operations.get(income[0].id)}, прошло ${duration(t.time - income[0].time)}, ушло ${share}% от неё.`
+            : ` До этого на ${from} ${plural(income.length, 'пришла', 'пришли', 'пришло')} ${count(income.length, 'операция', 'операции', 'операций')} на ${about(sum(income))}, ушло ${share}% этих денег.`;
+      const passed = t.time - list[0].time,
+        step = i ? t.time - list[i - 1].time : 0;
       // Спустя дни важнее, сколько прошло после соседней операции.
       const when = !i
         ? 'начало'
         : passed > 48 * 3600000 && step < 24 * 3600000
-        ? `через ${duration(step)} после T${i}`
-        : `через ${duration(passed)}`;
+          ? `через ${duration(step)} после T${i}`
+          : `через ${duration(passed)}`;
       const signs = [
         ...new Set(
-          t.details.flatMap((d) => (
+          t.details.flatMap((d) =>
             d.scheme
               ? [result.schemes.find((s) => s.id === d.scheme).title.toLowerCase()]
               : SIGNALS[d.code]
-              ? [SIGNALS[d.code](d.value)]
-              : []
-          ))
+                ? [SIGNALS[d.code](d.value)]
+                : []
+          )
         )
       ];
       lines.push(
         `${operations.get(t.id)}: ${accounts.get(t.from)} → ${accounts.get(t.to)}, ${about(t.amount)}, ${when}, риск ${t.score}.${signs.length ? ` Признаки: ${signs.join(', ')}.` : ''}${source}`
       );
     });
-    if (wanted.length > list.length) lines.push(`Ещё операций, которые не поместились: ${wanted.length - list.length}.`);
+    if (wanted.length > list.length)
+      lines.push(`Ещё операций, которые не поместились: ${wanted.length - list.length}.`);
 
-    if (crypto.length) lines.push('', 'Возможная связь с криптокошельками. Это предположение по сумме и времени, на оценку оно не влияет:');
+    if (crypto.length)
+      lines.push(
+        '',
+        'Возможная связь с криптокошельками. Это предположение по сумме и времени, на оценку оно не влияет:'
+      );
     for (const l of crypto) {
       const from = l.received.map((t) => operations.get(t.id)).filter(Boolean);
       lines.push(
@@ -148,7 +172,8 @@
     properties: {
       summary: text('Главное о счёте, одно или два предложения'),
       facts: {
-        type: 'array', description: 'От двух до четырёх фактов, самый важный первым',
+        type: 'array',
+        description: 'От двух до четырёх фактов, самый важный первым',
         items: {
           type: 'object',
           properties: {
@@ -159,14 +184,16 @@
               items: { type: 'string' }
             }
           },
-          required: ['text', 'operations'], additionalProperties: false,
-        },
+          required: ['text', 'operations'],
+          additionalProperties: false
+        }
       },
       checks: { type: 'array', description: 'Два или три шага: что проверить первым', items: { type: 'string' } },
       honest: text('Как это могло произойти без нарушений, одно предложение'),
-      unknown: text('Чего по этим данным сказать нельзя, одно предложение'),
+      unknown: text('Чего по этим данным сказать нельзя, одно предложение')
     },
-    required: ['summary', 'facts', 'checks', 'honest', 'unknown'], additionalProperties: false,
+    required: ['summary', 'facts', 'checks', 'honest', 'unknown'],
+    additionalProperties: false
   };
 
   Trace.aiRequest = (facts, config = Trace.config) => ({
@@ -177,7 +204,7 @@
     output_config: { effort: config.ai.effort, format: { type: 'json_schema', schema: SCHEMA } },
     // Если защитный фильтр модели откажет, Claude API сам передаст запрос другой модели.
     betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
+    fallbacks: 'default'
   });
 
   // ---------- Проверка ответа ----------
@@ -185,19 +212,25 @@
   const LABEL = /(?<![\p{L}\p{N}_])([AАTТW])(\d+)(?![\p{L}\p{N}_])/gu;
   const latin = { А: 'A', Т: 'T' };
   // Обвинения и советы, которые решают за человека. «Невиновен» и «не виноват» обвинением не считаются.
-  const ACCUSING = new RegExp([
-    'блокир',
-    'блокировк',
-    'заморо[зж]',
-    'замораж',
-    'арест',
-    'конфиск',
-    'приостан[ао]в',
-    'огранич\\p{L}*\\s+(?:доступ|операци|сч[её]т|перевод)',
-    '(?<!не\\s*)винов', 'преступ', 'мошенник(?!ов|ам|ами|ах)',
-  ].join('|'), 'iu');
+  const ACCUSING = new RegExp(
+    [
+      'блокир',
+      'блокировк',
+      'заморо[зж]',
+      'замораж',
+      'арест',
+      'конфиск',
+      'приостан[ао]в',
+      'огранич\\p{L}*\\s+(?:доступ|операци|сч[её]т|перевод)',
+      '(?<!не\\s*)винов',
+      'преступ',
+      'мошенник(?!ов|ам|ами|ах)'
+    ].join('|'),
+    'iu'
+  );
   const NUMBER = /\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g;
-  const COUNTED = /^\s*(?:\p{L}+\s+)?(?:операц|перевод|сч[её]т|раз|шаг|посредник|отправител|получател|людей|человек|кошел|схем)/iu;
+  const COUNTED =
+    /^\s*(?:\p{L}+\s+)?(?:операц|перевод|сч[её]т|раз|шаг|посредник|отправител|получател|людей|человек|кошел|схем)/iu;
 
   const split = (value) => {
     const parts = [];
@@ -227,16 +260,20 @@
 
   // Оставляет только то, что держится на операциях из запроса. Числа, которых там не было, отмечает.
   Trace.aiCheck = function (answer, facts) {
-    const known = new Set(numbers(facts.text).map((n) => n.value)), size = facts.labels.size;
+    const known = new Set(numbers(facts.text).map((n) => n.value)),
+      size = facts.labels.size;
     const fine = (value) =>
-      typeof value === 'string' && value.trim() && !ACCUSING
-        .test(value) && split(value)
-        .every((p) => !p.label || facts.labels.has(p.label));
+      typeof value === 'string' &&
+      value.trim() &&
+      !ACCUSING.test(value) &&
+      split(value).every((p) => !p.label || facts.labels.has(p.label));
     const read = (value) => ({
       parts: split(value.trim()),
       doubts: [
         ...new Set(
-          numbers(value).filter((n) => !known.has(n.value) && !(n.counted && n.amount <= size)).map((n) => n.shown)
+          numbers(value)
+            .filter((n) => !known.has(n.value) && !(n.counted && n.amount <= size))
+            .map((n) => n.shown)
         )
       ]
     });
@@ -246,23 +283,33 @@
       return facts.labels.get(key)?.kind === 'operation' ? key : null;
     };
 
-    const kept = list(answer?.facts).filter((f) => fine(f?.text) && list(f.operations).length && f.operations.every(operation));
-    const checks = list(answer?.checks).filter(fine), single = ['summary', 'honest', 'unknown'].filter((key) => fine(answer?.[key]));
+    const kept = list(answer?.facts).filter(
+      (f) => fine(f?.text) && list(f.operations).length && f.operations.every(operation)
+    );
+    const checks = list(answer?.checks).filter(fine),
+      single = ['summary', 'honest', 'unknown'].filter((key) => fine(answer?.[key]));
     if (!kept.length) return null;
     return {
       ...Object.fromEntries(single.map((key) => [key, read(answer[key])])),
       facts: kept.map((f) => ({ ...read(f.text), operations: [...new Set(f.operations.map(operation))] })),
       checks: checks.map(read),
-      dropped: list(answer.facts).length - kept.length + list(answer.checks).length - checks.length + 3 - single.length,
+      dropped: list(answer.facts).length - kept.length + list(answer.checks).length - checks.length + 3 - single.length
     };
   };
 
   // ---------- Отправка ----------
   // На сервер уходит только текст с метками. Инструкцию для модели сервер добавляет сам.
   Trace.aiExplain = async function (facts, signal, send = fetch) {
-    const { server, timeout } = Trace.config.ai, stop = new AbortController(), cancel = () => stop.abort();
-    let response, body = null, late = false;
-    const timer = setTimeout(() => { late = true; cancel(); }, timeout);
+    const { server, timeout } = Trace.config.ai,
+      stop = new AbortController(),
+      cancel = () => stop.abort();
+    let response,
+      body = null,
+      late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      cancel();
+    }, timeout);
     signal?.addEventListener('abort', cancel);
     if (signal?.aborted) cancel();
     try {
@@ -277,7 +324,10 @@
       if (signal?.aborted) return null;
       if (late) throw new Error('ИИ не ответил вовремя. Попробуйте ещё раз.');
       if (!response) throw new Error('Нет связи с сервером ИИ. Проверьте интернет.');
-    } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); }
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+    }
     if (!response.ok || !body) throw new Error(body?.error ?? 'Сервер ИИ не ответил. Попробуйте ещё раз.');
     const checked = Trace.aiCheck(body.answer, facts);
     if (!checked) throw new Error('Ответ ИИ не прошёл проверку: в нём нет фактов со ссылками на операции.');

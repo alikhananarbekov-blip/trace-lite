@@ -41,24 +41,41 @@
       // и тем же счетам. pause: после двух недель тишины считаем, что это уже другая история.
       // ownShare: доля посредников среди всех, кто платит сборщику. У магазина с тысячами покупателей она мала.
       network: {
-        points: 76, minMiddle: 3, maxGap: 6 * HOUR, keep: 0.8, minAmount: 20000, maxParts: 3, minPart: 0.1,
-        pause: 14 * 24 * HOUR, ownShare: 0.2, exit: 0.7
+        points: 76,
+        minMiddle: 3,
+        maxGap: 6 * HOUR,
+        keep: 0.8,
+        minAmount: 20000,
+        maxParts: 3,
+        minPart: 0.1,
+        pause: 14 * 24 * HOUR,
+        ownShare: 0.2,
+        exit: 0.7
       },
       // Долгая схема: счёт пополняют похожими суммами по несколько раз в день, потом почти всё уходит.
       // spread: самый большой взнос не больше самого маленького в три раза. busyDays: дней, когда взносов было два и больше.
       piling: {
-        points: 74, minCount: 8, window: 21 * 24 * HOUR, spread: 3, busyDays: 3, minAmount: 20000,
-        keep: 0.6, maxParts: 3, partsWindow: 24 * HOUR, minPart: 0.05
+        points: 74,
+        minCount: 8,
+        window: 21 * 24 * HOUR,
+        spread: 3,
+        busyDays: 3,
+        minAmount: 20000,
+        keep: 0.6,
+        maxParts: 3,
+        partsWindow: 24 * HOUR,
+        minPart: 0.05
       },
       // Те же цепочка, раздача и круг, но деньги ждут на счетах днями. За такое время похожие суммы чаще
       // совпадают случайно, поэтому риск только средний. quiet: через посредников цепочки за эти дни прошло
       // не больше чем в полтора раза больше денег, чем в самой цепочке. Без этого почти все находки ложные.
       slow: {
-        points: 60, senderPoints: 45,
+        points: 60,
+        senderPoints: 45,
         chain: { minHops: 3, maxGap: 120 * HOUR, keep: 0.8, minAmount: 50000, quiet: 1.5 },
         scatter: { minMiddle: 3, maxGap: 120 * HOUR, window: 168 * HOUR, keep: 0.8, minAmount: 50000 },
-        loop: { minHops: 3, maxHops: 6, maxGap: 120 * HOUR, keep: 0.8, minAmount: 50000 },
-      },
+        loop: { minHops: 3, maxHops: 6, maxGap: 120 * HOUR, keep: 0.8, minAmount: 50000 }
+      }
     },
 
     // Оценка счёта: самая высокая роль плюс баллы за каждую следующую схему или доля оценки его операции вне схем.
@@ -69,12 +86,22 @@
       cap: 65,
       addToScheme: 0.3, // какая часть одиночных признаков добавляется к баллам схемы
       // Если у счёта меньше трёх других операций, сравниваем с обычной суммой по всему файлу.
-      amount: { min: 30000, minHistory: 3, steps: [[50, 50], [10, 40], [5, 20]], noHistoryTimes: 10, noHistoryPoints: 40 },
+      amount: {
+        min: 30000,
+        minHistory: 3,
+        steps: [
+          [50, 50],
+          [10, 40],
+          [5, 20]
+        ],
+        noHistoryTimes: 10,
+        noHistoryPoints: 40
+      },
       transit: { points: 35, maxGap: HOUR, keep: 0.8, minAmount: 20000 },
       dayBurst: { points: 25, minCount: 4, window: 15 * MINUTE },
       night: { points: 10, untilHour: 6 },
       newReceiver: { points: 8, timesUsual: 3 },
-      youngAccount: { points: 15, days: 30, minAmount: 100000 },
+      youngAccount: { points: 15, days: 30, minAmount: 100000 }
     },
 
     // Связь счетов с крипто-кошельками: совпадение суммы и времени. На оценку риска не влияет.
@@ -84,7 +111,7 @@
       partsWindow: HOUR, // покупка несколькими частями на один кошелёк складывается
       minAmount: 50000,
       maxChance: 0.015, // связь показываем, если случайно она нашлась бы не чаще чем в 1,5% случаев
-      follow: { window: 24 * HOUR, keep: 0.85, maxHops: 4 },
+      follow: { window: 24 * HOUR, keep: 0.85, maxHops: 4 }
     },
 
     // Путь любого перевода: сколько часов деньги считаются теми же, сколько шагов показывать и какую долю суммы
@@ -104,7 +131,7 @@
 
     // Смягчающие признаки: похоже на обычную жизнь.
     calming: {
-      payroll: { points: -15, minReceivers: 8, window: 2 * HOUR, fromHour: 8, toHour: 19, minAge: 180 },
-    },
+      payroll: { points: -15, minReceivers: 8, window: 2 * HOUR, fromHour: 8, toHour: 19, minAge: 180 }
+    }
   };
 })((globalThis.Trace ??= {}));

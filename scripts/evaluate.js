@@ -7,7 +7,10 @@ const makeCrypto = require('./make-crypto.js');
 
 const MONTHS = 40;
 const zero = () => ({ found: 0, missed: 0, falseAlarm: 0 });
-const rules = zero(), model = zero(), crypto = zero(), byScheme = {};
+const rules = zero(),
+  model = zero(),
+  crypto = zero(),
+  byScheme = {};
 let operations = 0;
 
 const count = (stats, flagged, suspicious) => {
@@ -21,20 +24,36 @@ for (let month = 1; month <= MONTHS; month++) {
   operations += data.length;
   // Модели даём столько же попыток, сколько операций отметили правила, иначе сравнение нечестное.
   const limit = result.transactions.filter((t) => t.level === 'high').length;
-  const picked = new Set([...result.transactions].sort((a, b) => b.unusual - a.unusual).slice(0, limit).map((t) => t.id));
+  const picked = new Set(
+    [...result.transactions]
+      .sort((a, b) => b.unusual - a.unusual)
+      .slice(0, limit)
+      .map((t) => t.id)
+  );
   for (const t of result.transactions) {
     count(rules, t.level === 'high', t.scheme !== null);
     count(model, picked.has(t.id), t.scheme !== null);
-    if (t.scheme) { const s = (byScheme[t.scheme] ??= { total: 0, found: 0 }); s.total++; if (t.level === 'high') s.found++; }
+    if (t.scheme) {
+      const s = (byScheme[t.scheme] ??= { total: 0, found: 0 });
+      s.total++;
+      if (t.level === 'high') s.found++;
+    }
   }
   // Крипто-модуль: сколько спрятанных связей счёта с кошельком нашлось.
-  const { transfers, truth } = makeCrypto(result, month), { links } = Trace.crypto.findLinks(result.transactions, transfers);
+  const { transfers, truth } = makeCrypto(result, month),
+    { links } = Trace.crypto.findLinks(result.transactions, transfers);
   const same = (x) => (l) => l.account === x.account && l.wallet === x.wallet;
   truth.forEach((x) => count(crypto, links.some(same(x)), true));
-  links.forEach((l) => { if (!truth.some(same(l))) crypto.falseAlarm++; });
+  links.forEach((l) => {
+    if (!truth.some(same(l))) crypto.falseAlarm++;
+  });
 }
 const percent = (a, b) => Math.round((a / b) * 1000) / 10;
-const summary = (s) => ({ precision: percent(s.found, s.found + s.falseAlarm), recall: percent(s.found, s.found + s.missed), ...s });
+const summary = (s) => ({
+  precision: percent(s.found, s.found + s.falseAlarm),
+  recall: percent(s.found, s.found + s.missed),
+  ...s
+});
 const report = {
   months: MONTHS,
   operations,

@@ -19,21 +19,37 @@
       if (error) showMessage(`${file.name}: ${error}`);
       else if (crypto || Trace.crypto.looksLike(text)) openCrypto(text, file.name);
       else openText(text, file.name);
+    } catch (e) {
+      console.error(e);
+      showMessage('Не получилось прочитать файл. Проверьте, что это CSV.');
     }
-    catch (e) { console.error(e); showMessage('Не получилось прочитать файл. Проверьте, что это CSV.'); }
   }
 
   // Файл остаётся в памяти этой вкладки, чтобы обновление страницы его не сбрасывало.
   // Слишком большой файл не запоминается. Прежний тоже стираем, иначе после обновления открылся бы он.
   function remember(key, name, text) {
-    try { sessionStorage.removeItem(key); sessionStorage.setItem(key, JSON.stringify({ name, text })); } catch { /* места не хватило */ }
+    try {
+      sessionStorage.removeItem(key);
+      sessionStorage.setItem(key, JSON.stringify({ name, text }));
+    } catch {
+      /* места не хватило */
+    }
   }
-  const recall = (key) => { try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; } };
+  const recall = (key) => {
+    try {
+      return JSON.parse(sessionStorage.getItem(key));
+    } catch {
+      return null;
+    }
+  };
 
   function openText(text, name, restored = false) {
     const demo = text === Trace.demoCsv ? overview.demo() : null; // Уже посчитано для первого экрана.
     const parsed = demo?.parsed ?? Trace.parseCsv(text);
-    if (parsed.error) { showMessage(`${name}: ${parsed.error}`); return; }
+    if (parsed.error) {
+      showMessage(`${name}: ${parsed.error}`);
+      return;
+    }
     const p = parsed.problems.length;
     showMessage(p && !restored ? `Пропущено строк с ошибками: ${p}.` : '', true);
     const result = demo?.result ?? Trace.analyze(parsed.transactions);
@@ -45,7 +61,8 @@
       demo: text.replace(/\r/g, '') === Trace.demoCsv.replace(/\r/g, ''),
       problems: parsed.problems,
       groups: Trace.graph.findGroups(result),
-      accounts: new Map(result.accounts.map((a) => [a.id, a])), transactions: new Map(result.transactions.map((t) => [t.id, t])),
+      accounts: new Map(result.accounts.map((a) => [a.id, a])),
+      transactions: new Map(result.transactions.map((t) => [t.id, t])),
       schemes: new Map(result.schemes.map((s) => [s.id, s])),
       dataPage: 0,
       riskPage: 0,
@@ -53,28 +70,43 @@
       caseId: null,
       account: null,
       cases: 'schemes',
-      kind: 'transactions', level: 'all', riskSort: { key: 'score', dir: -1 }, dataSort: { key: 'time', dir: 1 },
+      kind: 'transactions',
+      level: 'all',
+      riskSort: { key: 'score', dir: -1 },
+      dataSort: { key: 'time', dir: 1 }
     });
     state.marks = loadMarks();
     Trace.work.load(marksKey().replace('trace-marks', 'trace-work'));
     Trace.aiView.reset();
     for (const id of ['data-search', 'risk-search', 'account-input']) $(id).value = '';
     $('file-name').textContent = name;
-    $('tabs').hidden = false; $('top-side').hidden = false; $('method-link').hidden = false;
+    $('tabs').hidden = false;
+    $('top-side').hidden = false;
+    $('method-link').hidden = false;
     $('account-list').replaceChildren(...[...state.accounts.keys()].sort().map((id) => new Option('', id)));
     $('month').open = false;
     showMarks();
     if (restored) return;
     remember('trace-file', name, text);
-    try { sessionStorage.removeItem('trace-crypto'); } catch { /* хранилище недоступно */ }
+    try {
+      sessionStorage.removeItem('trace-crypto');
+    } catch {
+      /* хранилище недоступно */
+    }
     go('#overview');
   }
 
   // Второй файл: переводы между крипто-кошельками.
   function openCrypto(text, name, restored = false) {
-    if (!state.result) { showMessage(`${name}: это файл с крипто-переводами. Сначала откройте CSV с банковскими операциями.`); return; }
+    if (!state.result) {
+      showMessage(`${name}: это файл с крипто-переводами. Сначала откройте CSV с банковскими операциями.`);
+      return;
+    }
     const { error, transfers, problems } = Trace.crypto.parse(text);
-    if (error) { showMessage(`${name}: ${error}`); return; }
+    if (error) {
+      showMessage(`${name}: ${error}`);
+      return;
+    }
     if (!restored) {
       showMessage(
         problems.length
@@ -91,15 +123,30 @@
 
   // ---------- Отметки для проверки ----------
   // Число операций и сумма в ключе отличают разные файлы с одинаковым именем.
-  const marksKey = () => `trace-marks:${state.fileName}:${state.result.transactions.length}:${Math.round(state.result.total)}`;
-  function loadMarks() { try { return new Set(JSON.parse(localStorage.getItem(marksKey())) ?? []); } catch { return new Set(); } }
-  function showMarks() { $('marked').hidden = !state.marks.size; $('marked').textContent = `Отмечено: ${number.format(state.marks.size)}`; }
+  const marksKey = () =>
+    `trace-marks:${state.fileName}:${state.result.transactions.length}:${Math.round(state.result.total)}`;
+  function loadMarks() {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(marksKey())) ?? []);
+    } catch {
+      return new Set();
+    }
+  }
+  function showMarks() {
+    $('marked').hidden = !state.marks.size;
+    $('marked').textContent = `Отмечено: ${number.format(state.marks.size)}`;
+  }
   function toggleMark(id) {
     if (!state.marks.delete(id)) state.marks.add(id);
-    try { localStorage.setItem(marksKey(), JSON.stringify([...state.marks])); } catch { /* отметки останутся до закрытия страницы */ }
+    try {
+      localStorage.setItem(marksKey(), JSON.stringify([...state.marks]));
+    } catch {
+      /* отметки останутся до закрытия страницы */
+    }
     showMarks();
     Trace.motion.finish();
-    if (state.view === 'risks') tables.renderRisks(); else investigation.selectAccount(id);
+    if (state.view === 'risks') tables.renderRisks();
+    else investigation.selectAccount(id);
   }
   function showMarked() {
     const own = [...state.marks];
@@ -114,7 +161,10 @@
   }
 
   // ---------- Адреса ----------
-  function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+  function go(hash) {
+    if (location.hash === hash) route();
+    else location.hash = hash;
+  }
 
   function show(view) {
     const changed = state.view !== view;
@@ -130,7 +180,10 @@
       } else a.removeAttribute('aria-current');
     });
     if (view !== 'graph') Trace.graphView.stop();
-    if (changed) { window.scrollTo(0, 0); Trace.motion.arrive($(`panel-${view}`)); }
+    if (changed) {
+      window.scrollTo(0, 0);
+      Trace.motion.arrive($(`panel-${view}`));
+    }
     return changed;
   }
 
@@ -144,28 +197,46 @@
     }[kind];
     if (draw?.[0].has(id)) {
       draw[1](id);
-      if (play) { history.replaceState(history.state, '', link.scheme(id)); investigation.togglePlay(); }
+      if (play) {
+        history.replaceState(history.state, '', link.scheme(id));
+        investigation.togglePlay();
+      }
       return;
     }
     const crypto = kind === 'crypto';
     // Кошелёк в середине пути открывает ту схему, через которую он проходит.
-    const through = crypto && state.crypto?.cases.find((c) => c.links.some((l) => l.wallet === id || l.path.some((t) => t.to === id)));
-    if (through) { Trace.cryptoView.draw(through.id); investigation.selectAccount(id); return; }
+    const through =
+      crypto &&
+      state.crypto?.cases.find((c) => c.links.some((l) => l.wallet === id || l.path.some((t) => t.to === id)));
+    if (through) {
+      Trace.cryptoView.draw(through.id);
+      investigation.selectAccount(id);
+      return;
+    }
     if (crypto && !id && state.crypto?.cases.length) {
       history.replaceState(history.state, '', link.wallet(state.crypto.cases[0].id));
       Trace.cryptoView.draw(state.crypto.cases[0].id);
       return;
     }
-    const first = investigation.firstScheme(), risky = [...state.result.accounts].sort((a, b) => b.score - a.score)[0].id;
+    const first = investigation.firstScheme(),
+      risky = [...state.result.accounts].sort((a, b) => b.score - a.score)[0].id;
     if (!crypto) history.replaceState(history.state, '', first ? link.scheme(first) : link.account(risky));
-    if (first) investigation.drawScheme(first); else investigation.drawAccount(risky);
-    if (crypto) { state.cases = 'crypto'; investigation.renderCases(); }
+    if (first) investigation.drawScheme(first);
+    else investigation.drawAccount(risky);
+    if (crypto) {
+      state.cases = 'crypto';
+      investigation.renderCases();
+    }
   }
 
   function openRisk(id) {
     const kind = state.transactions.has(id) ? 'transactions' : state.accounts.has(id) ? 'accounts' : null;
-    if (!kind) { tables.renderRisks(); return; }
-    if (kind !== state.kind || state.selected !== id) Object.assign(state, { kind, level: 'all', riskSort: { key: 'score', dir: -1 } });
+    if (!kind) {
+      tables.renderRisks();
+      return;
+    }
+    if (kind !== state.kind || state.selected !== id)
+      Object.assign(state, { kind, level: 'all', riskSort: { key: 'score', dir: -1 } });
     $('risk-search').value = '';
     tables.renderRisks(id);
     sheet.open();
@@ -173,14 +244,35 @@
 
   function route() {
     let parts = [];
-    try { parts = location.hash.slice(1).split('/').map(decodeURIComponent); } catch { /* испорченный адрес откроет начало */ }
+    try {
+      parts = location.hash.slice(1).split('/').map(decodeURIComponent);
+    } catch {
+      /* испорченный адрес откроет начало */
+    }
     const [view, a, b, play] = parts;
-    if (!state.result || !VIEWS.includes(view)) { show('start'); overview.renderExample(); Trace.motion.slideMenu(); return; }
+    if (!state.result || !VIEWS.includes(view)) {
+      show('start');
+      overview.renderExample();
+      Trace.motion.slideMenu();
+      return;
+    }
     const changed = show(view);
-    if (view === 'overview') { overview.render(); Trace.motion.countUp('.totals dd, .tiles .risk, .ring b'); }
-    if (view === 'risks') { if (a) openRisk(a); else tables.renderRisks(); }
-    if (view === 'graph') { openGraph(a, b, play === 'play'); if (b) investigation.bringUp(changed); }
-    if (view === 'data') { tables.renderData(); Trace.motion.countUp('#stats dd'); }
+    if (view === 'overview') {
+      overview.render();
+      Trace.motion.countUp('.totals dd, .tiles .risk, .ring b');
+    }
+    if (view === 'risks') {
+      if (a) openRisk(a);
+      else tables.renderRisks();
+    }
+    if (view === 'graph') {
+      openGraph(a, b, play === 'play');
+      if (b) investigation.bringUp(changed);
+    }
+    if (view === 'data') {
+      tables.renderData();
+      Trace.motion.countUp('#stats dd');
+    }
     if (view === 'method') Trace.renderMethod();
     Trace.motion.slideMenu();
   }
@@ -189,8 +281,13 @@
   function setTheme(name) {
     document.documentElement.dataset.theme = name;
     $('theme-name').textContent = name === 'dark' ? 'Светлая тема' : 'Тёмная тема';
-    try { localStorage.setItem('trace-theme', name); } catch { /* тема останется до закрытия страницы */ }
-    Trace.graphView.repaint(); Trace.monthMap.repaint();
+    try {
+      localStorage.setItem('trace-theme', name);
+    } catch {
+      /* тема останется до закрытия страницы */
+    }
+    Trace.graphView.repaint();
+    Trace.monthMap.repaint();
   }
 
   // Можно ввести номер целиком в любом регистре или только цифры: 137 найдёт ACC0137. Номер операции открывает её путь.
@@ -227,7 +324,8 @@
     'demo-crypto': () => openCrypto(Trace.demoCrypto, 'crypto-demo.csv'),
     'download-results': () => download('results.csv', Trace.resultsCsv(state.result.transactions)),
     'close-message': () => showMessage(''),
-    theme: (b) => Trace.motion.reveal(b, () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')),
+    theme: (b) =>
+      Trace.motion.reveal(b, () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')),
     'show-level': (b) => {
       Object.assign(state, {
         kind: b.dataset.of,
@@ -247,7 +345,12 @@
       tables.renderData();
       $('data-table').scrollIntoView({ block: 'start' });
     },
-    'risk-page': (b) => { state.riskPage += Number(b.dataset.step); state.selected = null; tables.renderRisks(); window.scrollTo(0, 0); },
+    'risk-page': (b) => {
+      state.riskPage += Number(b.dataset.step);
+      state.selected = null;
+      tables.renderRisks();
+      window.scrollTo(0, 0);
+    },
     'sort-risk': (b) => {
       Trace.motion.finish();
       state.riskSort = nextSort(state.riskSort, b.dataset.key);
@@ -271,12 +374,15 @@
     'print-file': () => Trace.report.printFile(),
     mark: (b) => toggleMark(b.dataset.id),
     'ai-ask': (b) => Trace.aiView.ask(b.dataset.id),
-    'ai-close': (b) => Trace.aiView.close(b.dataset.id),
+    'ai-close': (b) => Trace.aiView.close(b.dataset.id)
   };
 
   document.addEventListener('click', (event) => {
     const button = event.target.closest('button');
-    if (button?.dataset.action) { actions[button.dataset.action](button); return; }
+    if (button?.dataset.action) {
+      actions[button.dataset.action](button);
+      return;
+    }
     if (button?.dataset.kind) {
       Object.assign(state, {
         kind: button.dataset.kind,
@@ -308,10 +414,16 @@
       document.querySelector(`[data-status="${button.dataset.status}"]`).focus();
       return;
     }
-    if (button?.dataset.depth) { investigation.setDepth(Number(button.dataset.depth)); return; }
+    if (button?.dataset.depth) {
+      investigation.setDepth(Number(button.dataset.depth));
+      return;
+    }
     // Промах рядом с галочкой ставит отметку, а не открывает справку.
     const near = event.target.closest('.c-mark');
-    if (near) { if (event.target.tagName !== 'INPUT') near.querySelector('input').click(); return; }
+    if (near) {
+      if (event.target.tagName !== 'INPUT') near.querySelector('input').click();
+      return;
+    }
     const row = event.target.closest('tr[data-row]');
     if (row) tables.select(row.dataset.row, { open: true });
   });
@@ -322,21 +434,53 @@
   $('case-work').addEventListener('change', () => investigation.renderCases());
   document.addEventListener('change', (e) => {
     const id = e.target.dataset.mark;
-    if (id) { toggleMark(id); document.querySelector(`[data-mark="${CSS.escape(id)}"]`)?.focus(); }
+    if (id) {
+      toggleMark(id);
+      document.querySelector(`[data-mark="${CSS.escape(id)}"]`)?.focus();
+    }
   });
   $('risk-table').addEventListener('keydown', (e) => {
     if (e.target.tagName !== 'TR') return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (step) { e.preventDefault(); tables.move(step); }
-    if (e.key === ' ') { e.preventDefault(); toggleMark(state.selected); document.querySelector('#risk-table tr.selected')?.focus(); }
-    if (e.key === 'Enter') { const main = $('risk-card').querySelector('a.primary'); if (main) main.click(); else sheet.open(); }
+    if (step) {
+      e.preventDefault();
+      tables.move(step);
+    }
+    if (e.key === ' ') {
+      e.preventDefault();
+      toggleMark(state.selected);
+      document.querySelector('#risk-table tr.selected')?.focus();
+    }
+    if (e.key === 'Enter') {
+      const main = $('risk-card').querySelector('a.primary');
+      if (main) main.click();
+      else sheet.open();
+    }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('sheet')) sheet.close(); });
-  $('month').addEventListener('toggle', (e) => { if (e.target.open) Trace.monthMap.reveal(); });
-  $('file-input').addEventListener('change', (e) => { openFile(e.target.files[0]); e.target.value = ''; });
-  $('crypto-input').addEventListener('change', (e) => { openFile(e.target.files[0], true); e.target.value = ''; });
-  $('data-search').addEventListener('input', () => { Trace.motion.finish(); state.dataPage = 0; tables.renderData(); });
-  $('risk-search').addEventListener('input', () => { Trace.motion.finish(); state.riskPage = 0; tables.renderRisks(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.body.classList.contains('sheet')) sheet.close();
+  });
+  $('month').addEventListener('toggle', (e) => {
+    if (e.target.open) Trace.monthMap.reveal();
+  });
+  $('file-input').addEventListener('change', (e) => {
+    openFile(e.target.files[0]);
+    e.target.value = '';
+  });
+  $('crypto-input').addEventListener('change', (e) => {
+    openFile(e.target.files[0], true);
+    e.target.value = '';
+  });
+  $('data-search').addEventListener('input', () => {
+    Trace.motion.finish();
+    state.dataPage = 0;
+    tables.renderData();
+  });
+  $('risk-search').addEventListener('input', () => {
+    Trace.motion.finish();
+    state.riskPage = 0;
+    tables.renderRisks();
+  });
   $('step').addEventListener('input', () => investigation.scrub());
   // Счёт из подсказки открывается сразу, без отдельной кнопки.
   $('account-input').addEventListener('input', (e) => {
@@ -348,8 +492,13 @@
     const id = $('account-input').value.trim();
     if (id) findAccount(id);
   });
-  document.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('dropping'); });
-  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+  document.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    document.body.classList.add('dropping');
+  });
+  document.addEventListener('dragleave', (e) => {
+    if (!e.relatedTarget) document.body.classList.remove('dropping');
+  });
   document.addEventListener('drop', (e) => {
     e.preventDefault();
     document.body.classList.remove('dropping');
@@ -360,7 +509,8 @@
   // ---------- Запуск ----------
   document.fonts?.load('500 14px "Golos Text Variable"', 'Аa');
   setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-  const saved = recall('trace-file'), savedCrypto = recall('trace-crypto');
+  const saved = recall('trace-file'),
+    savedCrypto = recall('trace-crypto');
   if (saved) openText(saved.text, saved.name, true);
   if (saved && savedCrypto) openCrypto(savedCrypto.text, savedCrypto.name, true);
   route();

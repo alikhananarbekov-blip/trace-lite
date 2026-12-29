@@ -17,7 +17,8 @@
   };
 
   const share = (v) => (v === null ? 'нет данных' : `${number.format(v)}%`);
-  const HEAD = '<th class="num">Верных среди отмеченных (precision)</th><th class="num">Найдено из всех (recall)</th><th class="num">Пропущено</th><th class="num">Отмечено зря</th>';
+  const HEAD =
+    '<th class="num">Верных среди отмеченных (precision)</th><th class="num">Найдено из всех (recall)</th><th class="num">Пропущено</th><th class="num">Отмечено зря</th>';
   const cells = (s) =>
     `<td class="num">${share(s.precision)}</td><td class="num">${share(s.recall)}</td><td class="num">${number.format(s.missed)}</td><td class="num">${number.format(s.falseAlarm)}</td>`;
 
@@ -25,7 +26,14 @@
   function ownFile(q) {
     if (!q) return '';
     const list = (title, items) =>
-      `<h3>${title}: ${items.length}</h3>${items.length ? `<p>${items.slice(0, 20).map((t) => transactionLink(t.id)).join(', ')}${items.length > 20 ? ` и ещё ${items.length - 20}` : ''}</p>` : ''}`;
+      `<h3>${title}: ${items.length}</h3>${
+        items.length
+          ? `<p>${items
+              .slice(0, 20)
+              .map((t) => transactionLink(t.id))
+              .join(', ')}${items.length > 20 ? ` и ещё ${items.length - 20}` : ''}</p>`
+          : ''
+      }`;
     return `<h3>По разметке в файле ${esc(state.fileName)}</h3><div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Наши правила</b></td>${cells({ precision: q.precision, recall: q.recall, missed: q.missed.length, falseAlarm: q.falseAlarm.length })}</tr></tbody></table></div>
       ${list('Пропустили', q.missed)}${list('Отметили зря', q.falseAlarm)}<h3>На учебных данных</h3>`;
   }
@@ -33,11 +41,15 @@
   Trace.renderMethod = function () {
     // Сначала семь схем, которые есть и в учебных данных, потом две долгие, отдельный перевод и возможная схема.
     const last = (key) => ['network', 'piling', 'stranger', 'slow'].indexOf(key);
-    const schemes = Object.entries(Trace.config.schemes).sort((a, b) => last(a[0]) - last(b[0]) || b[1].points - a[1].points);
-    $('method-schemes').innerHTML = schemes.map(
-      ([key, s]) =>
-        `<tr><td class="nowrap"><b>${NAMES[key]}</b></td><td>${esc(Trace.advice[key].about)}</td><td class="num">${s.points}</td></tr>`
-    ).join('');
+    const schemes = Object.entries(Trace.config.schemes).sort(
+      (a, b) => last(a[0]) - last(b[0]) || b[1].points - a[1].points
+    );
+    $('method-schemes').innerHTML = schemes
+      .map(
+        ([key, s]) =>
+          `<tr><td class="nowrap"><b>${NAMES[key]}</b></td><td>${esc(Trace.advice[key].about)}</td><td class="num">${s.points}</td></tr>`
+      )
+      .join('');
     const e = Trace.evaluation;
     $('method-check').innerHTML = `${ownFile(state.quality)}
       <p>Мы создали ${e.months} учебных месяцев, ${number.format(e.operations)} операций, где заранее известно, что подозрительно. Среди них есть зарплаты, сборы на подарок, крупные покупки, помощь родственникам и поездки.</p>
@@ -47,11 +59,23 @@
       <p><button type="button" class="button" data-action="new-month">Проверить на новом учебном месяце</button></p>
       <p class="muted">Кнопка создаёт случайный месяц с ответами и открывает его вместо текущего файла. Сайт покажет, что нашёл, что пропустил и что отметил зря.</p>
       <h3>Сколько операций каждой схемы находят правила</h3>
-      <ul class="bars">${Object.entries(e.schemes).sort((a, b) => b[1].recall - a[1].recall).map(([key, s]) => `<li><span>${NAMES[key]}</span><i><em style="width:${s.recall}%"></em></i><b>${number.format(s.recall)}%</b></li>`).join('')}</ul>
+      <ul class="bars">${Object.entries(e.schemes)
+        .sort((a, b) => b[1].recall - a[1].recall)
+        .map(
+          ([key, s]) =>
+            `<li><span>${NAMES[key]}</span><i><em style="width:${s.recall}%"></em></i><b>${number.format(s.recall)}%</b></li>`
+        )
+        .join('')}</ul>
       <p class="muted">Учебные данные создали мы сами, поэтому на настоящих результат будет другим. Хуже всего находятся крупные переводы незнакомцам: если сумма больше обычной не в десять раз, а меньше, программа её пропускает. Они же дают почти все ложные тревоги, потому что честная покупка с рук выглядит так же.</p>
-      <p class="muted">Мы проверили правила и на чужих искусственных данных, наборе Aletheon: 397 624 операции. В случаях, которых не было при настройке, найдено 457 подозрительных операций из 785, а верных среди всех отмеченных 61,9%.</p>`;
+      <h3>На чужих данных</h3>
+      <p>Свои данные слишком удобны для своих правил. Поэтому мы взяли открытый искусственный набор Aletheon, 397 624 операции. На 10 случаях отмывания настраивали долгие схемы, остальные 15 оставили для проверки.</p>
+      <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">До долгих схем</th><th class="num">Сейчас</th></tr></thead><tbody>
+        <tr><td><b>Найдено в 15 новых случаях</b></td><td class="num">14 из 785</td><td class="num">457 из 785</td></tr>
+        <tr><td>Верных среди всех отмеченных</td><td class="num">2,3%</td><td class="num">61,9%</td></tr></tbody></table></div>
+      <p class="muted">Схемы через заграничные платежи программа не видит: из 152 таких операций нашлась одна, потому что в файле нет страны и назначения платежа.</p>`;
     const c = Trace.config.crypto;
-    $('method-crypto').innerHTML = `<p>Номера счёта в крипто-файле нет, поэтому программа ищет совпадение: на счёт пришли деньги, и не позже чем через ${c.window / 3600000} часа на кошельке появилось от ${number.format(c.keep * 100)}% этой суммы. Связь показывается, если случайно она нашлась бы не чаще чем в ${number.format(c.maxChance * 100)}% случаев. На оценку риска она не влияет.</p>
+    $('method-crypto').innerHTML =
+      `<p>Номера счёта в крипто-файле нет, поэтому программа ищет совпадение: на счёт пришли деньги, и не позже чем через ${c.window / 3600000} часа на кошельке появилось от ${number.format(c.keep * 100)}% этой суммы. Связь показывается, если случайно она нашлась бы не чаще чем в ${number.format(c.maxChance * 100)}% случаев. На оценку риска она не влияет.</p>
       <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Связи с кошельками</b></td>${cells(e.crypto)}</tr></tbody></table></div>
       <p class="muted">Проверено на тех же учебных месяцах. Теряются покупки с большой задержкой или комиссией.</p>`;
   };

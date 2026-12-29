@@ -6,7 +6,10 @@
     for (const tx of transactions) {
       const key = `${tx.from}>${tx.to}`;
       const e = edges.get(key) ?? { id: key, from: tx.from, to: tx.to, count: 0, amount: 0, score: 0, first: tx.time };
-      e.count++; e.amount += tx.amount; e.score = Math.max(e.score, tx.score); e.first = Math.min(e.first, tx.time);
+      e.count++;
+      e.amount += tx.amount;
+      e.score = Math.max(e.score, tx.score);
+      e.first = Math.min(e.first, tx.time);
       edges.set(key, e);
     }
     return [...edges.values()];
@@ -17,13 +20,17 @@
     const score = new Map(result.accounts.map((a) => [a.id, a.score]));
     const links = new Map();
     const link = (a, b) => (links.has(a) ? links.get(a).add(b) : links.set(a, new Set([b])));
-    result.transactions.forEach((t) => { link(t.from, t.to); link(t.to, t.from); });
+    result.transactions.forEach((t) => {
+      link(t.from, t.to);
+      link(t.to, t.from);
+    });
     const depth = new Map([[center, 0]]);
-    let hidden = 0, ring = [center];
+    let hidden = 0,
+      ring = [center];
     for (let step = 1; step <= steps; step++) {
-      const next = [
-        ...new Set(ring.flatMap((id) => [...(links.get(id) ?? [])]))
-      ].filter((id) => !depth.has(id)).sort((a, b) => score.get(b) - score.get(a));
+      const next = [...new Set(ring.flatMap((id) => [...(links.get(id) ?? [])]))]
+        .filter((id) => !depth.has(id))
+        .sort((a, b) => score.get(b) - score.get(a));
       const shown = next.slice(0, Math.max(0, limit - depth.size));
       hidden += next.length - shown.length;
       shown.forEach((id) => depth.set(id, step));
@@ -36,12 +43,16 @@
   // Счета схемы стоят слева направо по ходу денег, на узком экране сверху вниз. Круг рисуется кругом.
   // side и note нужны счетам, у которых подпись с суммой стоит сбоку, а не под кружком.
   // plain: переводы с этого счёта идут слишком тесно, поэтому суммы на линиях не пишем, они есть в таблице шагов.
-  function schemeLayout(scheme, vertical = false) {
+  // width: ширина поля. Чем оно уже, тем ближе стоят счета, иначе граф сжимается и подписи становятся мелкими.
+  function schemeLayout(scheme, vertical = false, width = 1000) {
     const { money, clock } = Trace.helpers;
     const list = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time);
     // без служебных полей: счёт могут звать и constructor
-    const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))], positions = Object.create(null);
+    const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))],
+      positions = Object.create(null);
     const row = (i, n, gap) => (i - (n - 1) / 2) * gap;
+    const tight = width < 760;
+    const gapFor = (columns, min, max) => Math.max(min, Math.min(max, (width - 130) / Math.max(1, columns - 1)));
     if (scheme.type === 'loop') {
       ids.forEach((id, i) => {
         const angle = (i / ids.length) * 2 * Math.PI - Math.PI / 2;
@@ -50,7 +61,9 @@
       return positions;
     }
     if (scheme.type === 'chain' || scheme.type === 'stranger') {
-      ids.forEach((id, i) => { positions[id] = vertical ? { x: 0, y: i * 92, side: 'beside' } : { x: i * 148, y: 0 }; });
+      ids.forEach((id, i) => {
+        positions[id] = vertical ? { x: 0, y: i * 92, side: 'beside' } : { x: i * gapFor(ids.length, 88, 148), y: 0 };
+      });
       return positions;
     }
     // Много отправителей слева, сборщик в середине, справа счёт, куда ушли деньги.
@@ -58,18 +71,30 @@
       const middle = list[list.length - 1].from,
         incoming = list.filter((t, i) => t.from !== middle && list.findIndex((x) => x.from === t.from) === i);
       const ends = [...new Set(list.filter((t) => t.from === middle).map((t) => t.to))];
-      incoming.forEach((t, i) => { positions[t.from] = { x: 0, y: row(i, incoming.length, 34), side: 'left', note: money(t.amount) }; });
-      positions[middle] = { x: vertical ? 130 : 260, y: 0 };
-      ends.forEach((id, i) => { positions[id] ??= { x: vertical ? 230 : 440, y: row(i, ends.length, 78) }; });
+      incoming.forEach((t, i) => {
+        positions[t.from] = { x: 0, y: row(i, incoming.length, 34), side: 'left', note: money(t.amount) };
+      });
+      positions[middle] = { x: vertical ? 130 : tight ? 190 : 260, y: 0 };
+      ends.forEach((id, i) => {
+        positions[id] ??= { x: vertical ? 230 : tight ? 340 : 440, y: row(i, ends.length, 78) };
+      });
       return positions;
     }
     // Кто платил, посредники, сборщики и вывод: четыре столбца. Деньги идут слева направо.
     if (scheme.type === 'network') {
-      const x = vertical ? [0, 90, 165, 295] : [0, 250, 450, 660], gap = [30, 62, 110, 78];
+      const x = vertical ? [0, 90, 165, 295] : tight ? [0, 180, 330, 480] : [0, 250, 450, 660],
+        gap = [30, 62, 110, 78];
       const paid = (id) => list.reduce((a, t) => (t.from === id ? a + t.amount : a), 0);
-      scheme.columns.forEach((ids, c) => ids.forEach((id, i) => {
-        positions[id] = { x: x[c], y: row(i, ids.length, gap[c]), plain: c === 1, ...(c ? {} : { side: 'left', note: money(paid(id)) }) };
-      }));
+      scheme.columns.forEach((ids, c) =>
+        ids.forEach((id, i) => {
+          positions[id] = {
+            x: x[c],
+            y: row(i, ids.length, gap[c]),
+            plain: c === 1,
+            ...(c ? {} : { side: 'left', note: money(paid(id)) })
+          };
+        })
+      );
       return positions;
     }
     // Один счёт слева, получатели столбиком справа.
@@ -77,7 +102,7 @@
       positions[list[0].from] = { x: 0, y: 0 };
       list.forEach((t, i) => {
         positions[t.to] = {
-          x: vertical ? 130 : 260,
+          x: vertical ? 130 : tight ? 190 : 260,
           y: row(i, list.length, 52),
           side: 'right',
           note: `${money(t.amount)}, ${clock(t.time)}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}`
@@ -91,19 +116,26 @@
       column.set(t.to, Math.max(column.get(t.to) ?? 0, column.get(t.from) + 1));
     }
     const columns = new Map();
-    ids.forEach((id) => { const c = column.get(id); columns.set(c, [...(columns.get(c) ?? []), id]); });
-    for (const [c, members] of columns) members.forEach((id, i) => {
-      positions[id] = vertical
-        ? { x: row(i, members.length, 150), y: c * 112, side: 'beside' }
-        : { x: c * 196, y: row(i, members.length, 100) };
+    ids.forEach((id) => {
+      const c = column.get(id);
+      columns.set(c, [...(columns.get(c) ?? []), id]);
     });
+    for (const [c, members] of columns)
+      members.forEach((id, i) => {
+        positions[id] = vertical
+          ? { x: row(i, members.length, 150), y: c * 112, side: 'beside' }
+          : { x: c * gapFor(columns.size, 146, 196), y: row(i, members.length, 100) };
+      });
     return positions;
   }
 
   // Группы: счета, связанные между собой операциями высокого риска (связные компоненты).
   function findGroups(result) {
     const parent = new Map();
-    const root = (id) => { while (parent.get(id) !== id) id = parent.get(id); return id; };
+    const root = (id) => {
+      while (parent.get(id) !== id) id = parent.get(id);
+      return id;
+    };
     const risky = result.transactions.filter((t) => t.level === 'high');
     for (const t of risky) {
       for (const id of [t.from, t.to]) if (!parent.has(id)) parent.set(id, id);
@@ -113,10 +145,14 @@
     for (const t of risky) {
       const key = root(t.from);
       const g = groups.get(key) ?? { accounts: new Set(), schemes: new Set(), transactions: [], amount: 0 };
-      g.accounts.add(t.from).add(t.to); t.schemes.forEach((s) => g.schemes.add(s)); g.transactions.push(t); g.amount += t.amount;
+      g.accounts.add(t.from).add(t.to);
+      t.schemes.forEach((s) => g.schemes.add(s));
+      g.transactions.push(t);
+      g.amount += t.amount;
       groups.set(key, g);
     }
-    return [...groups.values()].filter((g) => g.accounts.size > 2)
+    return [...groups.values()]
+      .filter((g) => g.accounts.size > 2)
       .sort((a, b) => b.accounts.size - a.accounts.size)
       .map((g, i) => ({
         id: `G${i + 1}`,
@@ -130,11 +166,14 @@
 
   // Счета, которые встречаются хотя бы в двух схемах группы. Первым стоит тот, через который связано больше всего схем.
   function sharedAccounts(result, schemes) {
-    const count = new Map(), score = new Map(result.accounts.map((a) => [a.id, a.score]));
+    const count = new Map(),
+      score = new Map(result.accounts.map((a) => [a.id, a.score]));
     for (const s of result.schemes.filter((x) => schemes.has(x.id))) {
-      for (const id of new Set(s.transactions.flatMap((h) => [h.tx.from, h.tx.to]))) count.set(id, (count.get(id) ?? 0) + 1);
+      for (const id of new Set(s.transactions.flatMap((h) => [h.tx.from, h.tx.to])))
+        count.set(id, (count.get(id) ?? 0) + 1);
     }
-    return [...count].filter(([, n]) => n > 1)
+    return [...count]
+      .filter(([, n]) => n > 1)
       .map(([id, n]) => ({ id, count: n }))
       .sort((a, b) => b.count - a.count || score.get(b.id) - score.get(a.id));
   }

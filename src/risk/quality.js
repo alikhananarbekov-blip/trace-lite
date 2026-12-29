@@ -10,8 +10,12 @@
     const missed = labelled.filter((t) => t.label && t.level !== 'high').sort((a, b) => b.score - a.score);
     const falseAlarm = labelled.filter((t) => !t.label && t.level === 'high').sort((a, b) => b.score - a.score);
     return {
-      total: labelled.length, found, missed, falseAlarm,
-      precision: percent(found.length, found.length + falseAlarm.length), recall: percent(found.length, found.length + missed.length),
+      total: labelled.length,
+      found,
+      missed,
+      falseAlarm,
+      precision: percent(found.length, found.length + falseAlarm.length),
+      recall: percent(found.length, found.length + missed.length)
     };
   };
 })((globalThis.Trace ??= {}));

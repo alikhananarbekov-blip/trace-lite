@@ -15,14 +15,13 @@
     return kind === 'account'
       ? accountLink(id)
       : kind === 'operation'
-      ? transactionLink(id)
-      : `<a href="${esc(link.wallet(id))}">${esc(id)}</a>`;
+        ? transactionLink(id)
+        : `<a href="${esc(link.wallet(id))}">${esc(id)}</a>`;
   }
-  const doubts = (list) => (
+  const doubts = (list) =>
     list.length
       ? ` <span class="doubt">${list.length > 1 ? 'Этих чисел' : 'Этого числа'} нет в расчёте: ${list.map(esc).join(', ')}</span>`
-      : ''
-  );
+      : '';
   const say = (item, labels) => item.parts.map((p) => part(p, labels)).join('') + doubts(item.doubts);
 
   function draftHtml({ answer, facts }) {
@@ -53,13 +52,13 @@
   }
 
   // Пока адрес сервера не указан в настройках, кнопки нет.
-  const html = (id, inOperation = false) => (
+  const html = (id, inOperation = false) =>
     !Trace.config.ai.server
       ? ''
-      : `<section class="ai${jobs.has(id) ? ' open' : ''}" data-ai="${esc(id)}"${inOperation ? ' data-in-operation' : ''} aria-live="polite">${body(id, inOperation)}</section>`
-  );
+      : `<section class="ai${jobs.has(id) ? ' open' : ''}" data-ai="${esc(id)}"${inOperation ? ' data-in-operation' : ''} aria-live="polite">${body(id, inOperation)}</section>`;
   function show(id, job) {
-    if (job) jobs.set(id, job); else jobs.delete(id);
+    if (job) jobs.set(id, job);
+    else jobs.delete(id);
     document.querySelectorAll('[data-ai]').forEach((box) => {
       if (box.dataset.ai === id) {
         box.classList.toggle('open', jobs.has(id));
@@ -72,7 +71,8 @@
   // ---------- Действия ----------
   async function ask(id) {
     jobs.get(id)?.stop?.abort();
-    const job = { status: 'loading', stop: new AbortController(), facts: factsOf(id) }, current = () => jobs.get(id) === job;
+    const job = { status: 'loading', stop: new AbortController(), facts: factsOf(id) },
+      current = () => jobs.get(id) === job;
     show(id, job);
     try {
       const answer = await Trace.aiExplain(job.facts, job.stop.signal);
@@ -81,11 +81,18 @@
       if (current()) show(id, { status: 'error', error: error.message });
     }
   }
-  function close(id) { jobs.get(id)?.stop?.abort(); show(id, null); }
+  function close(id) {
+    jobs.get(id)?.stop?.abort();
+    show(id, null);
+  }
   // Новый файл: старые черновики относятся к другим данным.
-  function reset() { jobs.forEach((job) => job.stop?.abort()); jobs = new Map(); }
+  function reset() {
+    jobs.forEach((job) => job.stop?.abort());
+    jobs = new Map();
+  }
 
-  const printHtml = (id) => (jobs.get(id)?.status === 'done' ? `<h2>Черновик от ИИ</h2>${draftHtml(jobs.get(id))}` : '');
+  const printHtml = (id) =>
+    jobs.get(id)?.status === 'done' ? `<h2>Черновик от ИИ</h2>${draftHtml(jobs.get(id))}` : '';
 
   Trace.aiView = { html, ask, close, reset, printHtml };
 })((globalThis.Trace ??= {}));

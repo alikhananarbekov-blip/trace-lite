@@ -1,12 +1,32 @@
 // Собирает скрипты и стили в два файла: сайт открывается за несколько запросов, а не за сорок.
 // После правок в src/, data/*.js или vendor/fonts выполните npm run build.
-const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const root = path.join(__dirname, '..'), read = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
+const fs = require('fs'),
+  path = require('path'),
+  crypto = require('crypto');
+const root = path.join(__dirname, '..'),
+  read = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
 const NOTE = 'Собрано командой npm run build. Правьте файлы в src/, а не этот.';
 const SCRIPTS = [
-  'data/demo-data', 'data/crypto-demo', 'data/evaluation',
-  ...['config', 'csv', 'helpers', 'schemes', 'signals', 'forest', 'score', 'briefing', 'quality', 'synthetic'].map((f) => `src/risk/${f}`),
-  'src/crypto/links', 'src/graph/graph', 'src/graph/trace', 'src/ai/explain',
+  'data/demo-data',
+  'data/crypto-demo',
+  'data/evaluation',
+  ...[
+    'config',
+    'csv',
+    'helpers',
+    'schemes',
+    'signals',
+    'forest',
+    'score',
+    'whatif',
+    'briefing',
+    'quality',
+    'synthetic'
+  ].map((f) => `src/risk/${f}`),
+  'src/crypto/links',
+  'src/graph/graph',
+  'src/graph/trace',
+  'src/ai/explain',
   ...[
     'search',
     'common',
@@ -18,6 +38,7 @@ const SCRIPTS = [
     'graph-view',
     'ai-view',
     'work',
+    'whatif-view',
     'investigation',
     'crypto-view',
     'path-view',
@@ -25,7 +46,7 @@ const SCRIPTS = [
     'tables',
     'method',
     'app'
-  ].map((f) => `src/ui/${f}`),
+  ].map((f) => `src/ui/${f}`)
 ];
 
 function build() {
@@ -34,10 +55,9 @@ function build() {
   const css = `/* ${NOTE} */\n${read('vendor/fonts/fonts.css').replaceAll('./files/', '../vendor/fonts/files/')}\n${read('src/ui/styles.css')}`;
   // Версия в адресе не даёт браузеру смешать новую страницу со старым скриптом из памяти.
   const version = (text) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 8);
-  const html = read('index.html').replace(/dist\/app\.js\?v=\w*/g, `dist/app.js?v=${version(js)}`).replace(
-    /dist\/styles\.css\?v=\w*/g,
-    `dist/styles.css?v=${version(css)}`
-  );
+  const html = read('index.html')
+    .replace(/dist\/app\.js\?v=\w*/g, `dist/app.js?v=${version(js)}`)
+    .replace(/dist\/styles\.css\?v=\w*/g, `dist/styles.css?v=${version(css)}`);
   // Браузер запускает только наши скрипты и отправляет данные только на сервер ИИ. file: нужен, когда сайт открыт двойным щелчком.
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
     (m) => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`

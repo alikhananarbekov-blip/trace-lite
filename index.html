@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="dist/styles.css?v=8457fecc">
-  <script id="program" src="dist/app.js?v=9a5881e2" defer></script>
+  <link rel="stylesheet" href="dist/styles.css?v=b09c2be7">
+  <script id="program" src="dist/app.js?v=a3e8a73a" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
     addEventListener('click', (e) => { if (!window.Trace?.started && e.target.closest?.('[data-action=demo]')) window.earlyDemo = true; });
@@ -150,6 +150,7 @@
           <button type="button" class="button open-card" id="open-card" data-action="open-card"></button>
           <div class="legend"><span class="risk high">высокий риск</span><span class="risk medium">средний</span><span class="risk low">низкий</span><span class="key wallet" data-crypto hidden>кошелёк</span><span class="key guess" data-crypto hidden>предположение</span><span>Нажмите на счёт, чтобы открыть справку</span></div>
           <div class="table-wrap" id="trail-wrap" hidden><table id="trail"></table></div>
+          <section class="box" id="what-if" hidden></section>
         </div>
         <aside class="card" tabindex="-1" id="account-card" aria-live="polite"></aside>
       </div>
@@ -170,6 +171,7 @@
       <h1 class="hidden">Как считаем</h1>
       <h2>Как появляется оценка</h2>
       <p>Оценку 70 и выше даёт схема, то есть картина из нескольких операций. Одной странности мало: ночное время или большая сумма поднимают риск максимум до 65. Отдельная операция получает 70, только если сошлись три факта сразу, это «Крупный перевод незнакомцу». Поэтому город, возраст счёта или канал никогда не становятся единственной причиной высокого риска.</p>
+      <p>В карточке операции есть раздел «Что изменило бы оценку». Программа меняет в файле один факт, например время или сумму, и считает заново по тем же правилам. Так видно, на чём держится подозрение.</p>
       <div class="table-wrap"><table class="scheme-table"><thead><tr><th>Что ищем</th><th>Что в этом подозрительно</th><th class="num">Баллы</th></tr></thead><tbody id="method-schemes"></tbody></table></div>
       <h2>Путь любого перевода</h2>
       <p>У каждой операции есть кнопка пути: откуда пришли деньги и куда ушли потом. На счёте деньги смешиваются, поэтому программа считает, что первыми уходят те, что пришли последними, не раньше чем за три дня. Это предположение, на оценку оно не влияет.</p>

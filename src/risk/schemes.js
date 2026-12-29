@@ -15,12 +15,15 @@
   function findChains(index, cfg, inLoops, all = index) {
     const quiet = (path) => {
       if (!cfg.quiet) return true;
-      const from = path[0].time - 24 * HOUR, to = path[path.length - 1].time + 24 * HOUR;
-      return path.slice(1).every(
-        (out, i) =>
-          sum(all.receivedBetween(out.from, from, to)) <= path[i].amount * cfg.quiet &&
-          sum(all.sentBetween(out.from, from, to)) <= out.amount * cfg.quiet
-      );
+      const from = path[0].time - 24 * HOUR,
+        to = path[path.length - 1].time + 24 * HOUR;
+      return path
+        .slice(1)
+        .every(
+          (out, i) =>
+            sum(all.receivedBetween(out.from, from, to)) <= path[i].amount * cfg.quiet &&
+            sum(all.sentBetween(out.from, from, to)) <= out.amount * cfg.quiet
+        );
     };
     let looks = 0;
     const longest = (path) => {
@@ -38,22 +41,37 @@
     };
     // Сначала самые длинные пути, чтобы середина цепочки не считалась ещё одной цепочкой.
     // Круг находит своя проверка, второй раз те же деньги не показываем.
-    const paths = index.sorted.filter((t) => t.amount >= cfg.minAmount && t.from !== t.to).map((t) => { looks = 0; return longest([t]); })
+    const paths = index.sorted
+      .filter((t) => t.amount >= cfg.minAmount && t.from !== t.to)
+      .map((t) => {
+        looks = 0;
+        return longest([t]);
+      })
       .filter((path) => path.length >= cfg.minHops && !path.every((t) => inLoops.has(t.id)) && quiet(path))
       .sort((a, b) => b.length - a.length || a[0].time - b[0].time);
-    const used = new Set(), chosen = [], found = [];
-    for (const path of paths) if (!used.has(path[0].id)) { path.forEach((t) => used.add(t.id)); chosen.push(path); }
+    const used = new Set(),
+      chosen = [],
+      found = [];
+    for (const path of paths)
+      if (!used.has(path[0].id)) {
+        path.forEach((t) => used.add(t.id));
+        chosen.push(path);
+      }
     for (const path of chosen.sort((a, b) => a[0].time - b[0].time)) {
       const accounts = [path[0].from, ...path.map((t) => t.to)];
       const time = duration(path[path.length - 1].time - path[0].time);
       found.push({
-        type: 'chain', title: 'Цепочка посредников', amount: path[0].amount,
+        type: 'chain',
+        title: 'Цепочка посредников',
+        amount: path[0].amount,
         summary: `${money(path[0].amount)} прошли через ${accounts.length} ${plural(accounts.length, 'счёт', 'счёта', 'счетов')} за ${time}: ${accounts.join(' → ')}.`,
         transactions: path.map((t, i) => ({
-          tx: t, points: cfg.points,
-          text: i === 0
-            ? `начало цепочки посредников: деньги ушли дальше через ${duration(path[1].time - t.time)}`
-            : `шаг ${i + 1} из ${path.length} в цепочке: деньги пришли и через ${duration(t.time - path[i - 1].time)} ушли дальше`,
+          tx: t,
+          points: cfg.points,
+          text:
+            i === 0
+              ? `начало цепочки посредников: деньги ушли дальше через ${duration(path[1].time - t.time)}`
+              : `шаг ${i + 1} из ${path.length} в цепочке: деньги пришли и через ${duration(t.time - path[i - 1].time)} ушли дальше`
         })),
         accounts: accounts.map((id, i) => {
           if (i === 0) return { id, points: 50, role: 'с этого счёта началась цепочка, возможно, владелец пострадал' };
@@ -63,7 +81,7 @@
             points: 88,
             role: `посредник: получил ${money(path[i - 1].amount)} и через ${duration(path[i].time - path[i - 1].time)} отправил ${money(path[i].amount)}`
           };
-        }),
+        })
       });
     }
     return found;
@@ -71,13 +89,16 @@
 
   // Один счёт раздал деньги нескольким, а они собрали их на другом счёте.
   function findScatters(index, cfg) {
-    const found = [], used = new Set();
+    const found = [],
+      used = new Set();
     for (const collector of index.receivers) {
       // Пары «пришло посреднику, ушло сборщику», отдельно для каждого, кто раздавал.
-      const groups = new Map(), taken = new Set();
+      const groups = new Map(),
+        taken = new Set();
       for (const second of index.received(collector)) {
         if (second.amount < cfg.minAmount) continue;
-        const first = index.receivedBetween(second.from, second.time - cfg.maxGap, second.time)
+        const first = index
+          .receivedBetween(second.from, second.time - cfg.maxGap, second.time)
           .filter(
             (t) =>
               t.from !== collector &&
@@ -85,7 +106,8 @@
               !taken.has(t.id) &&
               second.amount <= t.amount &&
               second.amount >= t.amount * cfg.keep
-          ).pop();
+          )
+          .pop();
         if (!first) continue;
         taken.add(first.id);
         if (!groups.has(first.from)) groups.set(first.from, []);
@@ -97,38 +119,58 @@
           const start = all[i][0].time;
           const pairs = all.filter((p, j) => j >= i && p[1].time - start <= cfg.window && !used.has(p[0].id));
           const middle = unique(pairs.map((p) => p[1].from));
-          if (middle.length < cfg.minMiddle) { i++; continue; }
+          if (middle.length < cfg.minMiddle) {
+            i++;
+            continue;
+          }
           i += pairs.length;
-          const firsts = pairs.map((p) => p[0]), seconds = pairs.map((p) => p[1]), total = sum(firsts);
+          const firsts = pairs.map((p) => p[0]),
+            seconds = pairs.map((p) => p[1]),
+            total = sum(firsts);
           [...firsts, ...seconds].forEach((t) => used.add(t.id));
-          const origin = index.receivedBetween(source, start - cfg.maxGap, start).filter((t) => t.amount >= total * 0.95).pop();
+          const origin = index
+            .receivedBetween(source, start - cfg.maxGap, start)
+            .filter((t) => t.amount >= total * 0.95)
+            .pop();
           const of = (id, n) => sum(pairs.filter((p) => p[1].from === id).map((p) => p[n]));
           found.push({
-            type: 'scatter', title: 'Раздали и собрали', amount: total,
+            type: 'scatter',
+            title: 'Раздали и собрали',
+            amount: total,
             summary: `${source} раздал ${money(total)} на ${middle.length} ${plural(middle.length, 'счёт', 'счёта', 'счетов')}, и они перевели ${money(sum(seconds))} на ${collector}.`,
             transactions: [
-              ...(
-                origin
-                  ? [{
-                    tx: origin,
-                    points: cfg.points,
-                    text: `деньги пришли и через ${duration(start - origin.time)} были разделены между счетами`
-                  }]
-                  : []
-              ),
+              ...(origin
+                ? [
+                    {
+                      tx: origin,
+                      points: cfg.points,
+                      text: `деньги пришли и через ${duration(start - origin.time)} были разделены между счетами`
+                    }
+                  ]
+                : []),
               ...firsts.map((t) => ({
                 tx: t,
                 points: cfg.points,
                 text: `сумму разделили на ${pairs.length} ${plural(pairs.length, 'часть', 'части', 'частей')}, и все они сошлись на ${collector}`
               })),
-              ...seconds.map((t) => ({ tx: t, points: cfg.points, text: `часть разделённой суммы собрана на ${collector}` })),
+              ...seconds.map((t) => ({
+                tx: t,
+                points: cfg.points,
+                text: `часть разделённой суммы собрана на ${collector}`
+              }))
             ],
             accounts: [
-              ...(origin ? [{ id: origin.from, points: 50, role: 'отсюда пришли деньги, которые потом разделили' }] : []),
+              ...(origin
+                ? [{ id: origin.from, points: 50, role: 'отсюда пришли деньги, которые потом разделили' }]
+                : []),
               { id: source, points: 88, role: `разделил ${money(total)} между ${middle.length} счетами` },
-              ...middle.map((id) => ({ id, points: 85, role: `посредник: получил ${money(of(id, 0))} и передал ${money(of(id, 1))}` })),
-              { id: collector, points: 88, role: `собрал ${money(sum(seconds))} от ${middle.length} посредников` },
-            ],
+              ...middle.map((id) => ({
+                id,
+                points: 85,
+                role: `посредник: получил ${money(of(id, 0))} и передал ${money(of(id, 1))}`
+              })),
+              { id: collector, points: 88, role: `собрал ${money(sum(seconds))} от ${middle.length} посредников` }
+            ]
           });
         }
       }
@@ -138,14 +180,18 @@
 
   // Свой признак: деньги прошли по кругу и вернулись на исходный счёт.
   function findLoops(index, cfg) {
-    const found = [], used = new Set();
+    const found = [],
+      used = new Set();
     let looks = 0;
     const search = (path) => {
       const last = path[path.length - 1];
       for (const next of index.sentBetween(last.to, last.time, last.time + cfg.maxGap)) {
         if (++looks > MAX_LOOKS) return null;
         if (used.has(next.id) || next.amount > last.amount || next.amount < last.amount * cfg.keep) continue;
-        if (next.to === path[0].from) { if (path.length + 1 >= cfg.minHops) return [...path, next]; continue; }
+        if (next.to === path[0].from) {
+          if (path.length + 1 >= cfg.minHops) return [...path, next];
+          continue;
+        }
         if (path.length + 1 >= cfg.maxHops || path.some((t) => t.from === next.to || t.to === next.to)) continue;
         const result = search([...path, next]);
         if (result) return result;
@@ -158,10 +204,13 @@
       const path = search([tx]);
       if (!path) continue;
       path.forEach((t) => used.add(t.id));
-      const last = path[path.length - 1], time = duration(last.time - tx.time);
+      const last = path[path.length - 1],
+        time = duration(last.time - tx.time);
       const back = Math.round((last.amount / tx.amount) * 100);
       found.push({
-        type: 'loop', title: 'Деньги по кругу', amount: tx.amount,
+        type: 'loop',
+        title: 'Деньги по кругу',
+        amount: tx.amount,
         summary: `${money(tx.amount)} за ${time} прошли круг и вернулись на ${tx.from} (${back}% суммы).`,
         transactions: path.map((t, i) => ({
           tx: t,
@@ -171,10 +220,11 @@
         accounts: path.map((t, i) => ({
           id: t.from,
           points: i === 0 ? 80 : 76,
-          role: i === 0
-            ? `отправил ${money(tx.amount)} и получил обратно ${money(last.amount)}`
-            : 'участник круга, по которому деньги вернулись к отправителю'
-        })),
+          role:
+            i === 0
+              ? `отправил ${money(tx.amount)} и получил обратно ${money(last.amount)}`
+              : 'участник круга, по которому деньги вернулись к отправителю'
+        }))
       });
     }
     return found;
@@ -182,18 +232,24 @@
 
   // Много разных людей перевели на один счёт, затем почти всё ушло: одним переводом или несколькими подряд.
   function findCollectors(index, cfg) {
-    const found = [], used = new Set();
+    const found = [],
+      used = new Set();
     for (const acc of index.receivers) {
       const sent = index.sent(acc);
       for (let i = 0; i < sent.length; i++) {
         for (let n = 1; n <= cfg.maxParts && n <= i + 1; n++) {
-          const outs = sent.slice(i - n + 1, i + 1), start = outs[0].time;
+          const outs = sent.slice(i - n + 1, i + 1),
+            start = outs[0].time;
           if (sent[i].time - start > cfg.partsWindow) break;
-          const incoming = index.receivedBetween(acc, start - cfg.window, start).filter((t) => t.time < start && !used.has(t.id));
-          const senders = unique(incoming.map((t) => t.from)), total = sum(incoming);
+          const incoming = index
+            .receivedBetween(acc, start - cfg.window, start)
+            .filter((t) => t.time < start && !used.has(t.id));
+          const senders = unique(incoming.map((t) => t.from)),
+            total = sum(incoming);
           if (senders.length < cfg.minSenders || sum(outs) < total * cfg.keep || sum(outs) > total * 1.05) continue;
           // Сборщик копит деньги до вывода. Если их тратили по ходу, это обычный активный счёт.
-          if (sum(index.sentBetween(acc, incoming[0].time, start).filter((t) => t.time < start)) > total * cfg.maxSpent) continue;
+          if (sum(index.sentBetween(acc, incoming[0].time, start).filter((t) => t.time < start)) > total * cfg.maxSpent)
+            continue;
           // Остаток могли вывести следом.
           for (const next of sent.slice(i + 1)) {
             if (
@@ -201,15 +257,23 @@
               next.time - start > cfg.partsWindow ||
               next.amount < total * cfg.minPart ||
               sum(outs) + next.amount > total * 1.05
-            ) break;
-            outs.push(next); i++;
+            )
+              break;
+            outs.push(next);
+            i++;
           }
           incoming.forEach((t) => used.add(t.id));
           const repeats = Math.max(...incoming.map((t) => incoming.filter((x) => x.amount === t.amount).length));
-          const gift = (outs[0].age ?? 0) >= cfg.calm.minAge &&
+          const gift =
+            (outs[0].age ?? 0) >= cfg.calm.minAge &&
             (repeats >= incoming.length * cfg.calm.sameAmounts || outs.every((t) => t.channel === 'card'));
           const now = new Set(incoming.map((t) => t.id));
-          const known = new Set(index.received(acc).filter((t) => !now.has(t.id)).map((t) => t.from));
+          const known = new Set(
+            index
+              .received(acc)
+              .filter((t) => !now.has(t.id))
+              .map((t) => t.from)
+          );
           const regulars = senders.filter((id) => known.has(id)).length >= senders.length * cfg.calm.regulars;
           const calm = gift || regulars;
           const points = (value) => (calm ? Math.min(value, cfg.calm.points) : value),
@@ -217,9 +281,13 @@
             to = unique(outs.map((t) => t.to));
           const maybe = gift
             ? '. Похоже и на обычный сбор: счёт старый'
-            : regulars ? '. Похоже и на обычную торговлю: эти люди платили сюда не один раз' : '';
+            : regulars
+              ? '. Похоже и на обычную торговлю: эти люди платили сюда не один раз'
+              : '';
           found.push({
-            type: 'collector', title: 'Сборщик переводов', amount: total,
+            type: 'collector',
+            title: 'Сборщик переводов',
+            amount: total,
             summary: `${acc} собрал ${money(total)} от ${senders.length} разных людей, затем ${outs.length > 1 ? `за ${outs.length} ${plural(outs.length, 'перевод', 'перевода', 'переводов')} ` : ''}отправил ${away} на ${to.join(', ')}${maybe}.`,
             transactions: [
               ...incoming.map((t) => ({
@@ -233,7 +301,7 @@
                 points: points(cfg.cashOutPoints),
                 medium: calm,
                 text: `вывод ${Math.round((t.amount / total) * 100)}% денег, собранных от ${senders.length} разных людей${maybe}`
-              })),
+              }))
             ],
             accounts: [
               ...senders.map((id) => ({
@@ -253,8 +321,8 @@
                 points: points(74),
                 medium: calm,
                 role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}`
-              })),
-            ],
+              }))
+            ]
           });
           break;
         }
@@ -271,13 +339,18 @@
         const near = index.sent(acc).filter((t) => t.amount < limit && t.amount >= limit * cfg.near);
         for (let i = 0; i < near.length;) {
           const group = near.filter((t, j) => j >= i && t.time - near[i].time <= cfg.window);
-          if (group.length < cfg.minCount) { i++; continue; }
+          if (group.length < cfg.minCount) {
+            i++;
+            continue;
+          }
           i += group.length;
           const receivers = unique(group.map((t) => t.to));
           const around = index.sentBetween(acc, group[0].time - HOUR, group[group.length - 1].time + HOUR);
           if (unique(around.map((t) => t.to)).length > cfg.maxReceivers) continue;
           found.push({
-            type: 'splitting', title: 'Дробление суммы', amount: sum(group),
+            type: 'splitting',
+            title: 'Дробление суммы',
+            amount: sum(group),
             summary: `${acc} отправил ${group.length} ${plural(group.length, 'перевод', 'перевода', 'переводов')} чуть меньше ${money(limit)}, всего ${money(sum(group))}.`,
             transactions: group.map((t, k) => ({
               tx: t,
@@ -286,8 +359,12 @@
             })),
             accounts: [
               { id: acc, points: 78, role: `разбил ${money(sum(group))} на части чуть ниже ${money(limit)}` },
-              ...receivers.map((id) => ({ id, points: 72, role: `получил сумму, разбитую на части чуть ниже ${money(limit)}` })),
-            ],
+              ...receivers.map((id) => ({
+                id,
+                points: 72,
+                role: `получил сумму, разбитую на части чуть ниже ${money(limit)}`
+              }))
+            ]
           });
         }
       }
@@ -303,11 +380,16 @@
       for (let i = 0; i < night.length;) {
         const group = night.filter((t, j) => j >= i && t.time - night[i].time <= cfg.window);
         const receivers = unique(group.map((t) => t.to));
-        if (receivers.length < cfg.minCount || sum(group) < cfg.minTotal) { i++; continue; }
+        if (receivers.length < cfg.minCount || sum(group) < cfg.minTotal) {
+          i++;
+          continue;
+        }
         i += group.length;
         const time = duration(group[group.length - 1].time - group[0].time);
         found.push({
-          type: 'nightBurst', title: 'Ночная серия', amount: sum(group),
+          type: 'nightBurst',
+          title: 'Ночная серия',
+          amount: sum(group),
           summary: `${acc} ночью, с ${clock(group[0].time)}, отправил ${money(sum(group))} на ${receivers.length} разных счетов за ${time}.`,
           transactions: group.map((t, k) => ({
             tx: t,
@@ -315,9 +397,13 @@
             text: `перевод в ${clock(t.time)} ночи, ${k + 1} из ${group.length} за ${time} разным людям`
           })),
           accounts: [
-            { id: acc, points: 78, role: `${group.length} ночных переводов за ${time}, возможно, доступ к счёту украден` },
-            ...receivers.map((id) => ({ id, points: 40, role: `получил ночной перевод из серии от ${acc}` })),
-          ],
+            {
+              id: acc,
+              points: 78,
+              role: `${group.length} ночных переводов за ${time}, возможно, доступ к счёту украден`
+            },
+            ...receivers.map((id) => ({ id, points: 40, role: `получил ночной перевод из серии от ${acc}` }))
+          ]
         });
       }
     }
@@ -325,12 +411,31 @@
   }
 
   const CITIES = {
-    'актобе': [50.28, 57.17], 'астана': [51.13, 71.43], 'алматы': [43.24, 76.89], 'караганда': [49.8, 73.1],
-    'атырау': [47.11, 51.92], 'шымкент': [42.34, 69.59], 'уральск': [51.23, 51.37], 'актау': [43.65, 51.16],
-    'костанай': [53.21, 63.63], 'павлодар': [52.29, 76.97], 'тараз': [42.9, 71.37], 'кызылорда': [44.85, 65.51],
-    'петропавловск': [54.87, 69.15], 'семей': [50.41, 80.23], 'усть-каменогорск': [49.95, 82.61], 'кокшетау': [53.28, 69.39],
-    'талдыкорган': [45.02, 78.37], 'туркестан': [43.3, 68.27], 'жезказган': [47.8, 67.71], 'экибастуз': [51.72, 75.32],
-    'темиртау': [50.05, 72.96], 'жанаозен': [43.34, 52.86], 'москва': [55.75, 37.62], 'ташкент': [41.3, 69.24], 'бишкек': [42.87, 74.59],
+    актобе: [50.28, 57.17],
+    астана: [51.13, 71.43],
+    алматы: [43.24, 76.89],
+    караганда: [49.8, 73.1],
+    атырау: [47.11, 51.92],
+    шымкент: [42.34, 69.59],
+    уральск: [51.23, 51.37],
+    актау: [43.65, 51.16],
+    костанай: [53.21, 63.63],
+    павлодар: [52.29, 76.97],
+    тараз: [42.9, 71.37],
+    кызылорда: [44.85, 65.51],
+    петропавловск: [54.87, 69.15],
+    семей: [50.41, 80.23],
+    'усть-каменогорск': [49.95, 82.61],
+    кокшетау: [53.28, 69.39],
+    талдыкорган: [45.02, 78.37],
+    туркестан: [43.3, 68.27],
+    жезказган: [47.8, 67.71],
+    экибастуз: [51.72, 75.32],
+    темиртау: [50.05, 72.96],
+    жанаозен: [43.34, 52.86],
+    москва: [55.75, 37.62],
+    ташкент: [41.3, 69.24],
+    бишкек: [42.87, 74.59]
   };
   // Один город пишут по-разному: по-английски, по-казахски, старым именем или с «г.».
   const NAMES = {
@@ -340,41 +445,47 @@
     'алма-ата': 'алматы',
     almaty: 'алматы',
     aktobe: 'актобе',
-    'ақтөбе': 'актобе',
+    ақтөбе: 'актобе',
     shymkent: 'шымкент',
     karaganda: 'караганда',
     karagandy: 'караганда',
-    'қарағанды': 'караганда',
+    қарағанды: 'караганда',
     atyrau: 'атырау',
     uralsk: 'уральск',
     oral: 'уральск',
-    'орал': 'уральск',
+    орал: 'уральск',
     aktau: 'актау',
-    'ақтау': 'актау',
+    ақтау: 'актау',
     kostanay: 'костанай',
-    'қостанай': 'костанай',
+    қостанай: 'костанай',
     pavlodar: 'павлодар',
     taraz: 'тараз',
     kyzylorda: 'кызылорда',
-    'қызылорда': 'кызылорда',
+    қызылорда: 'кызылорда',
     semey: 'семей',
-    'өскемен': 'усть-каменогорск',
+    өскемен: 'усть-каменогорск',
     oskemen: 'усть-каменогорск',
     turkistan: 'туркестан',
-    'түркістан': 'туркестан',
+    түркістан: 'туркестан',
     moscow: 'москва',
     tashkent: 'ташкент',
-    bishkek: 'бишкек',
+    bishkek: 'бишкек'
   };
   const cityName = (text) => {
-    const name = text.trim().toLowerCase().replace(/^(г\.\s*|город\s+|қ\.\s*)/, '');
+    const name = text
+      .trim()
+      .toLowerCase()
+      .replace(/^(г\.\s*|город\s+|қ\.\s*)/, '');
     return NAMES[name] ?? name;
   };
   function distance(a, b) {
-    const p = CITIES[cityName(a)], q = CITIES[cityName(b)];
+    const p = CITIES[cityName(a)],
+      q = CITIES[cityName(b)];
     if (!p || !q) return null;
     const rad = (d) => (d * Math.PI) / 180;
-    const h = Math.sin(rad(q[0] - p[0]) / 2) ** 2 + Math.cos(rad(p[0])) * Math.cos(rad(q[0])) * Math.sin(rad(q[1] - p[1]) / 2) ** 2;
+    const h =
+      Math.sin(rad(q[0] - p[0]) / 2) ** 2 +
+      Math.cos(rad(p[0])) * Math.cos(rad(q[0])) * Math.sin(rad(q[1] - p[1]) / 2) ** 2;
     return Math.round(2 * 6371 * Math.asin(Math.sqrt(h)));
   }
 
@@ -384,29 +495,47 @@
     for (const acc of index.senders) {
       const card = index.sent(acc).filter((t) => (t.channel === 'card' || t.channel === 'atm') && t.city);
       for (let i = 1; i < card.length; i++) {
-        const a = card[i - 1], b = card[i];
+        const a = card[i - 1],
+          b = card[i];
         if (cityName(a.city) === cityName(b.city)) continue;
-        const km = distance(a.city, b.city), gap = b.time - a.time;
-        const impossible = km === null
-          ? gap <= cfg.unknownGap
-          : gap / HOUR < Math.min(km / cfg.carSpeed, cfg.airportHours + km / cfg.planeSpeed);
+        const km = distance(a.city, b.city),
+          gap = b.time - a.time;
+        const impossible =
+          km === null
+            ? gap <= cfg.unknownGap
+            : gap / HOUR < Math.min(km / cfg.carSpeed, cfg.airportHours + km / cfg.planeSpeed);
         if (!impossible) continue;
         // Незнакомое название может быть пригородом, поэтому без расстояния это только средний уровень.
-        const way = km === null ? ', расстояние между ними неизвестно' : `, между ними ${Trace.helpers.number.format(km)} км`;
+        const way =
+          km === null ? ', расстояние между ними неизвестно' : `, между ними ${Trace.helpers.number.format(km)} км`;
         const points = km === null ? cfg.unknownPoints : cfg.points;
         found.push({
-          type: 'cardJump', title: 'Карта в двух городах', amount: b.amount,
+          type: 'cardJump',
+          title: 'Карта в двух городах',
+          amount: b.amount,
           summary: `Картой ${acc} заплатили в городе ${a.city}, а через ${duration(gap)} в городе ${b.city}${way}.`,
           transactions: [
-            { tx: a, points: 45, medium: true, text: `через ${duration(gap)} той же картой заплатили в другом городе: ${b.city}` },
-            { tx: b, points, medium: km === null, text: `карта «переместилась»: ${a.city} → ${b.city} за ${duration(gap)}${way}` },
+            {
+              tx: a,
+              points: 45,
+              medium: true,
+              text: `через ${duration(gap)} той же картой заплатили в другом городе: ${b.city}`
+            },
+            {
+              tx: b,
+              points,
+              medium: km === null,
+              text: `карта «переместилась»: ${a.city} → ${b.city} за ${duration(gap)}${way}`
+            }
           ],
-          accounts: [{
-            id: acc,
-            points,
-            medium: km === null,
-            role: `карта сработала в двух городах за ${duration(gap)}, возможно, её данные украдены`
-          }],
+          accounts: [
+            {
+              id: acc,
+              points,
+              medium: km === null,
+              role: `карта сработала в двух городах за ${duration(gap)}, возможно, её данные украдены`
+            }
+          ]
         });
       }
     }
@@ -417,16 +546,22 @@
   // а получатель не похож на магазин. Так выглядит перевод, на который человека уговорили мошенники.
   function findStrangers(index, used, cfg) {
     const amounts = (list) => list.map((t) => t.amount).sort((a, b) => a - b);
-    const common = amounts(index.sorted)[index.sorted.length >> 1], found = [], known = new Map();
-    const payersOf = (id) => known.get(id) ?? known.set(id, new Set(index.received(id).map((x) => x.from)).size).get(id);
+    const common = amounts(index.sorted)[index.sorted.length >> 1],
+      found = [],
+      known = new Map();
+    const payersOf = (id) =>
+      known.get(id) ?? known.set(id, new Set(index.received(id).map((x) => x.from)).size).get(id);
     for (const acc of index.senders) {
-      const sent = index.sent(acc), sorted = amounts(sent);
+      const sent = index.sent(acc),
+        sorted = amounts(sent);
       for (const t of sent) {
         if (t.amount < cfg.minAmount || used.has(t.id) || sent.length < 2) continue;
         // Когда своих операций мало, сравниваем и с обычной суммой по файлу.
         // Обычная сумма это середина остальных операций счёта.
-        const others = sent.length - 1, few = others < cfg.minHistory, mid = others >> 1;
-        const usual = Math.max(sorted[mid] < t.amount ? sorted[mid] : sorted[mid + 1] ?? 0, few ? common : 0);
+        const others = sent.length - 1,
+          few = others < cfg.minHistory,
+          mid = others >> 1;
+        const usual = Math.max(sorted[mid] < t.amount ? sorted[mid] : (sorted[mid + 1] ?? 0), few ? common : 0);
         if (t.amount < usual * cfg.times) continue;
         const payers = payersOf(t.to);
         if (payers >= cfg.popular) continue;
@@ -435,17 +570,21 @@
         const times = Math.round(t.amount / usual);
         const more = `в ${times} ${plural(times, 'раз', 'раза', 'раз')} больше ${few ? 'обычной суммы по файлу' : 'обычной для счёта'}`;
         found.push({
-          type: 'stranger', title: 'Крупный перевод незнакомцу', amount: t.amount,
+          type: 'stranger',
+          title: 'Крупный перевод незнакомцу',
+          amount: t.amount,
           summary: `${acc} отправил ${money(t.amount)} на ${t.to}. Это ${more} (${money(usual)}), и раньше эти счета не переводили друг другу.`,
-          transactions: [{
-            tx: t,
-            points: cfg.points,
-            text: `сумма ${more} (${money(usual)}), раньше эти счета не переводили друг другу, получателю за всё время ${plural(payers, 'платил', 'платили', 'платили')} ${payers} ${plural(payers, 'счёт', 'счёта', 'счетов')}`
-          }],
+          transactions: [
+            {
+              tx: t,
+              points: cfg.points,
+              text: `сумма ${more} (${money(usual)}), раньше эти счета не переводили друг другу, получателю за всё время ${plural(payers, 'платил', 'платили', 'платили')} ${payers} ${plural(payers, 'счёт', 'счёта', 'счетов')}`
+            }
+          ],
           accounts: [
             { id: acc, points: 45, role: `отправил незнакомому счёту сумму ${more}, возможно, владельца обманули` },
-            { id: t.to, points: 60, role: `получил ${money(t.amount)} от счёта, с которым раньше не было переводов` },
-          ],
+            { id: t.to, points: 60, role: `получил ${money(t.amount)} от счёта, с которым раньше не было переводов` }
+          ]
         });
       }
     }
@@ -456,18 +595,23 @@
   // Общего отправителя, как в «Раздали и собрали», здесь нет, и всё растянуто на недели.
   function findNetworks(index, used, cfg) {
     const free = (t) => !used.has(t.id) && t.channel !== 'card';
-    const passes = [], taken = new Set();
+    const passes = [],
+      taken = new Set();
     for (const middle of index.senders) {
       for (const first of index.received(middle)) {
         if (first.amount < cfg.minAmount || used.has(first.id) || first.from === middle) continue;
-        const outs = index.sentBetween(middle, first.time, first.time + cfg.maxGap)
-          .filter((t) => free(t) && !taken.has(t.id) && t.to !== first.from && t.to !== middle && t.amount <= first.amount);
+        const outs = index
+          .sentBetween(middle, first.time, first.time + cfg.maxGap)
+          .filter(
+            (t) => free(t) && !taken.has(t.id) && t.to !== first.from && t.to !== middle && t.amount <= first.amount
+          );
         const fits = (list) => sum(list) >= first.amount * cfg.keep && sum(list) <= first.amount;
         // Сначала один перевод, потом две или три части подряд.
         let parts = outs.filter((t) => fits([t])).slice(0, 1);
         const large = outs.filter((t) => t.amount >= first.amount * cfg.minPart);
         for (let n = 2; !parts.length && n <= cfg.maxParts; n++) {
-          for (let i = 0; !parts.length && i + n <= large.length; i++) if (fits(large.slice(i, i + n))) parts = large.slice(i, i + n);
+          for (let i = 0; !parts.length && i + n <= large.length; i++)
+            if (fits(large.slice(i, i + n))) parts = large.slice(i, i + n);
         }
         if (!parts.length) continue;
         parts.forEach((t) => taken.add(t.id));
@@ -475,18 +619,23 @@
       }
     }
     // Счета, на которых сходятся деньги от нескольких посредников.
-    const byCollector = new Map(), groups = [];
+    const byCollector = new Map(),
+      groups = [];
     for (const p of passes) {
-      for (const to of unique(p.parts.map((t) => t.to))) byCollector.has(to) ? byCollector.get(to).push(p) : byCollector.set(to, [p]);
+      for (const to of unique(p.parts.map((t) => t.to)))
+        byCollector.has(to) ? byCollector.get(to).push(p) : byCollector.set(to, [p]);
     }
     for (const [collector, all] of byCollector) {
       all.sort((a, b) => a.first.time - b.first.time);
       const runs = [];
-      all.forEach((p, i) => (i && p.first.time - all[i - 1].first.time <= cfg.pause ? runs[runs.length - 1].push(p) : runs.push([p])));
+      all.forEach((p, i) =>
+        i && p.first.time - all[i - 1].first.time <= cfg.pause ? runs[runs.length - 1].push(p) : runs.push([p])
+      );
       const payers = unique(index.received(collector).map((t) => t.from)).length;
       for (const run of runs) {
         const middle = unique(run.map((p) => p.middle)).length;
-        if (middle >= cfg.minMiddle && middle >= payers * cfg.ownShare) groups.push({ collectors: [collector], passes: new Set(run) });
+        if (middle >= cfg.minMiddle && middle >= payers * cfg.ownShare)
+          groups.push({ collectors: [collector], passes: new Set(run) });
       }
     }
     // Сборщики с общими посредниками это одна сеть.
@@ -502,73 +651,129 @@
     }
     return nets.map(({ collectors, passes: set }) => {
       // Из частей оставляем только те, что пришли сборщикам: остальное могло быть обычной тратой.
-      const list = [...set].sort((a, b) => a.first.time - b.first.time)
+      const list = [...set]
+        .sort((a, b) => a.first.time - b.first.time)
         .map((p) => ({ ...p, parts: p.parts.filter((t) => collectors.includes(t.to)) }));
-      const middles = unique(list.map((p) => p.middle)), passesOf = (id) => list.filter((p) => p.middle === id);
-      const incoming = list.map((p) => p.first), parts = list.flatMap((p) => p.parts), end = parts.reduce((a, t) => Math.max(a, t.time), 0);
-      const payers = new Map(collectors.map((id) => [id, unique(parts.filter((t) => t.to === id).map((t) => t.from)).length]));
+      const middles = unique(list.map((p) => p.middle)),
+        passesOf = (id) => list.filter((p) => p.middle === id);
+      const incoming = list.map((p) => p.first),
+        parts = list.flatMap((p) => p.parts),
+        end = parts.reduce((a, t) => Math.max(a, t.time), 0);
+      const payers = new Map(
+        collectors.map((id) => [id, unique(parts.filter((t) => t.to === id).map((t) => t.from)).length])
+      );
       // Вывод: сборщик одним переводом отправил почти всё, что накопил от посредников.
       const exits = collectors.flatMap((id) => {
-        let saved = 0, count = 0;
-        const steps = [...parts.filter((t) => t.to === id), ...index.sentBetween(id, incoming[0].time, end + cfg.pause).filter(free)];
-        return steps.sort((a, b) => a.time - b.time).filter((t) => {
-          if (t.to === id) { saved += t.amount; count++; return false; }
-          if (count < cfg.minMiddle || t.amount < saved * cfg.exit || t.amount > saved * 1.05) return false;
-          saved = 0; count = 0;
-          return true;
-        });
+        let saved = 0,
+          count = 0;
+        const steps = [
+          ...parts.filter((t) => t.to === id),
+          ...index.sentBetween(id, incoming[0].time, end + cfg.pause).filter(free)
+        ];
+        return steps
+          .sort((a, b) => a.time - b.time)
+          .filter((t) => {
+            if (t.to === id) {
+              saved += t.amount;
+              count++;
+              return false;
+            }
+            if (count < cfg.minMiddle || t.amount < saved * cfg.exit || t.amount > saved * 1.05) return false;
+            saved = 0;
+            count = 0;
+            return true;
+          });
       });
-      const total = sum(incoming), n = middles.length, last = [...parts, ...exits].reduce((a, t) => Math.max(a, t.time), 0);
+      const total = sum(incoming),
+        n = middles.length,
+        last = [...parts, ...exits].reduce((a, t) => Math.max(a, t.time), 0);
       const time = duration(last - incoming[0].time);
       // Один перевод или счёт может подойти на две роли, берём первую.
       const once = (items, key) => [...new Map([...items].reverse().map((x) => [key(x), x])).values()].reverse();
       // Столбцы для графа: кто платил, посредники, сборщики, куда ушёл вывод.
       const ends = unique(exits.map((t) => t.to)).filter((id) => !middles.includes(id) && !collectors.includes(id));
       const middleOnly = middles.filter((id) => !collectors.includes(id));
-      const first = unique(incoming.map((t) => t.from)).filter((id) => ![...middles, ...collectors, ...ends].includes(id));
+      const first = unique(incoming.map((t) => t.from)).filter(
+        (id) => ![...middles, ...collectors, ...ends].includes(id)
+      );
       return {
-        type: 'network', title: 'Переводы через посредников', amount: total, columns: [first, middleOnly, collectors, ends],
+        type: 'network',
+        title: 'Переводы через посредников',
+        amount: total,
+        columns: [first, middleOnly, collectors, ends],
         summary: `${n} ${plural(n, 'посредник', 'посредника', 'посредников')} за ${time} получили ${money(total)} от разных людей и каждый раз быстро передавали деньги на ${collectors.join(', ')}.`,
-        transactions: once([
-          ...list.map((p) => ({
-            tx: p.first, points: cfg.points,
-            text: `деньги пришли посреднику и через ${duration(p.parts[0].time - p.first.time)} ушли на ${unique(p.parts.map((t) => t.to)).join(', ')}`
-          })),
-          ...list.flatMap((p) => p.parts.map((t) => ({
-            tx: t, points: cfg.points,
-            text: `посредник передал деньги через ${duration(t.time - p.first.time)} после получения, так на ${t.to} платят ${payers.get(t.to)} ${plural(payers.get(t.to), 'посредник', 'посредника', 'посредников')}`
-          }))),
-          ...exits.map((t) => ({ tx: t, points: cfg.points, text: `вывод денег, которые пришли на ${t.from} через посредников` })),
-        ], (h) => h.tx.id),
-        accounts: once([
-          ...collectors.map((id) => ({ id, points: 88, role: `собрал ${money(sum(parts.filter((t) => t.to === id)))} от посредников` })),
-          ...middles.map((id) => ({
-            id, points: 85,
-            role: `посредник: ${passesOf(id).length} ${plural(passesOf(id).length, 'раз', 'раза', 'раз')} получил деньги и быстро передал дальше, всего ${money(sum(passesOf(id).map((p) => p.first)))}`
-          })),
-          ...unique(exits.map((t) => t.to)).map((id) => ({ id, points: 74, role: 'получил деньги, собранные через посредников' })),
-          ...unique(incoming.map((t) => t.from)).map((id) => ({ id, points: 42, role: 'перевёл деньги посреднику, возможно, пострадал' })),
-        ], (a) => a.id),
+        transactions: once(
+          [
+            ...list.map((p) => ({
+              tx: p.first,
+              points: cfg.points,
+              text: `деньги пришли посреднику и через ${duration(p.parts[0].time - p.first.time)} ушли на ${unique(p.parts.map((t) => t.to)).join(', ')}`
+            })),
+            ...list.flatMap((p) =>
+              p.parts.map((t) => ({
+                tx: t,
+                points: cfg.points,
+                text: `посредник передал деньги через ${duration(t.time - p.first.time)} после получения, так на ${t.to} платят ${payers.get(t.to)} ${plural(payers.get(t.to), 'посредник', 'посредника', 'посредников')}`
+              }))
+            ),
+            ...exits.map((t) => ({
+              tx: t,
+              points: cfg.points,
+              text: `вывод денег, которые пришли на ${t.from} через посредников`
+            }))
+          ],
+          (h) => h.tx.id
+        ),
+        accounts: once(
+          [
+            ...collectors.map((id) => ({
+              id,
+              points: 88,
+              role: `собрал ${money(sum(parts.filter((t) => t.to === id)))} от посредников`
+            })),
+            ...middles.map((id) => ({
+              id,
+              points: 85,
+              role: `посредник: ${passesOf(id).length} ${plural(passesOf(id).length, 'раз', 'раза', 'раз')} получил деньги и быстро передал дальше, всего ${money(sum(passesOf(id).map((p) => p.first)))}`
+            })),
+            ...unique(exits.map((t) => t.to)).map((id) => ({
+              id,
+              points: 74,
+              role: 'получил деньги, собранные через посредников'
+            })),
+            ...unique(incoming.map((t) => t.from)).map((id) => ({
+              id,
+              points: 42,
+              role: 'перевёл деньги посреднику, возможно, пострадал'
+            }))
+          ],
+          (a) => a.id
+        )
       };
     });
   }
 
   // Счёт пополняют по несколько раз в день, хотя хватило бы одного перевода, а потом почти всё уходит дальше.
   function findPilings(index, used, cfg) {
-    const found = [], day = (t) => Math.floor(t.time / (24 * HOUR));
+    const found = [],
+      day = (t) => Math.floor(t.time / (24 * HOUR));
     for (const acc of index.receivers) {
-      const bySender = new Map(), sent = index.sent(acc).filter((t) => t.channel !== 'card' && !used.has(t.id));
+      const bySender = new Map(),
+        sent = index.sent(acc).filter((t) => t.channel !== 'card' && !used.has(t.id));
       if (!sent.length) continue;
       for (const t of index.received(acc)) {
         if (t.amount < cfg.minAmount || t.from === acc || used.has(t.id)) continue;
         bySender.has(t.from) ? bySender.get(t.from).push(t) : bySender.set(t.from, [t]);
       }
       for (const [sender, all] of bySender) {
-        let from = 0, left = 0; // прошлый вывод и остаток после него
+        let from = 0,
+          left = 0; // прошлый вывод и остаток после него
         for (let i = 0; i < sent.length && all.length >= cfg.minCount; i++) {
-          const start = sent[i].time, put = all.filter((t) => t.time > from && t.time < start && start - t.time <= cfg.window);
+          const start = sent[i].time,
+            put = all.filter((t) => t.time > from && t.time < start && start - t.time <= cfg.window);
           if (put.length < cfg.minCount) continue;
-          const sizes = put.map((t) => t.amount).sort((a, b) => a - b), total = sum(put);
+          const sizes = put.map((t) => t.amount).sort((a, b) => a - b),
+            total = sum(put);
           if (sizes[sizes.length - 1] > sizes[0] * cfg.spread) continue;
           const busy = put.filter((t, k) => k && day(t) === day(put[k - 1])).map(day);
           if (unique(busy).length < cfg.busyDays) continue;
@@ -578,20 +783,46 @@
             if (t.amount >= total * cfg.minPart) outs.push(t);
           }
           if (sum(outs) < total * cfg.keep) continue;
-          from = start; left = Math.max(0, total + left - sum(outs)); i = sent.indexOf(outs[outs.length - 1]);
-          const time = duration(put[put.length - 1].time - put[0].time), to = unique(outs.map((t) => t.to)), n = put.length;
+          from = start;
+          left = Math.max(0, total + left - sum(outs));
+          i = sent.indexOf(outs[outs.length - 1]);
+          const time = duration(put[put.length - 1].time - put[0].time),
+            to = unique(outs.map((t) => t.to)),
+            n = put.length;
           found.push({
-            type: 'piling', title: 'Много переводов подряд', amount: total,
+            type: 'piling',
+            title: 'Много переводов подряд',
+            amount: total,
             summary: `${acc} за ${time} получил ${n} ${plural(n, 'похожий перевод', 'похожих перевода', 'похожих переводов')} от ${sender}, всего ${money(total)}, затем${sum(outs) > total ? ' вместе с прошлым остатком' : ''} отправил ${money(sum(outs))} на ${to.join(', ')}.`,
             transactions: [
-              ...put.map((t, k) => ({ tx: t, points: cfg.points, text: `перевод ${k + 1} из ${n} за ${time}: похожие суммы по несколько раз в день, затем деньги вывели` })),
-              ...outs.map((t) => ({ tx: t, points: cfg.points, text: `вывод денег, которые пришли на ${acc} ${n} похожими переводами` })),
+              ...put.map((t, k) => ({
+                tx: t,
+                points: cfg.points,
+                text: `перевод ${k + 1} из ${n} за ${time}: похожие суммы по несколько раз в день, затем деньги вывели`
+              })),
+              ...outs.map((t) => ({
+                tx: t,
+                points: cfg.points,
+                text: `вывод денег, которые пришли на ${acc} ${n} похожими переводами`
+              }))
             ],
             accounts: [
-              { id: acc, points: 80, role: `накопил ${money(total)} за ${n} ${plural(n, 'похожий перевод', 'похожих перевода', 'похожих переводов')} и вывел` },
-              { id: sender, points: 45, role: `отправил ${n} ${plural(n, 'похожий перевод', 'похожих перевода', 'похожих переводов')} вместо одного крупного` },
-              ...to.map((id) => ({ id, points: 60, role: `получил накопленные деньги: ${money(sum(outs.filter((t) => t.to === id)))}` })),
-            ],
+              {
+                id: acc,
+                points: 80,
+                role: `накопил ${money(total)} за ${n} ${plural(n, 'похожий перевод', 'похожих перевода', 'похожих переводов')} и вывел`
+              },
+              {
+                id: sender,
+                points: 45,
+                role: `отправил ${n} ${plural(n, 'похожий перевод', 'похожих перевода', 'похожих переводов')} вместо одного крупного`
+              },
+              ...to.map((id) => ({
+                id,
+                points: 60,
+                role: `получил накопленные деньги: ${money(sum(outs.filter((t) => t.to === id)))}`
+              }))
+            ]
           });
         }
       }
@@ -600,7 +831,11 @@
   }
 
   // Схемы, растянутые на несколько дней или с большими потерями по дороге. Ищем среди переводов, которые не вошли в быстрые схемы.
-  const SLOW = { chain: { title: 'Возможная цепочка' }, scatter: { title: 'Возможная раздача' }, loop: { title: 'Возможный круг' } };
+  const SLOW = {
+    chain: { title: 'Возможная цепочка' },
+    scatter: { title: 'Возможная раздача' },
+    loop: { title: 'Возможный круг' }
+  };
   const idsOf = (schemes) => new Set(schemes.flatMap((s) => s.transactions.map((h) => h.tx.id)));
   function findSlow(transactions, index, fast, cfg) {
     const found = [],
@@ -612,19 +847,27 @@
     found.push(...findScatters(rest(), cfg.scatter));
     found.push(...findChains(rest(), cfg.chain, new Set(), index));
     return found.map((s) => ({
-      ...s, ...SLOW[s.type], slow: true,
+      ...s,
+      ...SLOW[s.type],
+      slow: true,
       transactions: s.transactions.map((h) => ({ ...h, points: cfg.points })),
-      accounts: s.accounts.map((a) => ({ ...a, points: a.points < 60 ? cfg.senderPoints : cfg.points })),
+      accounts: s.accounts.map((a) => ({ ...a, points: a.points < 60 ? cfg.senderPoints : cfg.points }))
     }));
   }
 
   Trace.findSchemes = function (transactions, config = Trace.config) {
-    const index = buildIndex(transactions), c = config.schemes;
-    const loops = findLoops(index, c.loop), inLoops = idsOf(loops);
+    const index = buildIndex(transactions),
+      c = config.schemes;
+    const loops = findLoops(index, c.loop),
+      inLoops = idsOf(loops);
     const fast = [
-      ...findChains(index, c.chain, inLoops), ...findScatters(index, c.scatter), ...loops,
-      ...findCollectors(index, c.collector), ...findSplitting(index, c.splitting),
-      ...findNightBursts(index, c.nightBurst), ...findCardJumps(index, c.cardJump),
+      ...findChains(index, c.chain, inLoops),
+      ...findScatters(index, c.scatter),
+      ...loops,
+      ...findCollectors(index, c.collector),
+      ...findSplitting(index, c.splitting),
+      ...findNightBursts(index, c.nightBurst),
+      ...findCardJumps(index, c.cardJump)
     ];
     // Долгие схемы ищем среди переводов, которые не объяснились быстрыми.
     fast.push(...findNetworks(index, idsOf(fast), c.network));
