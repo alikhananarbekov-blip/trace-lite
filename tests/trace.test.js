@@ -1163,6 +1163,36 @@ test('файл ответов: таблица с метками, простой 
   assert.ok(demo.transactions.every((t) => !('label' in t)));
 });
 
+test('казахский перевод: причины и схемы переведены, числа и номера не потерялись', () => {
+  require('../src/ui/kazakh.js');
+  require('../src/ui/language.js');
+  const numbers = (s) => (s.match(/(?:ACC|T)?\d+(?:[:,]\d+)*/g) ?? []).sort();
+  const texts = [
+    ...demo.schemes.flatMap((s) => [s.title, s.summary]),
+    ...[...demo.transactions, ...demo.accounts].flatMap((t) => (t.reasons ?? []).map((r) => r.text ?? r))
+  ];
+  assert.ok(texts.length > 1000);
+  for (const text of new Set(texts)) {
+    const kk = Trace.language.translate(text);
+    assert.notEqual(kk, text, `нет перевода: ${text}`);
+    assert.deepEqual(numbers(kk), numbers(text), kk);
+  }
+  assert.equal(Trace.language.translate('28 ноября, 19:38'), '28 қараша, 19:38');
+  assert.equal(Trace.language.translate('Фраза без перевода остаётся русской'), 'Фраза без перевода остаётся русской');
+});
+
+test('пороги: числа о сдвиге на 20% и 50% на сайте и в README совпадают с проверкой', () => {
+  const { stability, withoutOwn } = require('../scripts/stability.js');
+  const small = stability(0.2),
+    big = stability(0.5);
+  assert.deepEqual([small.thresholds, small.checks, small.same, big.same], [125, 250, 245, 233]);
+  assert.ok(small.changed.every((name) => name.startsWith('splitting.')));
+  assert.deepEqual(withoutOwn(), ['T000181', 'T000386', 'T000583', 'T000800']);
+  assert.match(file('README.md'), /245 из 250/);
+  assert.match(file('README.md'), /233 из 250/);
+  assert.match(file('src/ui/method.js'), /245 проверках из 250/);
+});
+
 test('собранные файлы сайта свежие: иначе выполните npm run build', () => {
   const { build } = require('../scripts/build.js');
   for (const [name, text] of Object.entries(build())) assert.equal(file(name).replace(/\r/g, ''), text, name);

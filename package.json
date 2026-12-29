@@ -8,6 +8,7 @@
     "results": "node scripts/make-results.js",
     "crypto": "node scripts/make-crypto.js",
     "evaluate": "node scripts/evaluate.js",
+    "stability": "node scripts/stability.js",
     "words": "node scripts/make-words.js",
     "test": "node --test"
   }

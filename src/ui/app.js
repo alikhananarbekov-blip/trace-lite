@@ -342,6 +342,7 @@
     tour: startTour,
     'tour-step': (b) => Trace.tour.move(Number(b.dataset.step)),
     'tour-end': () => Trace.tour.end(),
+    language: () => Trace.language.toggle(),
     theme: (b) =>
       Trace.motion.reveal(b, () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')),
     'show-level': (b) => {
@@ -553,6 +554,7 @@
   // ---------- Запуск ----------
   document.fonts?.load('500 14px "Golos Text Variable"', 'Аa');
   setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+  Trace.language.start();
   const saved = recall('trace-file'),
     savedCrypto = recall('trace-crypto');
   if (saved) openText(saved.text, saved.name, true);

@@ -50,7 +50,7 @@ code { font: 500 8.5pt/11pt Consolas, monospace; }
 
   <h2 id="s2">2. Запуск</h2>
   <h3>2.1. На сайте</h3>
-  <p>Откройте сайт и нажмите «Открыть демо-данные» или «Выбрать CSV». Регистрация не нужна.</p>
+  <p>Откройте сайт и нажмите «Открыть демо-данные» или «Выбрать CSV». Есть казахский язык.</p>
   <h3>2.2. На своём компьютере</h3>
   <ol><li>На странице репозитория нажмите «Code», затем «Download ZIP», и распакуйте архив.</li><li>Откройте файл <code>index.html</code> двойным щелчком.</li></ol>
   <p>Устанавливать ничего не нужно. Без интернета не работает только справка от ИИ.</p>
@@ -58,8 +58,9 @@ code { font: 500 8.5pt/11pt Consolas, monospace; }
   <p>Нужен Node.js 22.13 или новее. Библиотеки ставить не надо.</p>
   <table><thead><tr><th style="width:44mm">Команда</th><th>Что делает</th></tr></thead><tbody>
     <tr><td><code>npm run results</code></td><td>пересчитывает <code>results.csv</code> по файлу <code>data/transactions.csv</code></td></tr>
-    <tr><td><code>npm test</code></td><td>запускает 58 тестов. GitHub сам делает это после каждого изменения</td></tr>
+    <tr><td><code>npm test</code></td><td>запускает 60 тестов. GitHub сам делает это после каждого изменения</td></tr>
     <tr><td><code>npm run evaluate</code></td><td>проверяет точность на 40 учебных месяцах (раздел 8)</td></tr>
+    <tr><td><code>npm run stability</code></td><td>проверяет, что изменится, если сдвинуть пороги</td></tr>
     <tr><td><code>npm run build</code></td><td>собирает файлы сайта после изменения кода</td></tr>
   </tbody></table>
 
