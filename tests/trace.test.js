@@ -1193,6 +1193,16 @@ test('пороги: числа о сдвиге на 20% и 50% на сайте �
   assert.match(file('src/ui/method.js'), /245 проверках из 250/);
 });
 
+test('осторожный мошенник: таблица на сайте и в README совпадает с проверкой', () => {
+  const { careful, CAREFUL } = require('../scripts/stability.js');
+  for (const [name, change] of CAREFUL) {
+    const levels = careful(change);
+    assert.equal(levels.reduce((a, b) => a + b), 22);
+    assert.ok(file('README.md').includes(`| ${name} | ${levels.join(' | ')} |`), name);
+    assert.ok(file('src/ui/method.js').includes(`<td>${name}</td>${levels.map((n) => `<td class="num">${n}</td>`).join('')}`), name);
+  }
+});
+
 test('простой способ: правила находят больше, чем проверка столько же самых крупных переводов', () => {
   require('../data/evaluation.js');
   const { rules, largest } = Trace.evaluation;
