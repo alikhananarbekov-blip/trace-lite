@@ -449,7 +449,8 @@ if (globalThis.Trace?.started) return;
   }
 
   Trace.parseCsv = parseCsv;
-  Trace.csv = { readTable, parseTime, parseAmount, decode, shown };
+  const labels = { columns: LABEL_COLUMNS, yes: YES, no: NO };
+  Trace.csv = { readTable, parseTime, parseAmount, decode, shown, labels };
 })((globalThis.Trace ??= {}));
 
 // ===== src/risk/helpers.js =====
@@ -3588,6 +3589,98 @@ if (globalThis.Trace?.started) return;
   };
 })((globalThis.Trace ??= {}));
 
+// ===== src/risk/first-alarm.js =====
+// Когда можно было заметить схему: считаем заново только по операциям, которые к этому шагу уже прошли.
+(function (Trace) {
+  const ready = new WeakMap();
+
+  // На большом файле пересчёт долгий. Если не успели за полсекунды, ничего не показываем.
+  Trace.firstAlarm = function (transactions, scheme, config = Trace.config, limit = 500) {
+    if (scheme.slow || scheme.transactions.length < 2) return null;
+    if (!ready.has(scheme)) ready.set(scheme, find(transactions, scheme, config, limit));
+    return ready.get(scheme);
+  };
+
+  function find(transactions, scheme, config, limit) {
+    const steps = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time),
+      last = steps[steps.length - 1].time;
+    const started = Date.now(),
+      passed = new Set();
+    for (let i = 0; i < steps.length; i++) {
+      const now = steps[i].time;
+      passed.add(steps[i].id);
+      if (steps[i + 1]?.time === now) continue;
+      const known = Trace.scoreAll(
+        transactions.filter((t) => t.time <= now),
+        config
+      );
+      if (known.transactions.some((t) => passed.has(t.id) && t.level === 'high')) {
+        const by = known.schemes.find((s) => !s.slow && s.transactions.some((h) => passed.has(h.tx.id)));
+        return describe(i + 1, steps.length, last - now, by && by.type !== scheme.type ? by.title : '');
+      }
+      if (Date.now() - started > limit) return null;
+    }
+    return null;
+  }
+
+  function describe(step, steps, left, as) {
+    const text = left
+      ? `Если считать только по уже прошедшим операциям, высокий риск появился бы на шаге ${step} из ${steps}${as ? ` как «${as}»` : ''}. До последнего перевода оставалось ${Trace.helpers.duration(left)}.`
+      : 'Если считать только по уже прошедшим операциям, высокий риск появился бы лишь на последнем шаге. Заранее программа эту схему не увидела бы.';
+    return { step, steps, left, text };
+  }
+})((globalThis.Trace ??= {}));
+
+// ===== src/risk/answers.js =====
+// Отдельный файл с правильными ответами: номер операции и метка. На оценку риска ответы не влияют.
+(function (Trace) {
+  const { readTable, labels } = Trace.csv;
+  const key = (id) => id.trim().toLowerCase();
+
+  // Подходит таблица «номер, метка» и простой список номеров, которые нужно было найти.
+  Trace.readAnswers = function (text, transactions) {
+    const table = readTable(text);
+    if (!table) return { error: 'Файл пустой.' };
+    const ids = new Set(transactions.map((t) => key(t.id)));
+    let { header, rows } = table;
+    if (header.includes('risk_score')) {
+      return { error: 'Это файл с оценками. Нужен файл с ответами: номер операции и метка 1 или 0.' };
+    }
+    // Если уже в первой строке стоит номер операции, заголовка в файле нет.
+    const bare = header.some((h) => ids.has(h));
+    if (bare) rows = [{ cells: header }, ...rows];
+    const idAt = bare ? header.findIndex((h) => ids.has(h)) : Math.max(0, header.indexOf('transaction_id'));
+    const named = bare ? -1 : header.findIndex((h) => labels.columns.includes(h)),
+      labelAt = named >= 0 ? named : header.length === 2 ? 1 - idAt : -1;
+    if (header.length > 1 && labelAt < 0) {
+      return { error: `Не нашли колонку с ответами. Назовите её label: 1 подозрительная, 0 обычная.` };
+    }
+
+    const answers = new Map();
+    let unknown = 0;
+    for (const { cells } of rows) {
+      const id = key(cells[idAt] ?? ''),
+        label = labelAt < 0 ? '1' : key(cells[labelAt] ?? '');
+      if (!id) continue;
+      if (!ids.has(id)) unknown++;
+      else if (labels.yes.includes(label)) answers.set(id, true);
+      else if (labels.no.includes(label)) answers.set(id, false);
+    }
+    if (!answers.size) {
+      return { error: 'Ни один ответ не подошёл к открытому файлу. Проверьте номера операций и метки 1 и 0.' };
+    }
+    // В списке только подозрительные номера, значит, остальные операции обычные.
+    const onlyYes = [...answers.values()].every(Boolean);
+    const quality = Trace.measure(
+      transactions.map(({ label, ...t }) => {
+        const answer = answers.get(key(t.id)) ?? (onlyYes ? false : undefined);
+        return answer === undefined ? t : { ...t, label: answer };
+      })
+    );
+    return { quality, unknown, onlyYes };
+  };
+})((globalThis.Trace ??= {}));
+
 // ===== src/ui/search.js =====
 // Поиск, который понимает номер так, как его набирают люди: русскими буквами, в русской раскладке,
 // с пробелом или без нулей. Сумму можно ввести с пробелами и без них.
@@ -3678,6 +3771,7 @@ if (globalThis.Trace?.started) return;
     schemes: new Map(),
     crypto: null,
     quality: null,
+    answers: null,
     demo: false,
     view: 'start',
     kind: 'transactions',
@@ -5614,6 +5708,7 @@ if (globalThis.Trace?.started) return;
     $('player').hidden = kind === 'group' || kind === 'account';
     $('trail-wrap').hidden = kind === 'account';
     $('money-now').hidden = true;
+    $('first-alarm').hidden = true;
     Trace.work.render(kind === 'scheme' ? state.schemes.get(state.caseId) : null);
     $('what-if').innerHTML = kind === 'scheme' ? Trace.whatIfView.forScheme(state.schemes.get(state.caseId)) : '';
     $('what-if').hidden = !$('what-if').innerHTML;
@@ -5677,6 +5772,13 @@ if (globalThis.Trace?.started) return;
     });
     renderTrail(s);
     showPath(steps);
+    // Пересчёт по шагам не должен задерживать граф, поэтому он идёт следом.
+    setTimeout(() => {
+      if (state.caseId !== s.id || state.schemes.get(id) !== s) return;
+      const alarm = Trace.firstAlarm(state.result.transactions, s);
+      $('first-alarm').hidden = !alarm;
+      $('first-alarm').innerHTML = alarm ? `<b>Когда можно было заметить.</b> ${esc(alarm.text)}` : '';
+    }, 60);
     selectAccount([...s.accounts].sort((a, b) => b.points - a.points)[0].id);
   }
 
@@ -6063,11 +6165,12 @@ if (globalThis.Trace?.started) return;
   function printScheme(id) {
     const s = state.schemes.get(id),
       advice = Trace.adviceOf(s),
-      now = Trace.pathEnd(state.result.transactions, s);
+      now = Trace.pathEnd(state.result.transactions, s),
+      alarm = Trace.firstAlarm(state.result.transactions, s);
     const steps = s.transactions.map((h) => state.transactions.get(h.tx.id)).sort((a, b) => a.time - b.time);
     const people = [...s.accounts].sort((a, b) => b.points - a.points);
     print(`<h1>${esc(s.title)}</h1><p><b>${esc(s.summary)}</b></p><p>${esc(advice.about)}</p>
-      ${now ? `<p>Конец пути. ${esc(now.text)}</p>` : ''}<p>${workLine(s)}</p><p>Файл: ${esc(state.fileName)}. ${NOTE}</p>
+      ${now ? `<p>Конец пути. ${esc(now.text)}</p>` : ''}${alarm ? `<p>Когда можно было заметить. ${esc(alarm.text)}</p>` : ''}<p>${workLine(s)}</p><p>Файл: ${esc(state.fileName)}. ${NOTE}</p>
       <h2>Путь денег</h2>${graph()}
       <h2>Операции</h2>${operations(steps)}
       <h2>Счета</h2>${table(
@@ -6387,8 +6490,8 @@ if (globalThis.Trace?.started) return;
   const cells = (s) =>
     `<td class="num">${share(s.precision)}</td><td class="num">${share(s.recall)}</td><td class="num">${number.format(s.missed)}</td><td class="num">${number.format(s.falseAlarm)}</td>`;
 
-  // Если в загруженном файле есть разметка, показываем и ошибки, и пропуски со ссылками.
-  function ownFile(q) {
+  // Если есть разметка, в самом файле или отдельно, показываем и ошибки, и пропуски со ссылками.
+  function ownFile(q, title) {
     if (!q) return '';
     const list = (title, items) =>
       `<h3>${title}: ${items.length}</h3>${
@@ -6399,9 +6502,34 @@ if (globalThis.Trace?.started) return;
               .join(', ')}${items.length > 20 ? ` и ещё ${items.length - 20}` : ''}</p>`
           : ''
       }`;
-    return `<h3>По разметке в файле ${esc(state.fileName)}</h3><div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Наши правила</b></td>${cells({ precision: q.precision, recall: q.recall, missed: q.missed.length, falseAlarm: q.falseAlarm.length })}</tr></tbody></table></div>
-      ${list('Пропустили', q.missed)}${list('Отметили зря', q.falseAlarm)}<h3>На учебных данных</h3>`;
+    return `<h3>${title}</h3><div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Наши правила</b></td>${cells({ precision: q.precision, recall: q.recall, missed: q.missed.length, falseAlarm: q.falseAlarm.length })}</tr></tbody></table></div>
+      ${list('Пропустили', q.missed)}${list('Отметили зря', q.falseAlarm)}`;
   }
+
+  // Правильные ответы можно открыть отдельным файлом. Он остаётся в браузере, как и файл с переводами.
+  function renderAnswers() {
+    const a = state.answers;
+    const notes = a?.quality
+      ? [
+          a.onlyYes ? 'В файле только подозрительные операции, поэтому остальные считаем обычными.' : '',
+          a.unknown ? `Номеров, которых нет в открытом файле: ${number.format(a.unknown)}.` : ''
+        ].filter(Boolean)
+      : [];
+    $('method-answers').innerHTML = `<p>Есть файл с правильными ответами? Откройте его, и программа сразу покажет свои пропуски и ложные тревоги. Нужны номер операции и метка: 1 подозрительная, 0 обычная. Подойдёт и простой список подозрительных номеров.</p>
+      <p><button type="button" class="button" data-action="pick-answers">Сверить с файлом ответов</button></p>
+      <div aria-live="polite">${a?.error ? `<p><b>${esc(a.name)}:</b> ${esc(a.error)}</p>` : ''}${a?.quality ? `${ownFile(a.quality, `По ответам из файла ${esc(a.name)}`)}${notes.length ? `<p class="muted">${notes.join(' ')}</p>` : ''}` : ''}</div>`;
+  }
+
+  Trace.openAnswers = async function (file) {
+    try {
+      const { text, error } = Trace.csv.decode(await file.arrayBuffer());
+      state.answers = { name: file.name, ...(error ? { error } : Trace.readAnswers(text, state.result.transactions)) };
+    } catch (e) {
+      console.error(e);
+      state.answers = { name: file.name, error: 'не получилось прочитать файл.' };
+    }
+    renderAnswers();
+  };
 
   Trace.renderMethod = function () {
     // Сначала семь схем, которые есть и в учебных данных, потом две долгие, отдельный перевод и две со средним риском.
@@ -6416,7 +6544,8 @@ if (globalThis.Trace?.started) return;
       )
       .join('');
     const e = Trace.evaluation;
-    $('method-check').innerHTML = `${ownFile(state.quality)}
+    renderAnswers();
+    $('method-check').innerHTML = `${ownFile(state.quality, `По разметке в файле ${esc(state.fileName)}`)}<h3>На учебных данных</h3>
       <p>Мы создали ${e.months} учебных месяцев, ${number.format(e.operations)} операций, где заранее известно, что подозрительно. Среди них есть зарплаты, сборы на подарок, крупные покупки, помощь родственникам и поездки.</p>
       <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody>
         <tr><td><b>Наши правила</b></td>${cells(e.rules)}</tr>
@@ -6649,6 +6778,7 @@ if (globalThis.Trace?.started) return;
       fileName: name,
       result,
       crypto: null,
+      answers: null,
       quality: Trace.measure(result.transactions),
       demo: text.replace(/\r/g, '') === Trace.demoCsv.replace(/\r/g, ''),
       problems: parsed.problems,
@@ -6926,6 +7056,7 @@ if (globalThis.Trace?.started) return;
       openText(Trace.monthCsv(seed), `uchebnyi-mesyac-${seed}.csv`);
     },
     'pick-crypto': () => $('crypto-input').click(),
+    'pick-answers': () => $('answers-input').click(),
     'demo-crypto': () => openCrypto(Trace.demoCrypto, 'crypto-demo.csv'),
     'download-results': () => download('results.csv', Trace.resultsCsv(state.result.transactions)),
     'close-message': () => showMessage(''),
@@ -7088,6 +7219,11 @@ if (globalThis.Trace?.started) return;
   $('crypto-input').addEventListener('change', (e) => {
     openFile(e.target.files[0], true);
     e.target.value = '';
+  });
+  $('answers-input').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (file) Trace.openAnswers(file);
   });
   $('data-search').addEventListener('input', () => {
     Trace.motion.finish();

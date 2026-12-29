@@ -15,6 +15,7 @@
     schemes: new Map(),
     crypto: null,
     quality: null,
+    answers: null,
     demo: false,
     view: 'start',
     kind: 'transactions',

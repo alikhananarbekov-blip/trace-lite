@@ -29,6 +29,8 @@ const SCRIPTS = [
   'src/graph/path-end',
   'src/ai/explain',
   'src/risk/case-check',
+  'src/risk/first-alarm',
+  'src/risk/answers',
   ...[
     'search',
     'common',

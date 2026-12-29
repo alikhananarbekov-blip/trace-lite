@@ -220,6 +220,7 @@
     $('player').hidden = kind === 'group' || kind === 'account';
     $('trail-wrap').hidden = kind === 'account';
     $('money-now').hidden = true;
+    $('first-alarm').hidden = true;
     Trace.work.render(kind === 'scheme' ? state.schemes.get(state.caseId) : null);
     $('what-if').innerHTML = kind === 'scheme' ? Trace.whatIfView.forScheme(state.schemes.get(state.caseId)) : '';
     $('what-if').hidden = !$('what-if').innerHTML;
@@ -283,6 +284,13 @@
     });
     renderTrail(s);
     showPath(steps);
+    // Пересчёт по шагам не должен задерживать граф, поэтому он идёт следом.
+    setTimeout(() => {
+      if (state.caseId !== s.id || state.schemes.get(id) !== s) return;
+      const alarm = Trace.firstAlarm(state.result.transactions, s);
+      $('first-alarm').hidden = !alarm;
+      $('first-alarm').innerHTML = alarm ? `<b>Когда можно было заметить.</b> ${esc(alarm.text)}` : '';
+    }, 60);
     selectAccount([...s.accounts].sort((a, b) => b.points - a.points)[0].id);
   }
 

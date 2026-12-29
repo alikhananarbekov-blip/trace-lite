@@ -29,8 +29,8 @@
   const cells = (s) =>
     `<td class="num">${share(s.precision)}</td><td class="num">${share(s.recall)}</td><td class="num">${number.format(s.missed)}</td><td class="num">${number.format(s.falseAlarm)}</td>`;
 
-  // Если в загруженном файле есть разметка, показываем и ошибки, и пропуски со ссылками.
-  function ownFile(q) {
+  // Если есть разметка, в самом файле или отдельно, показываем и ошибки, и пропуски со ссылками.
+  function ownFile(q, title) {
     if (!q) return '';
     const list = (title, items) =>
       `<h3>${title}: ${items.length}</h3>${
@@ -41,9 +41,34 @@
               .join(', ')}${items.length > 20 ? ` и ещё ${items.length - 20}` : ''}</p>`
           : ''
       }`;
-    return `<h3>По разметке в файле ${esc(state.fileName)}</h3><div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Наши правила</b></td>${cells({ precision: q.precision, recall: q.recall, missed: q.missed.length, falseAlarm: q.falseAlarm.length })}</tr></tbody></table></div>
-      ${list('Пропустили', q.missed)}${list('Отметили зря', q.falseAlarm)}<h3>На учебных данных</h3>`;
+    return `<h3>${title}</h3><div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Наши правила</b></td>${cells({ precision: q.precision, recall: q.recall, missed: q.missed.length, falseAlarm: q.falseAlarm.length })}</tr></tbody></table></div>
+      ${list('Пропустили', q.missed)}${list('Отметили зря', q.falseAlarm)}`;
   }
+
+  // Правильные ответы можно открыть отдельным файлом. Он остаётся в браузере, как и файл с переводами.
+  function renderAnswers() {
+    const a = state.answers;
+    const notes = a?.quality
+      ? [
+          a.onlyYes ? 'В файле только подозрительные операции, поэтому остальные считаем обычными.' : '',
+          a.unknown ? `Номеров, которых нет в открытом файле: ${number.format(a.unknown)}.` : ''
+        ].filter(Boolean)
+      : [];
+    $('method-answers').innerHTML = `<p>Есть файл с правильными ответами? Откройте его, и программа сразу покажет свои пропуски и ложные тревоги. Нужны номер операции и метка: 1 подозрительная, 0 обычная. Подойдёт и простой список подозрительных номеров.</p>
+      <p><button type="button" class="button" data-action="pick-answers">Сверить с файлом ответов</button></p>
+      <div aria-live="polite">${a?.error ? `<p><b>${esc(a.name)}:</b> ${esc(a.error)}</p>` : ''}${a?.quality ? `${ownFile(a.quality, `По ответам из файла ${esc(a.name)}`)}${notes.length ? `<p class="muted">${notes.join(' ')}</p>` : ''}` : ''}</div>`;
+  }
+
+  Trace.openAnswers = async function (file) {
+    try {
+      const { text, error } = Trace.csv.decode(await file.arrayBuffer());
+      state.answers = { name: file.name, ...(error ? { error } : Trace.readAnswers(text, state.result.transactions)) };
+    } catch (e) {
+      console.error(e);
+      state.answers = { name: file.name, error: 'не получилось прочитать файл.' };
+    }
+    renderAnswers();
+  };
 
   Trace.renderMethod = function () {
     // Сначала семь схем, которые есть и в учебных данных, потом две долгие, отдельный перевод и две со средним риском.
@@ -58,7 +83,8 @@
       )
       .join('');
     const e = Trace.evaluation;
-    $('method-check').innerHTML = `${ownFile(state.quality)}
+    renderAnswers();
+    $('method-check').innerHTML = `${ownFile(state.quality, `По разметке в файле ${esc(state.fileName)}`)}<h3>На учебных данных</h3>
       <p>Мы создали ${e.months} учебных месяцев, ${number.format(e.operations)} операций, где заранее известно, что подозрительно. Среди них есть зарплаты, сборы на подарок, крупные покупки, помощь родственникам и поездки.</p>
       <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody>
         <tr><td><b>Наши правила</b></td>${cells(e.rules)}</tr>

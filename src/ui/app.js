@@ -57,6 +57,7 @@
       fileName: name,
       result,
       crypto: null,
+      answers: null,
       quality: Trace.measure(result.transactions),
       demo: text.replace(/\r/g, '') === Trace.demoCsv.replace(/\r/g, ''),
       problems: parsed.problems,
@@ -334,6 +335,7 @@
       openText(Trace.monthCsv(seed), `uchebnyi-mesyac-${seed}.csv`);
     },
     'pick-crypto': () => $('crypto-input').click(),
+    'pick-answers': () => $('answers-input').click(),
     'demo-crypto': () => openCrypto(Trace.demoCrypto, 'crypto-demo.csv'),
     'download-results': () => download('results.csv', Trace.resultsCsv(state.result.transactions)),
     'close-message': () => showMessage(''),
@@ -496,6 +498,11 @@
   $('crypto-input').addEventListener('change', (e) => {
     openFile(e.target.files[0], true);
     e.target.value = '';
+  });
+  $('answers-input').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (file) Trace.openAnswers(file);
   });
   $('data-search').addEventListener('input', () => {
     Trace.motion.finish();

@@ -187,5 +187,6 @@
   }
 
   Trace.parseCsv = parseCsv;
-  Trace.csv = { readTable, parseTime, parseAmount, decode, shown };
+  const labels = { columns: LABEL_COLUMNS, yes: YES, no: NO };
+  Trace.csv = { readTable, parseTime, parseAmount, decode, shown, labels };
 })((globalThis.Trace ??= {}));

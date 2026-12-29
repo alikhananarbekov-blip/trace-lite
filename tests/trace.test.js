@@ -1115,6 +1115,54 @@ test('конец пути денег: последний счёт, банком�
   assert.ok(split.left > 0 && /баланса в файле нет/.test(split.text));
 });
 
+test('когда можно было заметить: считаем только по прошедшим операциям', () => {
+  const alarms = demo.schemes.map((s) => [s, Trace.firstAlarm(demo.transactions, s, Trace.config, 60000)]);
+  const chains = alarms.filter(([s]) => s.type === 'chain').map(([, a]) => a);
+  assert.equal(chains.length, 5);
+  assert.ok(chains.every((a) => a.step === 1));
+  assert.deepEqual(
+    chains.map((a) => Math.round(a.left / 60000)).sort((a, b) => a - b),
+    [76, 76, 78, 81, 83]
+  );
+  for (const [s, a] of alarms) {
+    if (s.type === 'stranger') assert.equal(a, null);
+    if (s.type === 'collector') assert.ok(a.step === a.steps && a.left === 0 && /на последнем шаге/.test(a.text));
+  }
+});
+
+test('по ходу месяца: из 55 тревог в момент перевода лишняя одна', () => {
+  // Каждую операцию оцениваем так, будто следующих ещё не было.
+  const high = new Set(demo.transactions.filter((t) => t.level === 'high').map((t) => t.id));
+  // Высокий риск даёт только схема, поэтому хватает поиска схем, без остальных признаков.
+  const atOnce = demo.transactions.filter((tx) =>
+    Trace.findSchemes(demo.transactions.filter((t) => t.time <= tx.time)).some(
+      (s) => !s.slow && s.transactions.some((h) => h.tx.id === tx.id && !h.medium && h.points >= 70)
+    )
+  );
+  assert.equal(atOnce.length, 55);
+  assert.deepEqual(
+    atOnce.filter((t) => !high.has(t.id)).map((t) => t.id),
+    ['T000357']
+  );
+});
+
+test('файл ответов: таблица с метками, простой список и понятные ошибки', () => {
+  const read = (...lines) => Trace.readAnswers(lines.join('\n'), demo.transactions);
+  const high = demo.transactions.filter((t) => t.level === 'high').map((t) => t.id);
+  const all = read(
+    'transaction_id;label',
+    ...demo.transactions.map((t) => `${t.id};${t.id === 'T000001' || (high.includes(t.id) && t.id !== high[0]) ? 1 : 0}`)
+  );
+  assert.deepEqual([all.quality.missed.length, all.quality.falseAlarm.length, all.onlyYes], [1, 1, false]);
+  const list = read(...high.slice(1), 'Q1');
+  assert.deepEqual([list.quality.recall, list.quality.falseAlarm.length, list.unknown, list.onlyYes], [100, 1, 1, true]);
+  assert.match(Trace.readAnswers(file('results.csv'), demo.transactions).error, /файл с оценками/);
+  assert.match(read('transaction_id,label', 'Q1,1').error, /Ни один ответ/);
+  assert.match(read('a,b,c', '1,2,3').error, /label/);
+  assert.equal(read('').error, 'Файл пустой.');
+  assert.ok(demo.transactions.every((t) => !('label' in t)));
+});
+
 test('собранные файлы сайта свежие: иначе выполните npm run build', () => {
   const { build } = require('../scripts/build.js');
   for (const [name, text] of Object.entries(build())) assert.equal(file(name).replace(/\r/g, ''), text, name);
