@@ -18,7 +18,9 @@ for (const f of [
   'ai/explain',
   'risk/case-check',
   'risk/first-alarm',
-  'risk/answers'
+  'risk/answers',
+  'risk/mini-net'
 ])
   require(`../src/${f}.js`);
+require('../data/net.js');
 module.exports = globalThis.Trace;

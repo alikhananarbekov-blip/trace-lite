@@ -10,6 +10,7 @@ const SCRIPTS = [
   'data/demo-data',
   'data/crypto-demo',
   'data/evaluation',
+  'data/net',
   ...[
     'config',
     'csv',
@@ -31,6 +32,7 @@ const SCRIPTS = [
   'src/risk/case-check',
   'src/risk/first-alarm',
   'src/risk/answers',
+  'src/risk/mini-net',
   ...[
     'search',
     'common',

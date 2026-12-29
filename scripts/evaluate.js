@@ -10,9 +10,11 @@ const zero = () => ({ found: 0, missed: 0, falseAlarm: 0 });
 const rules = zero(),
   model = zero(),
   largest = zero(),
+  net = zero(),
   crypto = zero(),
   byScheme = {};
-let operations = 0;
+let operations = 0,
+  netFoundMissed = 0; // пропустили правила, но заметила нейросеть
 
 const count = (stats, flagged, suspicious) => {
   if (flagged && suspicious) stats.found++;
@@ -39,6 +41,9 @@ for (let month = 1; month <= MONTHS; month++) {
     count(rules, t.level === 'high', t.scheme !== null);
     count(model, picked.has(t.id), t.scheme !== null);
     count(largest, big.has(t.id), t.scheme !== null);
+    const byNet = Trace.netOpinion(result.transactions, t) >= 50;
+    count(net, byNet, t.scheme !== null);
+    if (byNet && t.scheme && t.level !== 'high') netFoundMissed++;
     if (t.scheme) {
       const s = (byScheme[t.scheme] ??= { total: 0, found: 0 });
       s.total++;
@@ -66,6 +71,7 @@ const report = {
   rules: summary(rules),
   model: summary(model),
   largest: summary(largest),
+  net: { ...summary(net), foundMissed: netFoundMissed },
   crypto: summary(crypto),
   schemes: Object.fromEntries(
     Object.entries(byScheme).map(([k, v]) => [k, { ...v, recall: percent(v.found, v.total) }])

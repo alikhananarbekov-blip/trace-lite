@@ -23,6 +23,14 @@
     "missed": 1723,
     "falseAlarm": 1629
   },
+  "net": {
+    "precision": 97.6,
+    "recall": 96,
+    "found": 4053,
+    "missed": 168,
+    "falseAlarm": 99,
+    "foundMissed": 143
+  },
   "crypto": {
     "precision": 90.8,
     "recall": 63.3,

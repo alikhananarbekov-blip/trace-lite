@@ -616,6 +616,11 @@ test('модель даёт один и тот же ответ и выделяе
   const again = Trace.isolationForest(demo.transactions);
   assert.ok(demo.transactions.every((x) => again.get(x.id) === x.unusual));
   assert.ok(demo.transactions.find((x) => x.id === 'T000277').unusual >= 95);
+  // Нейросеть обучена отдельно от правил и на демо-файле почти всегда с ними согласна
+  const like = (x) => Trace.netOpinion(demo.transactions, x) >= 50;
+  const high = demo.transactions.filter((x) => x.level === 'high');
+  assert.equal(high.filter(like).length, 99);
+  assert.equal(demo.transactions.filter((x) => x.level !== 'high' && like(x)).length, 1);
 });
 
 test('справка ссылается только на операции этого счёта', () => {
@@ -1209,6 +1214,9 @@ test('простой способ: правила находят больше, �
   assert.equal(largest.found + largest.falseAlarm, rules.found + rules.falseAlarm);
   assert.deepEqual([largest.precision, largest.recall, largest.missed, largest.falseAlarm], [60.5, 59.2, 1723, 1629]);
   assert.ok(rules.recall - largest.recall > 30);
+  const { net } = Trace.evaluation;
+  assert.equal(net.found + net.missed, rules.found + rules.missed);
+  assert.ok(net.foundMissed <= rules.missed);
   assert.match(file('README.md'), /Столько же самых крупных переводов \| 60,5% \| 59,2% \| 1723 \| 1629/);
 });
 
