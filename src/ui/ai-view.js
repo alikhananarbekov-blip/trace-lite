@@ -35,9 +35,9 @@
   }
 
   // ---------- Состояния ----------
-  // В карточке операции (inOperation) называем счёт: рядом их два.
-  function body(id, inOperation) {
-    const title = `Объяснить счёт ${inOperation ? `${esc(id)} ` : ''}с ИИ`;
+  // В карточке операции счетов два, поэтому пишем, чей это счёт: side равен «отправителя» или «получателя».
+  function body(id, side) {
+    const title = `Объяснить счёт ${side ? `${side} ${esc(id)} ` : ''}с ИИ`;
     const job = jobs.get(id),
       button = (action, text) =>
         `<button type="button" class="button" data-action="${action}" data-id="${esc(id)}">${text}</button>`;
@@ -46,23 +46,23 @@
       return `<h3>${title}</h3><p>ИИ читает признаки и пишет справку…</p><div class="writing" aria-hidden="true"><i></i><i></i><i></i></div><div class="row">${button('ai-close', 'Остановить')}</div>${sent(job.facts, 'Что отправлено')}`;
     }
     if (job.status === 'error') {
-      return `<h3>${title}</h3><p class="ai-error" role="alert">${esc(job.error)}</p><p>${inOperation ? `Справка по правилам работает без ИИ: ${accountLink(id)}.` : 'Справка по правилам ниже, она работает без ИИ.'}</p><div class="row">${button('ai-ask', 'Попробовать ещё раз')}${button('ai-close', 'Закрыть')}</div>`;
+      return `<h3>${title}</h3><p class="ai-error" role="alert">${esc(job.error)}</p><p>${side ? `Справка по правилам работает без ИИ: ${accountLink(id)}.` : 'Справка по правилам ниже, она работает без ИИ.'}</p><div class="row">${button('ai-ask', 'Попробовать ещё раз')}${button('ai-close', 'Закрыть')}</div>`;
     }
-    return `<h3>Черновик от ИИ${inOperation ? ` по счёту ${esc(id)}` : ''}</h3>${draftHtml(job)}<div class="row">${button('ai-close', 'Убрать')}</div>${sent(job.facts, 'Что было отправлено')}`;
+    return `<h3>Черновик от ИИ${side ? ` по счёту ${side} ${esc(id)}` : ''}</h3>${draftHtml(job)}<div class="row">${button('ai-close', 'Убрать')}</div>${sent(job.facts, 'Что было отправлено')}`;
   }
 
   // Пока адрес сервера не указан в настройках, кнопки нет.
-  const html = (id, inOperation = false) =>
+  const html = (id, side = '') =>
     !Trace.config.ai.server
       ? ''
-      : `<section class="ai${jobs.has(id) ? ' open' : ''}" data-ai="${esc(id)}"${inOperation ? ' data-in-operation' : ''} aria-live="polite">${body(id, inOperation)}</section>`;
+      : `<section class="ai${jobs.has(id) ? ' open' : ''}" data-ai="${esc(id)}"${side ? ` data-side="${side}"` : ''} aria-live="polite">${body(id, side)}</section>`;
   function show(id, job) {
     if (job) jobs.set(id, job);
     else jobs.delete(id);
     document.querySelectorAll('[data-ai]').forEach((box) => {
       if (box.dataset.ai === id) {
         box.classList.toggle('open', jobs.has(id));
-        box.innerHTML = body(id, 'inOperation' in box.dataset);
+        box.innerHTML = body(id, box.dataset.side);
         Trace.motion.arrive(box);
       }
     });

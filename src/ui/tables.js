@@ -185,7 +185,7 @@
   // ИИ объясняет счёт, поэтому из двух счетов операции берём более рискованный.
   function explain(tx) {
     const [top] = [tx.from, tx.to].map((id) => state.accounts.get(id)).sort((a, b) => b.score - a.score);
-    return Trace.briefing(state.result, top.id).facts.length ? Trace.aiView.html(top.id, true) : '';
+    return Trace.briefing(state.result, top.id).facts.length ? Trace.aiView.html(top.id, top.id === tx.from ? 'отправителя' : 'получателя') : '';
   }
 
   function renderCard() {
