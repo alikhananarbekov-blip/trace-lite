@@ -56,7 +56,11 @@
     if (scheme.type === 'loop') {
       ids.forEach((id, i) => {
         const angle = (i / ids.length) * 2 * Math.PI - Math.PI / 2;
-        positions[id] = { x: (vertical ? 110 : 190) * Math.cos(angle), y: 120 * Math.sin(angle) };
+        positions[id] = {
+          x: (vertical ? 110 : 190) * Math.cos(angle),
+          y: 120 * Math.sin(angle),
+          plain: ids.length > 6 // в длинном круге подписи закрыли бы стрелки
+        };
       });
       return positions;
     }

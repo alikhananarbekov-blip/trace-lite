@@ -94,7 +94,7 @@ if (globalThis.Trace?.started) return;
     schemes: {
       chain: { points: 80, minHops: 3, maxGap: 2 * HOUR, keep: 0.7, minAmount: 20000 },
       scatter: { points: 80, minMiddle: 2, maxGap: 3 * HOUR, window: 6 * HOUR, keep: 0.7, minAmount: 20000 },
-      loop: { points: 78, minHops: 3, maxHops: 6, maxGap: 24 * HOUR, keep: 0.9, minAmount: 20000 },
+      loop: { points: 78, minHops: 3, maxHops: 10, maxGap: 24 * HOUR, keep: 0.9, minAmount: 20000 },
       // calm: старый счёт, а суммы одинаковые или потрачены картой. Так собирают на подарок, это средний уровень.
       // regulars: хотя бы половина этих людей платила сюда и в другое время. Обманутые платят один раз, а клиенты возвращаются.
       collector: {
@@ -2651,7 +2651,11 @@ if (globalThis.Trace?.started) return;
     if (scheme.type === 'loop') {
       ids.forEach((id, i) => {
         const angle = (i / ids.length) * 2 * Math.PI - Math.PI / 2;
-        positions[id] = { x: (vertical ? 110 : 190) * Math.cos(angle), y: 120 * Math.sin(angle) };
+        positions[id] = {
+          x: (vertical ? 110 : 190) * Math.cos(angle),
+          y: 120 * Math.sin(angle),
+          plain: ids.length > 6 // в длинном круге подписи закрыли бы стрелки
+        };
       });
       return positions;
     }

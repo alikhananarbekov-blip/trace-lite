@@ -174,6 +174,20 @@ test('схемы с запасом: потеря 27% на шаге, раздач
     types(run(row('10:00', 'A', 'B', 300000), row('11:00', 'B', 'C', b), row('12:00', 'C', 'D', c)));
   assert.deepEqual(chain(219000, 160000), ['chain']);
   assert.ok(!chain(180000, 108000).includes('chain'), 'потеря 40% это уже не та же сумма');
+  // Круг: деньги ждут на каждом счёте 7 часов, по дороге остаётся 1%.
+  const ring = (size) =>
+    run(
+      ...Array.from({ length: size }, (_, i) => {
+        const hour = i * 7,
+          time = `${String(hour % 24).padStart(2, '0')}:00`;
+        return onDay(10 + Math.floor(hour / 24), time, `K${i}`, `K${(i + 1) % size}`, 100000 - i * 1000);
+      })
+    );
+  for (const size of [3, 7, 10]) {
+    assert.deepEqual(types(ring(size)), ['loop'], `круг из ${size} счетов`);
+    assert.ok(ring(size).transactions.every((t) => t.level === 'high'));
+  }
+  assert.ok(!types(ring(11)).includes('loop'), 'круг длиннее 10 счетов не ищем');
   const two = (last) =>
     types(
       run(
