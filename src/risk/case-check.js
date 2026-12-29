@@ -1,5 +1,8 @@
 // Самопроверка: программа пересчитывает требования кейса на открытом файле. Каждый пункт может и не пройти.
 (function (Trace) {
+  // Схемы, которых нет среди примеров в условии кейса: их придумала команда.
+  Trace.ownSigns = ['loop', 'cardJump', 'scatter', 'network', 'piling'];
+
   Trace.caseCheck = function (result, config = Trace.config) {
     const { number, money, plural } = Trace.helpers;
     const { transactions, accounts, schemes } = result,
@@ -22,11 +25,11 @@
     );
 
     const found = new Set(schemes.filter((s) => !s.slow).map((s) => s.type)),
-      own = schemes.filter((s) => !s.slow && ['loop', 'cardJump'].includes(s.type));
+      own = schemes.filter((s) => !s.slow && Trace.ownSigns.includes(s.type));
     add(
       'Не меньше трёх признаков, есть свой',
       found.size >= 3 && own.length > 0,
-      `В этом файле сработало разных признаков: ${found.size}. Своих признаков, денег по кругу и карты в двух городах, найдено ${own.length}.`,
+      `В этом файле сработало разных признаков: ${found.size}. Схем по своим признакам найдено: ${own.length}.`,
       own.length ? `#graph/scheme/${own[0].id}` : '#risks',
       own.length ? 'Открыть свой признак' : 'Открыть риски',
       true

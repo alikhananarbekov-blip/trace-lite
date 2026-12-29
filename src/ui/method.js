@@ -70,6 +70,14 @@
     renderAnswers();
   };
 
+  // Что признак нашёл в открытом файле, со ссылкой на самую заметную операцию
+  function inFile(key) {
+    const list = state.result.schemes.filter((s) => (key === 'slow' ? s.slow : !s.slow && s.type === key));
+    if (!list.length) return '<span class="muted">В этом файле не нашлось.</span>';
+    const best = [...list[0].transactions].sort((a, b) => b.points - a.points)[0].tx.id;
+    return `<span class="muted">Найдено в этом файле: ${number.format(list.length)}.</span> ${transactionLink(best)}`;
+  }
+
   Trace.renderMethod = function () {
     // Сначала семь схем, которые есть и в учебных данных, потом две долгие, отдельный перевод и две со средним риском.
     const last = (key) => ['network', 'piling', 'stranger', 'spread', 'slow'].indexOf(key);
@@ -79,7 +87,7 @@
     $('method-schemes').innerHTML = schemes
       .map(
         ([key, s]) =>
-          `<tr><td class="nowrap"><b>${NAMES[key]}</b></td><td>${esc(Trace.advice[key].about + (MORE[key] ?? ''))}</td><td class="num">${s.points}</td></tr>`
+          `<tr><td class="nowrap"><b>${NAMES[key]}</b>${Trace.ownSigns.includes(key) ? '<br><span class="muted">Наш признак</span>' : ''}</td><td>${esc(Trace.advice[key].about + (MORE[key] ?? ''))}<br>${inFile(key)}</td><td class="num">${s.points}</td></tr>`
       )
       .join('');
     const e = Trace.evaluation;
