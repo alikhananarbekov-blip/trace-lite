@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="dist/styles.css?v=040dd618">
-  <script id="program" src="dist/app.js?v=f5b14d5e" defer></script>
+  <link rel="stylesheet" href="dist/styles.css?v=6192b423">
+  <script id="program" src="dist/app.js?v=11a5c1df" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
     addEventListener('click', (e) => { if (!window.Trace?.started) window.earlyDemo = e.target.closest?.('[data-action=demo], [data-action=tour]')?.dataset.action ?? window.earlyDemo; });

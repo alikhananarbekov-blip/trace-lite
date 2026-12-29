@@ -213,6 +213,7 @@ body[data-view=start] { display: flex; flex-direction: column; max-width: 1328px
 .levels { display: flex; flex-direction: column; align-items: center; gap: 16px; } .levels h2 { align-self: start; }
 .ring { position: relative; width: 148px; } .ring svg { display: block; transform: rotate(-90deg); } .ring circle { fill: none; stroke-width: 14; }
 .ring p { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--muted); font-size: 13px; line-height: 16px; } .ring b { color: var(--ink); font-size: 32px; line-height: 36px; font-variant-numeric: tabular-nums; }
+.levels .legend { justify-content: center; gap: 0 12px; margin-top: 0; font-size: 13px; line-height: 20px; } .levels .legend .risk { gap: 6px; } .levels .legend .risk::before { width: 10px; height: 10px; border-width: 3px; }
 .levels .button { width: 100%; margin-top: auto; padding: 8px 12px; }
 .lead-case header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px 32px; margin-bottom: 24px; }
 .lead-case header > div { flex: 1 1 320px; }

@@ -81,7 +81,7 @@
         : '';
     }).join('');
     const high = countBy(accounts, 'high');
-    return `<section class="box levels"><h2>Счета по риску</h2><div class="ring"><svg viewBox="0 0 148 148" role="img" aria-label="${LEVELS.map(([l, n]) => `${n}: ${countBy(accounts, l)}`).join(', ')}">${arcs}</svg><p><b>${number.format(high)}</b>из ${number.format(accounts.length)}<br>высокий</p></div>
+    return `<section class="box levels"><h2>Счета по риску</h2><div class="ring"><svg viewBox="0 0 148 148" role="img" aria-label="${LEVELS.map(([l, n]) => `${n}: ${countBy(accounts, l)}`).join(', ')}">${arcs}</svg><p><b>${number.format(high)}</b>из ${number.format(accounts.length)}<br>высокий</p></div><div class="legend" aria-hidden="true">${LEVELS.map(([l, n]) => `<span class="risk ${l}" title="${n}: ${number.format(countBy(accounts, l))}">${{ high: 'высокий', medium: 'средний', low: 'низкий' }[l]}</span>`).join('')}</div>
       <button type="button" class="button" data-action="show-level" data-of="accounts" data-name="${high ? 'high' : 'all'}">Открыть счета</button></section>`;
   }
 
