@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="dist/styles.css?v=8b28a3a6">
-  <script id="program" src="dist/app.js?v=d30a0822" defer></script>
+  <link rel="stylesheet" href="dist/styles.css?v=2f7ad3f9">
+  <script id="program" src="dist/app.js?v=a6bc99a0" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
     addEventListener('click', (e) => { if (!window.Trace?.started) window.earlyDemo = e.target.closest?.('[data-action=demo], [data-action=tour]')?.dataset.action ?? window.earlyDemo; });
@@ -68,6 +68,15 @@
         <div><h2 id="example-title"></h2><p id="example-text"></p></div>
         <div id="example"><p id="example-wait">Загружаю пример…</p></div>
       </div>
+      <section class="box own">
+        <h2>Что придумали мы</h2>
+        <ul>
+          <li><h3>Пять своих признаков</h3><p>Деньги по кругу, карта в двух городах и ещё три. Их нет среди примеров кейса.</p></li>
+          <li><h3>Своя нейросеть</h3><p>Обучили сами. Работает в браузере без интернета и даёт второе мнение об операции.</p></li>
+          <li><h3>Можно ли обмануть программу</h3><p>Проверили и честно показали, какой риск получит осторожный мошенник.</p></li>
+          <li><h3>Что изменило бы оценку</h3><p>Программа меняет один факт и считает заново. Видно, на чём держится подозрение.</p></li>
+        </ul>
+      </section>
     </section>
 
     <section id="panel-overview" hidden>
@@ -87,6 +96,15 @@
           <div class="legend"><span class="risk high">высокий риск</span><span class="risk medium">средний</span><span class="risk low">обычная операция</span><span>Чем больше точка, тем больше сумма</span></div>
         </details>
       </div>
+      <section class="box own">
+        <h2>Что придумали мы</h2>
+        <ul>
+          <li><h3>Пять своих признаков</h3><p>Деньги по кругу, карта в двух городах и ещё три. Их нет среди примеров кейса.</p><a href="#method">Все признаки</a></li>
+          <li><h3>Своя нейросеть</h3><p>Обучили сами. Работает в браузере без интернета и даёт второе мнение об операции.</p><a href="#risks">Открыть риски</a></li>
+          <li><h3>Можно ли обмануть программу</h3><p>Проверили и честно показали, какой риск получит осторожный мошенник.</p><a href="#method/careful">Посмотреть таблицу</a></li>
+          <li><h3>Что изменило бы оценку</h3><p>Программа меняет один факт и считает заново. Видно, на чём держится подозрение.</p><a href="#graph">Открыть граф</a></li>
+        </ul>
+      </section>
     </section>
 
     <section id="panel-risks" hidden>

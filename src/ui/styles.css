@@ -515,3 +515,9 @@ kbd + kbd { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .route-map .flow { display: none; } .route-map .dir { display: block; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+
+/* Что придумали мы: на первом экране и в обзоре */
+.own { grid-column: 1 / -1; padding: 24px; } #panel-overview .own { margin-top: 16px; }
+.own ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px 24px; margin: 16px 0 0; padding: 0; list-style: none; }
+.own h3 { margin: 0 0 4px; font-size: 16px; } .own p { margin: 0; color: var(--second); } .own a { display: inline-block; margin-top: 8px; }
+#method-check h3[id] { scroll-margin-top: 40px; }
