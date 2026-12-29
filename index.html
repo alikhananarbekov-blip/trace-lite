@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="dist/styles.css?v=9d9c40b5">
+  <link rel="stylesheet" href="dist/styles.css?v=97907c55">
   <script id="program" src="dist/app.js?v=1df16cbf" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
@@ -198,7 +198,14 @@
     </section>
   </main>
 
-  <footer>Оценка риска не доказывает вину. Решение принимает аналитик. <a id="method-link" href="#method" hidden>Как считается оценка</a></footer>
+  <footer>
+    <p>Оценка риска не доказывает вину. Решение принимает аналитик. <a id="method-link" href="#method" hidden>Как считается оценка</a></p>
+    <nav aria-label="О проекте">
+      <a href="https://youtu.be/sG5iVmLZICc" target="_blank" rel="noopener">Видео</a>
+      <a href="docs/TRACE-Lite.pdf" target="_blank">Описание в PDF</a>
+      <a href="https://github.com/alikhananarbekov-blip/trace-lite" target="_blank" rel="noopener">Код на GitHub</a>
+    </nav>
+  </footer>
   <div id="print-report" class="print-report"></div>
 
 </body>

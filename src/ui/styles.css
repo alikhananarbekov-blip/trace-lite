@@ -35,7 +35,8 @@ h2 { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.01e
 h3 { font-size: 15px; line-height: 22px; font-weight: 600; }
 b, strong { font-weight: 600; }
 main { min-width: 0; }
-footer { padding: 24px 8px; color: var(--muted); font-size: 14px; line-height: 20px; }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 32px; padding: 16px 8px; color: var(--muted); font-size: 14px; line-height: 20px; }
+footer p { margin: 0; padding: 8px 0; } footer nav { display: flex; flex-wrap: wrap; gap: 0 24px; } footer nav a { padding: 8px 0; }
 .muted { color: var(--muted); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -405,7 +406,7 @@ kbd + kbd { margin-left: 0; }
   .side:has(#marked:not([hidden])) .brand { width: 32px; overflow: hidden; } .brand svg { flex: none; }
   .side, [data-view=start] .side { gap: 4px; } .side-file { gap: 4px; } .side-file .button { padding: 8px 10px; }
 }
-@media (max-width: 350px) { .side:has(#marked:not([hidden])) .button { padding: 8px 6px; font-size: 13px; } }
+@media (max-width: 350px) { main .button { white-space: normal; } .side:has(#marked:not([hidden])) .button { padding: 8px 6px; font-size: 13px; } }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* Движение */
