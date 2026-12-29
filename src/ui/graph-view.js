@@ -98,6 +98,21 @@
       selector: 'node.beside',
       style: { 'text-halign': 'right', 'text-valign': 'center', 'text-margin-x': 10, 'text-margin-y': 1 }
     },
+    { selector: 'node.at-top', style: { 'text-valign': 'top', 'text-margin-y': -8 } },
+    ...['left', 'right'].flatMap((side) => {
+      const sign = side === 'left' ? -1 : 1;
+      const place = (valign, x, y) => ({
+        'text-halign': side,
+        'text-valign': valign,
+        'text-margin-x': sign * x,
+        'text-margin-y': y
+      });
+      return [
+        { selector: `node.at-${side}`, style: place('center', 10, 1) },
+        { selector: `node.at-bottom-${side}`, style: place('bottom', 2, 2) },
+        { selector: `node.at-top-${side}`, style: place('top', 2, -2) }
+      ];
+    }),
     {
       selector: 'node.wallet',
       style: { shape: 'round-rectangle', 'border-color': c.ink, width: 20, height: 20, 'border-width': 5 }
@@ -145,6 +160,26 @@
       }
     }
   ];
+
+  // Номер счёта переезжает с привычного места под кружком, если закрыл бы там стрелку или сумму.
+  function placeLabels(labelAt) {
+    const free = view.nodes().filter((n) => !n.hasClass('left') && !n.hasClass('right') && !n.hasClass('beside'));
+    if (free.length !== view.nodes().length) return;
+    const points = free.map((n) => ({ id: n.id(), ...n.position(), text: n.data('label') }));
+    const lines = view.edges().map((e) => {
+      const a = e.source().position(),
+        b = e.target().position(),
+        rows = e.data('label').split('\n');
+      const label = e.data('label') && {
+        x: (a.x + b.x) / 2 + (labelAt === 'right' ? 52 : 0),
+        y: (a.y + b.y) / 2 - (labelAt === 'above' ? 28 : 0),
+        w: Math.max(...rows.map((r) => r.length)) * 7.6 + 6,
+        h: rows.length * 17 + 6
+      };
+      return { from: e.source().id(), to: e.target().id(), label };
+    });
+    Trace.graph.labelSpots(points, lines).forEach((spot, id) => view.getElementById(id).addClass(spot));
+  }
 
   function fit() {
     view.fit(undefined, 28);
@@ -216,6 +251,7 @@
       maxZoom: 2.5,
       userZoomingEnabled: !positions
     });
+    placeLabels(labelAt);
     fit();
     enter();
     view.on('tap', 'node', (event) => onSelect(event.target.id()));

@@ -60,6 +60,20 @@ test('что изменило бы оценку: ответ есть у кажд
   assert.deepEqual(Trace.whatIf(many, chain, 'T000554'), []);
 });
 
+test('подпись счёта не закрывает стрелку: снизу стоит, только если там свободно', () => {
+  const dot = (id, x, y) => ({ id, x, y, text: 'ACC0001' });
+  const go = (from, to) => ({ from, to, label: null });
+  const row = Trace.graph.labelSpots([dot('A', 0, 0), dot('B', 200, 0)], [go('A', 'B')]);
+  assert.deepEqual([...row.values()], ['bottom', 'bottom']);
+  const up = Trace.graph.labelSpots([dot('A', 0, 200), dot('B', 0, 0)], [go('A', 'B')]);
+  assert.deepEqual([...up.values()], ['bottom', 'at-right']);
+  const cross = Trace.graph.labelSpots(
+    [dot('C', 0, 0), dot('L', -200, 0), dot('R', 200, 0), dot('T', 0, -200), dot('D', 0, 200)],
+    [go('L', 'C'), go('C', 'R'), go('C', 'T'), go('C', 'D')]
+  );
+  assert.equal(cross.get('C'), 'at-bottom-right');
+});
+
 test('высокий риск у операции бывает только при найденной схеме', () => {
   for (const t of demo.transactions) if (t.level === 'high') assert.ok(t.schemes.length > 0, t.id);
 });

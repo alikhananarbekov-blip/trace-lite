@@ -178,5 +178,61 @@
       .sort((a, b) => b.count - a.count || score.get(b.id) - score.get(a.id));
   }
 
-  Trace.graph = { mergeEdges, neighbourhood, schemeLayout, findGroups };
+  // Где может стоять номер счёта относительно кружка: сдвиг середины подписи шириной w. Снизу привычнее всего.
+  const SPOTS = {
+    bottom: () => [0, 28],
+    'at-right': (w) => [22 + w / 2, 0],
+    'at-left': (w) => [-22 - w / 2, 0],
+    'at-top': () => [0, -28],
+    'at-bottom-right': (w) => [14 + w / 2, 23],
+    'at-bottom-left': (w) => [-14 - w / 2, 23],
+    'at-top-right': (w) => [14 + w / 2, -23],
+    'at-top-left': (w) => [-14 - w / 2, -23]
+  };
+  const overlap = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2;
+
+  // Выбирает место подписи так, чтобы она не закрывала стрелки, линии, суммы и другие счета.
+  // points: { id, x, y, text }, lines: { from, to, label: { x, y, w, h } или null }. Возвращает id → место из SPOTS.
+  function labelSpots(points, lines) {
+    const at = new Map(points.map((p) => [p.id, p])),
+      taken = [];
+    // Линия как ряд точек через каждые 6 пикселей. Последние 40 пикселей у получателя это наконечник, он важнее.
+    const dots = lines.flatMap(({ from, to }) => {
+      const a = at.get(from),
+        b = at.get(to),
+        length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      return Array.from({ length: Math.floor(length / 6) }, (_, i) => {
+        const k = (i * 6) / length;
+        const head = length - i * 6 < 40;
+        return {
+          x: a.x + (b.x - a.x) * k,
+          y: a.y + (b.y - a.y) * k,
+          w: head ? 16 : 6,
+          h: head ? 16 : 6,
+          cost: head ? 10 : 1
+        };
+      });
+    });
+    const sums = lines.flatMap((l) => (l.label ? [{ ...l.label, cost: 8 }] : []));
+    const circles = points.map((p) => ({ x: p.x, y: p.y, w: 26, h: 26, cost: 8 }));
+    const result = new Map();
+    for (const p of points) {
+      const w = p.text.length * 8.6;
+      const options = Object.entries(SPOTS).map(([name, shift], order) => {
+        const [dx, dy] = shift(w),
+          box = { x: p.x + dx, y: p.y + dy, w, h: 18, cost: 8 };
+        const cost = [...dots, ...sums, ...circles, ...taken].reduce(
+          (sum, o) => sum + (overlap(box, o) ? o.cost : 0),
+          0
+        );
+        return { name, box, cost: cost + order / 100 };
+      });
+      const best = options.reduce((a, b) => (b.cost < a.cost ? b : a));
+      taken.push(best.box);
+      result.set(p.id, best.name);
+    }
+    return result;
+  }
+
+  Trace.graph = { mergeEdges, neighbourhood, schemeLayout, findGroups, labelSpots };
 })((globalThis.Trace ??= {}));
