@@ -63,6 +63,13 @@ main { grid-area: main; } footer { grid-area: foot; } .message { grid-area: note
 .theme { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 8px; padding: 8px 12px; border: 0; border-radius: 14px; background: none; color: var(--second); cursor: pointer; }
 .theme:hover { background: var(--raised); color: var(--ink); }
 .theme .sun, [data-theme=dark] .theme .moon { display: none; } [data-theme=dark] .theme .sun { display: block; }
+/* Переключатель языка: ползунок едет к выбранной половине */
+.language { position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr 1fr; align-items: center; flex: none; align-self: flex-start; width: 80px; height: 44px; margin: 8px 0 0 8px; padding: 0 4px; border: 0; background: none; color: var(--second); font-size: 13px; line-height: 16px; cursor: pointer; }
+.language::before { content: ""; position: absolute; z-index: -2; inset: 4px 0; border-radius: 18px; background: var(--raised); }
+.language i { position: absolute; z-index: -1; top: 8px; left: 4px; width: 36px; height: 28px; border-radius: 14px; background: var(--strong); transition: transform .4s var(--ease), width .2s var(--ease); }
+.language b { font-weight: 500; transition: color .25s var(--ease); }
+.language:not(.kk) b:nth-of-type(1), .language.kk b:nth-of-type(2) { color: var(--on-strong); }
+.language.kk i { transform: translateX(36px); }
 .message { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; padding: 12px 12px 12px 20px; border-radius: 16px; background: var(--strong); color: var(--on-strong); }
 .message .button { margin-left: auto; border-color: currentColor; background: none; color: inherit; }
 
@@ -106,7 +113,7 @@ td .risk.high, td .risk.medium { font-weight: 600; }
 body[data-view=start] { display: flex; flex-direction: column; max-width: 1328px; margin: 0 auto; padding: 16px 24px 0; }
 [data-view=start] .side { position: static; flex-direction: row; justify-content: space-between; align-items: center; align-self: stretch; height: auto; padding: 8px 12px; }
 [data-view=start] .theme { margin: 0; }
-[data-view=start] .language { margin-left: auto; } .language b { display: none; font-weight: 500; } html[lang=kk] #tabs .long { display: none; }
+[data-view=start] .language { align-self: center; margin: 0 8px 0 auto; } html[lang=kk] #tabs .long { display: none; }
 /* Файл уже открыт: меню остаётся и на первом экране, но в одну строку. */
 @media (min-width: 901px) { [data-view=start] #tabs { display: flex; margin: 0 auto 0 24px; } [data-view=start] #tabs .icon, [data-view=start] #file-name { display: none; } [data-view=start] .side-file { display: flex; margin: 0 8px 0 0; padding: 0; } }
 [data-view=start] main { flex: 1; display: grid; margin-top: 16px; }
@@ -367,7 +374,7 @@ kbd + kbd { margin-left: 0; }
   body:not([data-view=start]) { grid-template-columns: 96px minmax(0, 1fr); gap: 0 16px; padding-right: 16px; }
   body:not([data-view=start]) .side { padding: 16px 8px 8px; }
   body:not([data-view=start]) :is(.brand, #tabs a, .theme) { flex-direction: column; justify-content: center; gap: 4px; padding: 8px 4px; font-size: 12px; line-height: 16px; text-align: center; white-space: normal; }
-  body:not([data-view=start]) #tabs { margin-top: 16px; }
+  body:not([data-view=start]) #tabs { margin-top: 16px; } body:not([data-view=start]) .language { align-self: center; margin: 8px 0 0; }
   body:not([data-view=start]) #file-name { display: none; }
   body:not([data-view=start]) .side-file .button { padding: 8px 4px; font-size: 12px; line-height: 16px; white-space: normal; }
   .graph-layout { grid-template-columns: 232px minmax(0, 1fr) 304px; }
@@ -388,7 +395,7 @@ kbd + kbd { margin-left: 0; }
   [data-view=start] .side { margin-bottom: 0; } [data-view=start] main { margin-top: 12px; }
   .brand { gap: 8px; min-height: 44px; padding: 4px; font-size: 16px; } .brand svg { width: 24px; height: 24px; }
   .side-file { display: flex; margin: 0 0 0 auto; padding: 0; } .side-file .button { min-height: 44px; padding: 8px 12px; font-size: 14px; } #file-name { display: none; }
-  .theme span { display: none; } .language b { display: inline; } .theme { justify-content: center; min-width: 44px; margin: 0; padding: 8px; }
+  .theme span { display: none; } .language, [data-view=start] .language { align-self: center; margin: 0; } [data-view=start] .language { margin-left: auto; } .theme { justify-content: center; min-width: 44px; margin: 0; padding: 8px; }
   /* Под палец: всё, что нажимают, не ниже 44 пикселей. */
   .switch { border-radius: 26px; } .switch button, .filters button { min-height: 44px; border-radius: 22px; } .case { align-items: center; min-height: 44px; } summary { padding: 11px 0; } .hop a { padding: 11px 0; } th button { min-height: 44px; }
   #tabs::before { border-radius: 18px; }
@@ -501,5 +508,10 @@ kbd + kbd { margin-left: 0; }
 .button.mark[aria-pressed=true] { animation: pop .3s var(--ease); }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
+/* На телефоне рядом с кнопкой файла от названия остаётся значок. Когда есть отметки, кнопки уходят на вторую строку. */
+@media (max-width: 480px) {
+  .brand { flex: none; } .side:has(#top-side:not([hidden])):not(:has(#marked:not([hidden]))) .brand { gap: 0; font-size: 0; }
+  .side:has(#top-side:not([hidden]) #marked:not([hidden])) { flex-wrap: wrap; } .side:has(#marked:not([hidden])) .side-file { order: 5; flex: 1 0 100%; margin: 0; padding-bottom: 4px; } .side:has(#marked:not([hidden])) .side-file .button { flex: 1; } .side:has(#marked:not([hidden])) .language { margin-left: auto; }
+}
 @media (prefers-reduced-motion: reduce) { .route-map .flow { display: none; } .route-map .dir { display: block; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

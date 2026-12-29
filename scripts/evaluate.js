@@ -9,6 +9,7 @@ const MONTHS = 40;
 const zero = () => ({ found: 0, missed: 0, falseAlarm: 0 });
 const rules = zero(),
   model = zero(),
+  largest = zero(),
   crypto = zero(),
   byScheme = {};
 let operations = 0;
@@ -24,15 +25,20 @@ for (let month = 1; month <= MONTHS; month++) {
   operations += data.length;
   // Модели даём столько же попыток, сколько операций отметили правила, иначе сравнение нечестное.
   const limit = result.transactions.filter((t) => t.level === 'high').length;
-  const picked = new Set(
-    [...result.transactions]
-      .sort((a, b) => b.unusual - a.unusual)
-      .slice(0, limit)
-      .map((t) => t.id)
-  );
+  const top = (field) =>
+    new Set(
+      [...result.transactions]
+        .sort((a, b) => b[field] - a[field])
+        .slice(0, limit)
+        .map((t) => t.id)
+    );
+  const picked = top('unusual'),
+    // Простой способ без программы: проверить столько же самых крупных переводов.
+    big = top('amount');
   for (const t of result.transactions) {
     count(rules, t.level === 'high', t.scheme !== null);
     count(model, picked.has(t.id), t.scheme !== null);
+    count(largest, big.has(t.id), t.scheme !== null);
     if (t.scheme) {
       const s = (byScheme[t.scheme] ??= { total: 0, found: 0 });
       s.total++;
@@ -59,6 +65,7 @@ const report = {
   operations,
   rules: summary(rules),
   model: summary(model),
+  largest: summary(largest),
   crypto: summary(crypto),
   schemes: Object.fromEntries(
     Object.entries(byScheme).map(([k, v]) => [k, { ...v, recall: percent(v.found, v.total) }])

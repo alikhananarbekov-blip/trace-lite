@@ -16,6 +16,13 @@
     "missed": 1802,
     "falseAlarm": 1708
   },
+  "largest": {
+    "precision": 60.5,
+    "recall": 59.2,
+    "found": 2498,
+    "missed": 1723,
+    "falseAlarm": 1629
+  },
   "crypto": {
     "precision": 90.8,
     "recall": 63.3,

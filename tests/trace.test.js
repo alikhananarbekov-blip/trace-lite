@@ -1193,6 +1193,15 @@ test('пороги: числа о сдвиге на 20% и 50% на сайте �
   assert.match(file('src/ui/method.js'), /245 проверках из 250/);
 });
 
+test('простой способ: правила находят больше, чем проверка столько же самых крупных переводов', () => {
+  require('../data/evaluation.js');
+  const { rules, largest } = Trace.evaluation;
+  assert.equal(largest.found + largest.falseAlarm, rules.found + rules.falseAlarm);
+  assert.deepEqual([largest.precision, largest.recall, largest.missed, largest.falseAlarm], [60.5, 59.2, 1723, 1629]);
+  assert.ok(rules.recall - largest.recall > 30);
+  assert.match(file('README.md'), /Столько же самых крупных переводов \| 60,5% \| 59,2% \| 1723 \| 1629/);
+});
+
 test('собранные файлы сайта свежие: иначе выполните npm run build', () => {
   const { build } = require('../scripts/build.js');
   for (const [name, text] of Object.entries(build())) assert.equal(file(name).replace(/\r/g, ''), text, name);

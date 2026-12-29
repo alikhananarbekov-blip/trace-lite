@@ -30,6 +30,13 @@ if (globalThis.Trace?.started) return;
     "missed": 1802,
     "falseAlarm": 1708
   },
+  "largest": {
+    "precision": 60.5,
+    "recall": 59.2,
+    "found": 2498,
+    "missed": 1723,
+    "falseAlarm": 1629
+  },
   "crypto": {
     "precision": 90.8,
     "recall": 63.3,
@@ -6549,7 +6556,9 @@ if (globalThis.Trace?.started) return;
       <p>Мы создали ${e.months} учебных месяцев, ${number.format(e.operations)} операций, где заранее известно, что подозрительно. Среди них есть зарплаты, сборы на подарок, крупные покупки, помощь родственникам и поездки.</p>
       <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody>
         <tr><td><b>Наши правила</b></td>${cells(e.rules)}</tr>
-        <tr><td>Только модель</td>${cells(e.model)}</tr></tbody></table></div>
+        <tr><td>Только модель</td>${cells(e.model)}</tr>
+        <tr><td>Самые крупные переводы</td>${cells(e.largest)}</tr></tbody></table></div>
+      <p class="muted">Последняя строка показывает способ без программы: проверить столько же операций, но выбрать самые крупные.</p>
       <p><button type="button" class="button" data-action="new-month">Проверить на новом учебном месяце</button></p>
       <p class="muted">Кнопка создаёт случайный месяц с ответами и открывает его вместо текущего файла. Сайт покажет, что нашёл, что пропустил и что отметил зря.</p>
       <h3>Сколько операций каждой схемы находят правила</h3>
@@ -6919,7 +6928,10 @@ if (globalThis.Trace?.started) return;
     'Насколько это точно': 'Бұл қаншалықты дәл', 'Сверить с файлом ответов': 'Жауаптар файлымен салыстыру',
     'На учебных данных': 'Оқу деректерінде', 'Верных среди отмеченных (precision)': 'Белгіленгендердің ішінде дұрысы (precision)',
     'Найдено из всех (recall)': 'Барлығынан табылғаны (recall)', Пропущено: 'Өткізіп алды', 'Отмечено зря': 'Бекер белгіленді',
-    'Наши правила': 'Біздің ережелер', 'Только модель': 'Тек модель', 'Проверить на новом учебном месяце': 'Жаңа оқу айында тексеру',
+    'Наши правила': 'Біздің ережелер', 'Только модель': 'Тек модель', 'Самые крупные переводы': 'Ең ірі аударымдар',
+    'Последняя строка показывает способ без программы: проверить столько же операций, но выбрать самые крупные':
+      'Соңғы жол бағдарламасыз тәсілді көрсетеді: сонша операцияны тексеру, бірақ ең ірілерін таңдау',
+    'Проверить на новом учебном месяце': 'Жаңа оқу айында тексеру',
     'Сколько операций каждой схемы находят правила': 'Ережелер әр схеманың қанша операциясын табады',
     'На чужих данных': 'Бөтен деректерде', 'До долгих схем': 'Ұзақ схемаларға дейін', Сейчас: 'Қазір', Было: 'Бұрын', Да: 'Иә', Нет: 'Жоқ',
     'Верных среди всех отмеченных': 'Барлық белгіленгеннің дұрысы', 'Найдено посредников': 'Табылған делдалдар',
@@ -7205,6 +7217,8 @@ if (globalThis.Trace?.started) return;
     // Отчёт печатается по-русски, а в <pre> показан запрос к ИИ слово в слово.
     SKIP = '#print-report, pre, script, style, .language';
   let current = 'ru',
+    wanted = 'ru',
+    fading = false,
     exact,
     patterns;
 
@@ -7309,9 +7323,15 @@ if (globalThis.Trace?.started) return;
     labels.delete(el);
   }
 
+  function slide() {
+    const button = document.querySelector('.language');
+    button.classList.toggle('kk', wanted === 'kk');
+    button.setAttribute('aria-label', wanted === 'kk' ? 'Переключить на русский' : 'Қазақ тіліне ауыстыру');
+  }
+
   let watcher;
   function set(name) {
-    current = name === 'kk' ? 'kk' : 'ru';
+    current = wanted = name === 'kk' ? 'kk' : 'ru';
     document.documentElement.lang = current;
     watcher?.disconnect();
     if (current === 'kk') {
@@ -7331,10 +7351,7 @@ if (globalThis.Trace?.started) return;
         attributeFilter: ATTRIBUTES
       });
     } else each(document.body, backText, backAttributes);
-    const button = document.querySelector('.language');
-    button.querySelector('b').textContent = current === 'kk' ? 'РУС' : 'ҚАЗ';
-    button.querySelector('span').textContent = current === 'kk' ? 'Русский' : 'Қазақша';
-    button.setAttribute('aria-label', current === 'kk' ? 'Переключить на русский' : 'Қазақ тіліне ауыстыру');
+    slide();
     try {
       localStorage.setItem('trace-language', current);
     } catch {
@@ -7351,7 +7368,27 @@ if (globalThis.Trace?.started) return;
     }
   }
 
-  Trace.language = { start, set, translate, toggle: () => set(current === 'kk' ? 'ru' : 'kk') };
+  // Ползунок едет сразу, а текст плавно гаснет, меняется и появляется снова.
+  async function toggle() {
+    wanted = wanted === 'kk' ? 'ru' : 'kk';
+    slide();
+    if (fading) return;
+    if (Trace.motion.still()) return set(wanted);
+    fading = true;
+    const parts = [...document.querySelectorAll('main, #tabs, .side-file, footer')];
+    const fade = (from, to, duration) =>
+      parts.map((el) => el.animate({ opacity: [from, to] }, { duration, easing: 'ease-out', fill: 'forwards' }));
+    const out = fade(1, 0, 130);
+    await Promise.allSettled(out.map((a) => a.finished));
+    fading = false;
+    if (wanted !== current) set(wanted);
+    const back = fade(0, 1, 260);
+    out.forEach((a) => a.cancel());
+    await Promise.allSettled(back.map((a) => a.finished));
+    back.forEach((a) => a.cancel());
+  }
+
+  Trace.language = { start, set, translate, toggle };
 })((globalThis.Trace ??= {}));
 
 // ===== src/ui/app.js =====

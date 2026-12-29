@@ -8,6 +8,8 @@
     // Отчёт печатается по-русски, а в <pre> показан запрос к ИИ слово в слово.
     SKIP = '#print-report, pre, script, style, .language';
   let current = 'ru',
+    wanted = 'ru',
+    fading = false,
     exact,
     patterns;
 
@@ -112,9 +114,15 @@
     labels.delete(el);
   }
 
+  function slide() {
+    const button = document.querySelector('.language');
+    button.classList.toggle('kk', wanted === 'kk');
+    button.setAttribute('aria-label', wanted === 'kk' ? 'Переключить на русский' : 'Қазақ тіліне ауыстыру');
+  }
+
   let watcher;
   function set(name) {
-    current = name === 'kk' ? 'kk' : 'ru';
+    current = wanted = name === 'kk' ? 'kk' : 'ru';
     document.documentElement.lang = current;
     watcher?.disconnect();
     if (current === 'kk') {
@@ -134,10 +142,7 @@
         attributeFilter: ATTRIBUTES
       });
     } else each(document.body, backText, backAttributes);
-    const button = document.querySelector('.language');
-    button.querySelector('b').textContent = current === 'kk' ? 'РУС' : 'ҚАЗ';
-    button.querySelector('span').textContent = current === 'kk' ? 'Русский' : 'Қазақша';
-    button.setAttribute('aria-label', current === 'kk' ? 'Переключить на русский' : 'Қазақ тіліне ауыстыру');
+    slide();
     try {
       localStorage.setItem('trace-language', current);
     } catch {
@@ -154,5 +159,25 @@
     }
   }
 
-  Trace.language = { start, set, translate, toggle: () => set(current === 'kk' ? 'ru' : 'kk') };
+  // Ползунок едет сразу, а текст плавно гаснет, меняется и появляется снова.
+  async function toggle() {
+    wanted = wanted === 'kk' ? 'ru' : 'kk';
+    slide();
+    if (fading) return;
+    if (Trace.motion.still()) return set(wanted);
+    fading = true;
+    const parts = [...document.querySelectorAll('main, #tabs, .side-file, footer')];
+    const fade = (from, to, duration) =>
+      parts.map((el) => el.animate({ opacity: [from, to] }, { duration, easing: 'ease-out', fill: 'forwards' }));
+    const out = fade(1, 0, 130);
+    await Promise.allSettled(out.map((a) => a.finished));
+    fading = false;
+    if (wanted !== current) set(wanted);
+    const back = fade(0, 1, 260);
+    out.forEach((a) => a.cancel());
+    await Promise.allSettled(back.map((a) => a.finished));
+    back.forEach((a) => a.cancel());
+  }
+
+  Trace.language = { start, set, translate, toggle };
 })((globalThis.Trace ??= {}));

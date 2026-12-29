@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="dist/styles.css?v=9c860e76">
-  <script id="program" src="dist/app.js?v=a5f480c9" defer></script>
+  <link rel="stylesheet" href="dist/styles.css?v=8b28a3a6">
+  <script id="program" src="dist/app.js?v=df05ed7d" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
     addEventListener('click', (e) => { if (!window.Trace?.started) window.earlyDemo = e.target.closest?.('[data-action=demo], [data-action=tour]')?.dataset.action ?? window.earlyDemo; });
@@ -39,7 +39,7 @@
       <button type="button" class="button" id="marked" data-action="marked" hidden></button>
       <button type="button" class="button" data-action="pick-file">Другой файл</button>
     </div>
-    <button type="button" class="theme language" data-action="language" aria-label="Қазақ тіліне ауыстыру"><b>ҚАЗ</b><span>Қазақша</span></button>
+    <button type="button" class="language" data-action="language" aria-label="Қазақ тіліне ауыстыру"><i aria-hidden="true"></i><b>РУС</b><b>ҚАЗ</b></button>
     <button type="button" class="theme" data-action="theme" aria-label="Сменить тему"><svg class="icon moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 11.8A7 7 0 0 1 8.2 3.5a7 7 0 1 0 8.3 8.3z"/></svg><svg class="icon sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v1.7M10 15.8v1.7M2.5 10h1.7M15.8 10h1.7M4.7 4.7l1.2 1.2M14.1 14.1l1.2 1.2M4.7 15.3l1.2-1.2M14.1 5.9l1.2-1.2"/></svg><span id="theme-name"></span></button>
     <input type="file" id="file-input" accept=".csv,text/csv" hidden>
     <input type="file" id="crypto-input" accept=".csv,text/csv" hidden>
