@@ -6540,7 +6540,10 @@ if (globalThis.Trace?.started) return;
       tables.renderData();
       Trace.motion.countUp('#stats dd');
     }
-    if (view === 'method') Trace.renderMethod();
+    if (view === 'method') {
+      Trace.renderMethod();
+      if (a) document.getElementById(`method/${a}`)?.scrollIntoView({ block: 'start' });
+    }
     Trace.motion.slideMenu();
   }
 
