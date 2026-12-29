@@ -103,6 +103,35 @@ test('круг, раздача со сбором, дробление и ночн
   assert.deepEqual(types(run(...['B', 'C', 'D', 'E'].map((x, i) => row(`03:0${i}`, 'A', x, 30000)))), ['nightBurst']);
 });
 
+const onDay = (d, ...rest) => row(...rest).replace('2026-01-10', `2026-01-${String(d).padStart(2, '0')}`);
+
+test('переводы через посредников: сборщик за неделю найден, магазин с многими покупателями нет', () => {
+  // Каждый посредник получает деньги от нового человека и через два часа передаёт их на S.
+  const passes = ['B', 'C', 'D', 'B', 'C', 'D'].flatMap((middle, i) => [
+    onDay(3 + i, '10:00', `P${i}`, middle, 200000 + i * 7000),
+    onDay(3 + i, '12:00', middle, 'S', 186000 + i * 6500)
+  ]);
+  const found = run(...passes, onDay(9, '12:00', 'S', 'Z', 1150000));
+  assert.deepEqual(types(found), ['network']);
+  const [scheme] = found.schemes;
+  assert.equal(scheme.transactions.length, 13);
+  assert.deepEqual(scheme.columns.map((c) => c.length), [6, 3, 1, 1]);
+  assert.ok(found.transactions.every((t) => t.level === 'high' && t.schemes.length === 1));
+  const buyers = Array.from({ length: 20 }, (_, i) => onDay(3 + (i % 6), '15:00', `K${i}`, 'S', 4000 + i * 10));
+  assert.ok(!types(run(...passes, ...buyers)).includes('network'));
+});
+
+test('много переводов подряд: взносы по два в день с выводом найдены, один взнос в день или деньги на месте нет', () => {
+  const put = (perDay) => Array.from({ length: 10 }, (_, i) =>
+    onDay(3 + Math.floor(i / perDay), `1${i % perDay}:20`, 'K', 'A', 300000 + (i % 4) * 21000));
+  const out = onDay(14, '16:00', 'A', 'Z', 3100000);
+  const found = run(...put(2), out);
+  assert.deepEqual(types(found), ['piling']);
+  assert.ok(found.transactions.every((t) => t.level === 'high'));
+  assert.ok(!types(run(...put(1), out)).includes('piling'));
+  assert.ok(!types(run(...put(2))).includes('piling'));
+});
+
 test('карта в двух городах: 20 минут подозрительно, 8 часов нет', () => {
   assert.deepEqual(types(run(row('10:00', 'A', 'B', 5000, 'card'), row('10:20', 'A', 'C', 9000, 'card', 'Алматы'))), ['cardJump']);
   assert.deepEqual(types(run(row('10:00', 'A', 'B', 5000, 'card'), row('18:20', 'A', 'C', 9000, 'card', 'Алматы'))), []);

@@ -35,6 +35,7 @@
 
   // Счета схемы стоят слева направо по ходу денег, на узком экране сверху вниз. Круг рисуется кругом.
   // side и note нужны счетам, у которых подпись с суммой стоит сбоку, а не под кружком.
+  // plain: переводы с этого счёта идут слишком тесно, поэтому суммы на линиях не пишем, они есть в таблице шагов.
   function schemeLayout(scheme, vertical = false) {
     const { money, clock } = Trace.helpers;
     const list = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time);
@@ -60,6 +61,15 @@
       incoming.forEach((t, i) => { positions[t.from] = { x: 0, y: row(i, incoming.length, 34), side: 'left', note: money(t.amount) }; });
       positions[middle] = { x: vertical ? 130 : 260, y: 0 };
       ends.forEach((id, i) => { positions[id] ??= { x: vertical ? 230 : 440, y: row(i, ends.length, 78) }; });
+      return positions;
+    }
+    // Кто платил, посредники, сборщики и вывод: четыре столбца. Деньги идут слева направо.
+    if (scheme.type === 'network') {
+      const x = vertical ? [0, 90, 165, 295] : [0, 250, 450, 660], gap = [30, 62, 110, 78];
+      const paid = (id) => list.reduce((a, t) => (t.from === id ? a + t.amount : a), 0);
+      scheme.columns.forEach((ids, c) => ids.forEach((id, i) => {
+        positions[id] = { x: x[c], y: row(i, ids.length, gap[c]), plain: c === 1, ...(c ? {} : { side: 'left', note: money(paid(id)) }) };
+      }));
       return positions;
     }
     // Один счёт слева, получатели столбиком справа.

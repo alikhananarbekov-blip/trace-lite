@@ -12,6 +12,7 @@
       scatter: { points: 80, minMiddle: 3, maxGap: 2 * HOUR, window: 6 * HOUR, keep: 0.8, minAmount: 20000 },
       loop: { points: 78, minHops: 3, maxHops: 6, maxGap: 24 * HOUR, keep: 0.9, minAmount: 20000 },
       // calm: старый счёт, а суммы одинаковые или потрачены картой. Так собирают на подарок, это средний уровень.
+      // regulars: хотя бы половина этих людей платила сюда и в другое время. Обманутые платят один раз, а клиенты возвращаются.
       collector: {
         points: 74,
         cashOutPoints: 85,
@@ -22,7 +23,7 @@
         partsWindow: 6 * HOUR,
         minPart: 0.05,
         maxSpent: 0.2,
-        calm: { points: 45, minAge: 180, sameAmounts: 0.7 }
+        calm: { points: 45, minAge: 180, sameAmounts: 0.7, regulars: 0.5 }
       },
       splitting: {
         points: 76,
@@ -36,6 +37,19 @@
       cardJump: { points: 72, carSpeed: 130, planeSpeed: 800, airportHours: 2, unknownGap: HOUR, unknownPoints: 45 },
       // Один перевод, но в нём сошлись три факта. popular: получателю платят многие, это похоже на магазин.
       stranger: { points: 70, minAmount: 100000, times: 10, minHistory: 3, popular: 10 },
+      // Долгая схема: посредники неделями получают деньги от разных людей и за несколько часов передают их одним
+      // и тем же счетам. pause: после двух недель тишины считаем, что это уже другая история.
+      // ownShare: доля посредников среди всех, кто платит сборщику. У магазина с тысячами покупателей она мала.
+      network: {
+        points: 76, minMiddle: 3, maxGap: 6 * HOUR, keep: 0.8, minAmount: 20000, maxParts: 3, minPart: 0.1,
+        pause: 14 * 24 * HOUR, ownShare: 0.2, exit: 0.7
+      },
+      // Долгая схема: счёт пополняют похожими суммами по несколько раз в день, потом почти всё уходит.
+      // spread: самый большой взнос не больше самого маленького в три раза. busyDays: дней, когда взносов было два и больше.
+      piling: {
+        points: 74, minCount: 8, window: 21 * 24 * HOUR, spread: 3, busyDays: 3, minAmount: 20000,
+        keep: 0.6, maxParts: 3, partsWindow: 24 * HOUR, minPart: 0.05
+      },
       // Те же цепочка, раздача и круг, но деньги ждут на счетах днями. За такое время похожие суммы чаще
       // совпадают случайно, поэтому риск только средний. quiet: через посредников цепочки за эти дни прошло
       // не больше чем в полтора раза больше денег, чем в самой цепочке. Без этого почти все находки ложные.

@@ -163,7 +163,7 @@
         }),
         ...edges.map((e) => ({ data: {
           id: e.id, source: e.from, target: e.to, width: e.main ? 8 : e.score < high ? 2.5 : edges.length > 7 ? 4 : 6,
-          label: labels && !place[e.from]?.note && !place[e.to]?.note
+          label: labels && !place[e.from]?.note && !place[e.to]?.note && !place[e.from]?.plain
             ? `${money(e.amount)}\n${e.count > 1 ? `операций: ${e.count}` : stamp(e.first, dated)}`
             : '',
         }, classes: e.crypto ? `crypto ${e.crypto}` : `${labelAt}${e.score >= high ? ' hot' : ''}` })),

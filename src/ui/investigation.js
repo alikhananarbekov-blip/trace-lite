@@ -195,7 +195,7 @@
     const vertical = $('graph-box').clientWidth < 560, positions = Trace.graph.schemeLayout(s, vertical);
     const line = s.type === 'chain' || s.type === 'stranger';
     // Схемам в одну строку хватает низкого поля, тогда таблица шагов видна без прокрутки.
-    $('graph-box').classList.toggle('flat', ['splitting', 'cardJump'].includes(s.type) || (line && !vertical));
+    $('graph-box').classList.toggle('flat', ['splitting', 'cardJump'].includes(s.type) || ((line || s.type === 'piling') && !vertical));
     setHeading(s.title, `${day(steps[0].time)}. ${s.summary}`);
     Trace.graphView.draw({
       nodes: Object.keys(positions).map(nodeOf),

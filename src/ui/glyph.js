@@ -25,6 +25,15 @@
         .map((y) => station(8, y, true))
         .join('') + station(68, M) + station(W - 8, M);
     },
+    network() {
+      const rows = spread(3, 8, H - 8);
+      return rows.map((y) => line([[8, y], [72, y], [72 + Math.abs(M - y), M], [W - 8, M]]))
+        .join('') + rows.map((y) => station(8, y, true) + station(52, y)).join('') + station(W - 8, M);
+    },
+    piling() {
+      return spread(3, 8, H - 8).map((y) => line([[8, M], [8 + Math.abs(M - y), y], [68 - Math.abs(M - y), y], [68, M]]))
+        .join('') + line([[68, M], [W - 8, M]]) + station(8, M, true) + station(68, M) + station(W - 8, M);
+    },
     splitting: (scheme) =>
       spread(Math.min(5, scheme.transactions.length), 8, H - 8)
         .map((y) => line([[12, y], [W - 12, y]]))
