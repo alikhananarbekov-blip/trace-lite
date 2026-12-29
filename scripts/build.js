@@ -26,7 +26,9 @@ const SCRIPTS = [
   'src/crypto/links',
   'src/graph/graph',
   'src/graph/trace',
+  'src/graph/path-end',
   'src/ai/explain',
+  'src/risk/case-check',
   ...[
     'search',
     'common',

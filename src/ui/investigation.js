@@ -219,6 +219,7 @@
     setPlaying(false);
     $('player').hidden = kind === 'group' || kind === 'account';
     $('trail-wrap').hidden = kind === 'account';
+    $('money-now').hidden = true;
     Trace.work.render(kind === 'scheme' ? state.schemes.get(state.caseId) : null);
     $('what-if').innerHTML = kind === 'scheme' ? Trace.whatIfView.forScheme(state.schemes.get(state.caseId)) : '';
     $('what-if').hidden = !$('what-if').innerHTML;
@@ -268,6 +269,9 @@
         ((line || s.type === 'piling') && !vertical)
     );
     setHeading(s.title, `${day(steps[0].time)}. ${s.summary}`);
+    const now = Trace.pathEnd(state.result.transactions, s);
+    $('money-now').hidden = !now;
+    $('money-now').innerHTML = now ? `<b>Конец пути.</b> ${esc(now.text)}` : '';
     Trace.graphView.draw({
       nodes: Object.keys(positions).map(nodeOf),
       edges: Trace.graph.mergeEdges(steps),

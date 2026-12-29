@@ -1083,6 +1083,38 @@ test('сервер: сосед по сети IPv6 тот же человек, л
   assert.deepEqual([(await slow.post(text)).status, (await slow.post(text)).status], [502, 429]);
 });
 
+test('самопроверка: на демо-файле проходят все пункты, а испорченная оценка и пустой файл видны', () => {
+  const failed = (r) => Trace.caseCheck(r).filter((x) => !x.ok);
+  assert.equal(Trace.caseCheck(demo).length, 8);
+  assert.deepEqual(failed(demo), []);
+  const change = (fix) => ({ ...demo, transactions: demo.transactions.map((t, i) => (i === 0 ? { ...t, ...fix } : t)) });
+  assert.deepEqual(
+    failed(change({ score: 90, level: 'low' })).map((x) => x.name),
+    ['Оценка от 0 до 100 и уровень']
+  );
+  assert.deepEqual(
+    failed(change({ score: 90, level: 'high', reasons: [] })).map((x) => x.name),
+    ['Причины у высокого риска', 'Город, возраст и канал не решают одни']
+  );
+  // В спокойном файле схем нет: это видно, но ошибкой не считается.
+  const calm = failed(run(row('10:00:00', 'A', 'B', 5000), row('12:00:00', 'B', 'C', 3000)));
+  assert.ok(calm.length === 2 && calm.every((x) => x.absent));
+});
+
+test('конец пути денег: последний счёт, банкомат и то, что ушло потом', () => {
+  const stops = demo.schemes.map((s) => [s, Trace.pathEnd(demo.transactions, s)]);
+  for (const [s, m] of stops) {
+    assert.equal(m === null, ['loop', 'cardJump', 'stranger'].includes(s.type), s.id);
+    if (!m) continue;
+    const senders = new Set(s.transactions.map((h) => h.tx.from));
+    assert.ok(m.ends.every((e) => !senders.has(e.id)));
+  }
+  const chain = Trace.pathEnd(demo.transactions, demo.schemes.find((s) => s.type === 'chain'));
+  assert.ok(chain.got > 0 && chain.left === 0 && /банкомат/.test(chain.text));
+  const split = Trace.pathEnd(demo.transactions, demo.schemes.find((s) => s.type === 'splitting'));
+  assert.ok(split.left > 0 && /баланса в файле нет/.test(split.text));
+});
+
 test('собранные файлы сайта свежие: иначе выполните npm run build', () => {
   const { build } = require('../scripts/build.js');
   for (const [name, text] of Object.entries(build())) assert.equal(file(name).replace(/\r/g, ''), text, name);

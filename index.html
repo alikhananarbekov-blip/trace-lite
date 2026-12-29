@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="dist/styles.css?v=ef790a25">
-  <script id="program" src="dist/app.js?v=7fcd81d2" defer></script>
+  <link rel="stylesheet" href="dist/styles.css?v=aad2482d">
+  <script id="program" src="dist/app.js?v=63e20eb0" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
     addEventListener('click', (e) => { if (!window.Trace?.started) window.earlyDemo = e.target.closest?.('[data-action=demo], [data-action=tour]')?.dataset.action ?? window.earlyDemo; });
@@ -150,6 +150,7 @@
           </div>
           <div class="work" id="case-work" hidden></div>
           <button type="button" class="button open-card" id="open-card" data-action="open-card"></button>
+          <p id="money-now" hidden></p>
           <div class="legend"><span class="risk high">высокий риск</span><span class="risk medium">средний</span><span class="risk low">низкий</span><span class="key wallet" data-crypto hidden>кошелёк</span><span class="key guess" data-crypto hidden>предположение</span><span>Нажмите на счёт, чтобы открыть справку</span></div>
           <div class="table-wrap" id="trail-wrap" hidden><table id="trail"></table></div>
           <section class="box" id="what-if" hidden></section>
@@ -193,7 +194,7 @@
       <h1 class="hidden">Как считаем</h1>
       <div class="method-head">
         <h2>Как появляется оценка</h2>
-        <a class="button" href="#method/errors">Где программа ошибается</a>
+        <div class="row"><a class="button" href="#method/case">Самопроверка</a><a class="button" href="#method/errors">Где программа ошибается</a></div>
       </div>
       <p>Оценку 70 и выше даёт схема, то есть картина из нескольких операций. Одной странности мало: ночное время или большая сумма поднимают риск максимум до 65. Отдельная операция получает 70, только если сошлись три факта сразу, это «Крупный перевод незнакомцу». Поэтому город, возраст счёта или канал никогда не становятся единственной причиной высокого риска.</p>
       <p>В карточке операции есть раздел «Что изменило бы оценку». Программа меняет в файле один факт, например время или сумму, и считает заново по тем же правилам. Так видно, на чём держится подозрение.</p>
@@ -204,6 +205,9 @@
       <p>Рядом с правилами работает модель Isolation Forest. Она не знает наших правил и ищет операции, непохожие на остальные. На оценку риска модель не влияет: она подсказывает, где правила могли что-то пропустить.</p>
       <h2>Насколько это точно</h2>
       <div id="method-check"></div>
+      <h2 id="method/case">Самопроверка</h2>
+      <p>Программа сейчас сама пересчитала требования кейса на открытом файле. Ссылка рядом с пунктом открывает нужное место.</p>
+      <div id="method-case"></div>
       <h2>Связь с криптой</h2>
       <div id="method-crypto"></div>
       <h2>Справка от ИИ</h2>

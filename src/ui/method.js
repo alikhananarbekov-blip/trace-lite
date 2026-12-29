@@ -85,6 +85,12 @@
         <tr><td><b>Найдено посредников</b></td><td class="num">354 из 877</td><td class="num">641 из 877</td></tr>
         <tr><td>Верных среди всех отмеченных</td><td class="num">91,2%</td><td class="num">98,5%</td></tr></tbody></table></div>
       <p class="muted">Из 236 пропущенных 210 связаны только общим телефоном, а таких данных в файле нет. Крупные переводы незнакомцам здесь не считали: на этом наборе они почти всегда ложная тревога.</p>`;
+    $('method-case').innerHTML = `<ul class="case-check">${Trace.caseCheck(state.result)
+      .map(
+        (x) =>
+          `<li><b class="${x.ok ? 'yes' : x.absent ? 'absent' : 'no'}">${x.ok ? 'Да' : x.absent ? 'Нет в&nbsp;файле' : 'Нет'}</b><div><strong>${esc(x.name)}</strong><p>${esc(x.text)}</p></div><a href="${esc(x.href)}">${esc(x.open)}</a></li>`
+      )
+      .join('')}</ul>`;
     const c = Trace.config.crypto;
     $('method-crypto').innerHTML =
       `<p>Номера счёта в крипто-файле нет, поэтому программа ищет совпадение: на счёт пришли деньги, и не позже чем через ${c.window / 3600000} часа на кошельке появилось от ${number.format(c.keep * 100)}% этой суммы. Связь показывается, если случайно она нашлась бы не чаще чем в ${number.format(c.maxChance * 100)}% случаев. На оценку риска она не влияет.</p>

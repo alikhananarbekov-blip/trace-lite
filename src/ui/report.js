@@ -76,11 +76,12 @@
 
   function printScheme(id) {
     const s = state.schemes.get(id),
-      advice = Trace.adviceOf(s);
+      advice = Trace.adviceOf(s),
+      now = Trace.pathEnd(state.result.transactions, s);
     const steps = s.transactions.map((h) => state.transactions.get(h.tx.id)).sort((a, b) => a.time - b.time);
     const people = [...s.accounts].sort((a, b) => b.points - a.points);
     print(`<h1>${esc(s.title)}</h1><p><b>${esc(s.summary)}</b></p><p>${esc(advice.about)}</p>
-      <p>${workLine(s)}</p><p>Файл: ${esc(state.fileName)}. ${NOTE}</p>
+      ${now ? `<p>Конец пути. ${esc(now.text)}</p>` : ''}<p>${workLine(s)}</p><p>Файл: ${esc(state.fileName)}. ${NOTE}</p>
       <h2>Путь денег</h2>${graph()}
       <h2>Операции</h2>${operations(steps)}
       <h2>Счета</h2>${table(

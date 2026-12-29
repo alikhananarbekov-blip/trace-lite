@@ -350,6 +350,10 @@ kbd + kbd { margin-left: 0; }
 #graph-caption { margin: 4px 0 12px; color: var(--second); }
 #graph-box { height: clamp(320px, calc(100vh - 440px), 520px); border-radius: 24px; background: var(--paper); box-shadow: var(--shadow); }
 #graph-box.flat { height: 232px; }
+#money-now { margin: 16px 0 0; }
+.method ul.case-check { max-width: 760px; margin: 16px 0 0; padding: 0; list-style: none; }
+.method .case-check li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 0 12px; align-items: baseline; max-width: none; padding: 12px 0; border-top: 1px solid var(--hair); }
+.case-check p { color: var(--second); } .case-check .no { color: var(--high); } .case-check a { white-space: nowrap; }
 #graph-box.loading { display: grid; place-items: center; padding: 24px; color: var(--second); text-align: center; }
 .player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; }
 .player .button { min-width: 224px; }
@@ -383,7 +387,7 @@ kbd + kbd { margin-left: 0; }
 .method h2 { margin: 48px 0 12px; } .method h2[id] { scroll-margin-top: 56px; }
 .method-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 16px; } .method .method-head h2 { margin: 0; }
 .method p, .method li { max-width: 44em; } .method .table-wrap { margin-top: 16px; border: 1px solid var(--hair); border-radius: 16px; box-shadow: none; }
-.method .table-wrap + .muted { margin-top: 12px; } .method .muted + p { margin-top: 24px; } .method h3 { margin: 24px 0 8px; } .method ul:not(.bars) { padding-left: 20px; }
+.method .table-wrap + .muted { margin-top: 12px; } .method .muted + p { margin-top: 24px; } .method h3 { margin: 24px 0 8px; } .method ul:not(.bars, .case-check) { padding-left: 20px; }
 .compare th { white-space: normal; vertical-align: bottom; }
 .bars { max-width: 640px; margin: 0 0 12px; padding: 0; list-style: none; }
 .bars li { display: grid; grid-template-columns: 184px 1fr 64px; align-items: center; gap: 12px; padding: 4px 0; }
@@ -464,7 +468,8 @@ kbd + kbd { margin-left: 0; }
   .graph-main { display: flex; flex-direction: column; scroll-margin-top: 12px; }
   .player { order: 1; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 12px; } .player .button { flex: none; min-width: 0; } .player input { flex: 1 1 96px; min-width: 0; } .player output { flex: 1 1 100%; min-height: 40px; }
   #graph-box { order: 2; flex: none; height: clamp(360px, calc(100svh - 284px), 440px); } #graph-caption { order: 3; margin: 12px 0 0; }
-  .graph-main > :is(.open-card, .legend, .table-wrap, .work, #what-if) { order: 4; }
+  .graph-main > :is(.open-card, .legend, .table-wrap, .work, #what-if, #money-now) { order: 4; }
+  .method .case-check li { grid-template-columns: 56px minmax(0, 1fr); } .case-check a { grid-column: 2; padding: 11px 0; }
   .tour { bottom: calc(12px + env(safe-area-inset-bottom)); left: 12px; gap: 12px; padding: 16px 20px; } .tour .button { flex: 1 1 0; padding: 8px 12px; } .touring .card { padding-bottom: 280px !important; }
   .work .switch { flex: 1 1 100%; } .work .switch button { flex: 1; padding: 4px 8px; } .work .button { order: 3; flex: 1; margin: 0; }
   .stats { gap: 12px 32px; } .stats dd { font-size: 24px; line-height: 28px; } .data-head input { max-width: none; }

@@ -3077,6 +3077,54 @@ if (globalThis.Trace?.started) return;
   };
 })((globalThis.Trace ??= {}));
 
+// ===== src/graph/path-end.js =====
+// Конец пути денег: что стало с ними на последних счетах схемы до конца файла. На оценку не влияет.
+(function (Trace) {
+  // В круге деньги вернулись, у карты в двух городах это покупки, у одного перевода есть свой путь.
+  const SKIP = ['loop', 'cardJump', 'stranger'];
+
+  Trace.pathEnd = function (transactions, scheme) {
+    if (SKIP.includes(scheme.type)) return null;
+    const { money, plural } = Trace.helpers;
+    const list = scheme.transactions.map((h) => h.tx),
+      senders = new Set(list.map((t) => t.from));
+    // Последний счёт получил деньги схемы, но внутри схемы их не передавал.
+    const ends = new Map();
+    for (const t of list) {
+      if (senders.has(t.to)) continue;
+      const e = ends.get(t.to) ?? { id: t.to, got: 0, since: t.time, left: 0, cash: new Set() };
+      e.got += t.amount;
+      if (t.channel === 'atm') e.cash.add(t.city);
+      e.since = Math.min(e.since, t.time);
+      ends.set(t.to, e);
+    }
+    if (!ends.size) return null;
+    const inside = new Set(list.map((t) => t.id));
+    for (const t of transactions) {
+      const e = ends.get(t.from);
+      if (e && t.time >= e.since && !inside.has(t.id)) e.left += t.amount;
+    }
+    const all = [...ends.values()],
+      got = all.reduce((a, e) => a + e.got, 0),
+      left = all.reduce((a, e) => a + e.left, 0),
+      still = all.filter((e) => !e.left).length;
+    const n = all.length,
+      where = n === 1 ? `На ${all[0].id}` : `На ${n} ${plural(n, 'счёт', 'счёта', 'счетов')}`,
+      from = n === 1 ? 'с него' : 'с них';
+    const next = !left
+      ? `До конца файла ${from} ничего не ушло, поэтому деньги ещё могут быть там.`
+      : `Потом до конца файла ${from} ушло ${money(left)}.${
+          still ? ` ${still === 1 ? 'Один счёт' : `${still} ${plural(still, 'счёт', 'счёта', 'счетов')}`} ничего не отправлял.` : ''
+        } Остаток точно не виден: баланса в файле нет.`;
+    // Перевод через банкомат: деньги могли сразу снять наличными.
+    const cities = [...new Set(all.flatMap((e) => [...e.cash]))].filter(Boolean);
+    const cash = all.some((e) => e.cash.size)
+      ? `Перевод прошёл через банкомат${cities.length ? ` (${cities.join(', ')})` : ''}, поэтому деньги могли уже снять наличными.`
+      : '';
+    return { ends: all, got, left, cash, text: `${where} пришло ${money(got)}. ${cash && !left ? cash : `${next}${cash && ` ${cash}`}`}` };
+  };
+})((globalThis.Trace ??= {}));
+
 // ===== src/ai/explain.js =====
 // Справка от ИИ: собирает обезличенный запрос, отправляет его на сервер проекта и проверяет ответ.
 // Ключ Claude API лежит только на сервере (папка server), на сайте его нет.
@@ -3412,6 +3460,131 @@ if (globalThis.Trace?.started) return;
     const checked = Trace.aiCheck(body.answer, facts);
     if (!checked) throw new Error('Ответ ИИ не прошёл проверку: в нём нет фактов со ссылками на операции.');
     return { ...checked, model: body.model, saved: body.saved === true };
+  };
+})((globalThis.Trace ??= {}));
+
+// ===== src/risk/case-check.js =====
+// Самопроверка: программа пересчитывает требования кейса на открытом файле. Каждый пункт может и не пройти.
+(function (Trace) {
+  Trace.caseCheck = function (result, config = Trace.config) {
+    const { number, money, plural } = Trace.helpers;
+    const { transactions, accounts, schemes } = result,
+      { medium, high } = config.levels;
+    const levelOf = (score) => (score >= high ? 'high' : score >= medium ? 'medium' : 'low');
+    const operations = (n) => `${number.format(n)} ${plural(n, 'операция', 'операции', 'операций')}`;
+    const hot = transactions.filter((t) => t.level === 'high'),
+      riskiest = [...accounts].sort((a, b) => b.score - a.score);
+    const checks = [];
+    // absent: в самом файле такого нет, это не ошибка программы.
+    const add = (name, ok, text, href, open, absent = false) =>
+      checks.push({ name, ok, absent: !ok && absent, text, href, open });
+
+    add(
+      'Загрузка CSV',
+      transactions.length > 0 && accounts.length > 0,
+      `${operations(transactions.length)}, счетов ${number.format(accounts.length)}, общая сумма ${money(result.total)}.`,
+      '#data',
+      'Открыть данные'
+    );
+
+    const found = new Set(schemes.filter((s) => !s.slow).map((s) => s.type)),
+      own = schemes.filter((s) => !s.slow && ['loop', 'cardJump'].includes(s.type));
+    add(
+      'Не меньше трёх признаков, есть свой',
+      found.size >= 3 && own.length > 0,
+      `В этом файле сработало разных признаков: ${found.size}. Своих признаков, денег по кругу и карты в двух городах, найдено ${own.length}.`,
+      own.length ? `#graph/scheme/${own[0].id}` : '#risks',
+      own.length ? 'Открыть свой признак' : 'Открыть риски',
+      true
+    );
+
+    const all = [...transactions, ...accounts];
+    const wrong = all.filter(
+      (x) => !Number.isInteger(x.score) || x.score < 0 || x.score > 100 || x.level !== levelOf(x.score)
+    ).length;
+    add(
+      'Оценка от 0 до 100 и уровень',
+      !wrong,
+      `Пересчитали уровень у всех операций и счетов (${number.format(all.length)}). Расхождений: ${wrong}.`,
+      '#risks',
+      'Открыть риски'
+    );
+
+    const hotAccounts = accounts.filter((a) => a.level === 'high'),
+      silent = [...hot, ...hotAccounts].filter((x) => !x.reasons?.length).length;
+    add(
+      'Причины у высокого риска',
+      !silent,
+      `С высоким риском ${operations(hot.length)} и ${number.format(hotAccounts.length)} ${plural(hotAccounts.length, 'счёт', 'счёта', 'счетов')}. Без причины: ${silent}.`,
+      hot.length ? `#risks/${encodeURIComponent([...hot].sort((a, b) => b.score - a.score)[0].id)}` : '#risks',
+      'Открыть причины'
+    );
+
+    // Высокую оценку должна давать схема, а не город, возраст счёта или канал сами по себе.
+    const inScheme = new Set(schemes.flatMap((s) => s.transactions.map((h) => h.tx.id))),
+      alone = hot.filter((t) => !inScheme.has(t.id)).length;
+    add(
+      'Город, возраст и канал не решают одни',
+      !alone,
+      `Высокий риск даёт только найденная схема или крупный перевод незнакомцу. Операций без них: ${alone}.`,
+      '#method',
+      'Открыть правила'
+    );
+
+    const chain = schemes.find((s) => s.type === 'chain' && !s.slow),
+      top = riskiest[0];
+    // Граф показывает не всех соседей сразу, поэтому скрытых тоже считаем.
+    const near = [1, 2].map((steps) => {
+      if (!top) return 0;
+      const { nodes, hidden } = Trace.graph.neighbourhood(result, top.id, steps);
+      return nodes.length - 1 + hidden;
+    });
+    add(
+      'Граф на 1–2 шага и цепочка',
+      Boolean(chain) && near[0] > 0,
+      `Соседей у ${top?.id}: за 1 шаг ${near[0]}, за 2 шага ${near[1]}. Цепочек посредников найдено: ${schemes.filter((s) => s.type === 'chain' && !s.slow).length}.`,
+      chain ? `#graph/scheme/${chain.id}/play` : `#graph/account/${encodeURIComponent(top?.id ?? '')}`,
+      chain ? 'Показать цепочку' : 'Открыть граф',
+      true
+    );
+
+    // Собираем файл, читаем его обратно и сравниваем с тем, что на экране.
+    const [head, ...rows] = Trace.resultsCsv(transactions).trim().split('\n');
+    const differ = transactions.filter((t, i) => Number(rows[i]?.slice(rows[i].lastIndexOf(',') + 1)) !== t.score).length;
+    add(
+      'results.csv совпадает с экраном',
+      head === 'transaction_id,risk_score' && rows.length === transactions.length && !differ,
+      `Собрали файл и сравнили. Строк: ${number.format(rows.length)}, отличий от экрана: ${differ}.`,
+      '#risks',
+      'Открыть риски'
+    );
+
+    // Запрос к ИИ собираем так же, как перед отправкой, и ищем в нём номера и города. Сам запрос не уходит.
+    const asked = riskiest.filter((a) => a.level !== 'low').slice(0, 40),
+      secret = [...new Set(transactions.map((t) => t.city))].filter((c) => c && c.length > 2);
+    // На большом файле один запрос собирается долго, поэтому проверяем столько, сколько успеем за треть секунды.
+    const started = Date.now();
+    let checked = 0;
+    const leaks = asked.filter((a) => {
+      if (checked && Date.now() - started > 300) return false;
+      checked++;
+      const { text } = Trace.aiFacts(result, a.id);
+      const ids = new Set(transactions.filter((t) => t.from === a.id || t.to === a.id).flatMap((t) => [t.id, t.from, t.to]));
+      const words = new Set(text.split(/[^\p{L}\p{N}_-]+/u));
+      // Свои метки запроса, A1 и T1, могут совпасть с короткими номерами в файле, их не считаем.
+      return (
+        [...ids].some((id) => !/^[AT]\d+$/.test(id) && words.has(id)) ||
+        secret.some((city) => (/^[\p{L}-]+$/u.test(city) ? words.has(city) : text.includes(city)))
+      );
+    }).length;
+    add(
+      'ИИ не видит номеров и городов',
+      !leaks,
+      `Собрали запросы по самым рискованным счетам (${checked}), но не отправили. С номером или городом: ${leaks}.`,
+      top ? `#ai/${encodeURIComponent(top.id)}` : '#ai',
+      'Прочитать запрос'
+    );
+    return checks;
   };
 })((globalThis.Trace ??= {}));
 
@@ -5440,6 +5613,7 @@ if (globalThis.Trace?.started) return;
     setPlaying(false);
     $('player').hidden = kind === 'group' || kind === 'account';
     $('trail-wrap').hidden = kind === 'account';
+    $('money-now').hidden = true;
     Trace.work.render(kind === 'scheme' ? state.schemes.get(state.caseId) : null);
     $('what-if').innerHTML = kind === 'scheme' ? Trace.whatIfView.forScheme(state.schemes.get(state.caseId)) : '';
     $('what-if').hidden = !$('what-if').innerHTML;
@@ -5489,6 +5663,9 @@ if (globalThis.Trace?.started) return;
         ((line || s.type === 'piling') && !vertical)
     );
     setHeading(s.title, `${day(steps[0].time)}. ${s.summary}`);
+    const now = Trace.pathEnd(state.result.transactions, s);
+    $('money-now').hidden = !now;
+    $('money-now').innerHTML = now ? `<b>Конец пути.</b> ${esc(now.text)}` : '';
     Trace.graphView.draw({
       nodes: Object.keys(positions).map(nodeOf),
       edges: Trace.graph.mergeEdges(steps),
@@ -5885,11 +6062,12 @@ if (globalThis.Trace?.started) return;
 
   function printScheme(id) {
     const s = state.schemes.get(id),
-      advice = Trace.adviceOf(s);
+      advice = Trace.adviceOf(s),
+      now = Trace.pathEnd(state.result.transactions, s);
     const steps = s.transactions.map((h) => state.transactions.get(h.tx.id)).sort((a, b) => a.time - b.time);
     const people = [...s.accounts].sort((a, b) => b.points - a.points);
     print(`<h1>${esc(s.title)}</h1><p><b>${esc(s.summary)}</b></p><p>${esc(advice.about)}</p>
-      <p>${workLine(s)}</p><p>Файл: ${esc(state.fileName)}. ${NOTE}</p>
+      ${now ? `<p>Конец пути. ${esc(now.text)}</p>` : ''}<p>${workLine(s)}</p><p>Файл: ${esc(state.fileName)}. ${NOTE}</p>
       <h2>Путь денег</h2>${graph()}
       <h2>Операции</h2>${operations(steps)}
       <h2>Счета</h2>${table(
@@ -6265,6 +6443,12 @@ if (globalThis.Trace?.started) return;
         <tr><td><b>Найдено посредников</b></td><td class="num">354 из 877</td><td class="num">641 из 877</td></tr>
         <tr><td>Верных среди всех отмеченных</td><td class="num">91,2%</td><td class="num">98,5%</td></tr></tbody></table></div>
       <p class="muted">Из 236 пропущенных 210 связаны только общим телефоном, а таких данных в файле нет. Крупные переводы незнакомцам здесь не считали: на этом наборе они почти всегда ложная тревога.</p>`;
+    $('method-case').innerHTML = `<ul class="case-check">${Trace.caseCheck(state.result)
+      .map(
+        (x) =>
+          `<li><b class="${x.ok ? 'yes' : x.absent ? 'absent' : 'no'}">${x.ok ? 'Да' : x.absent ? 'Нет в&nbsp;файле' : 'Нет'}</b><div><strong>${esc(x.name)}</strong><p>${esc(x.text)}</p></div><a href="${esc(x.href)}">${esc(x.open)}</a></li>`
+      )
+      .join('')}</ul>`;
     const c = Trace.config.crypto;
     $('method-crypto').innerHTML =
       `<p>Номера счёта в крипто-файле нет, поэтому программа ищет совпадение: на счёт пришли деньги, и не позже чем через ${c.window / 3600000} часа на кошельке появилось от ${number.format(c.keep * 100)}% этой суммы. Связь показывается, если случайно она нашлась бы не чаще чем в ${number.format(c.maxChance * 100)}% случаев. На оценку риска она не влияет.</p>

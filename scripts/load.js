@@ -14,7 +14,9 @@ for (const f of [
   'crypto/links',
   'graph/graph',
   'graph/trace',
-  'ai/explain'
+  'graph/path-end',
+  'ai/explain',
+  'risk/case-check'
 ])
   require(`../src/${f}.js`);
 module.exports = globalThis.Trace;
