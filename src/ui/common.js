@@ -40,7 +40,7 @@
   const when = (time) => `${day(time)}, ${clock(time)}`;
   const channel = (name) => (Object.hasOwn(CHANNELS, name) ? CHANNELS[name] : name);
   // Порядок схем в списках: сначала схемы из нескольких операций, потом одиночные крупные переводы, в конце возможные схемы.
-  const schemeRank = (s) => (s.slow ? 2 : s.type === 'stranger' ? 1 : 0);
+  const schemeRank = (s) => (s.slow || s.type === 'spread' ? 2 : s.type === 'stranger' ? 1 : 0);
   const bySize = (a, b) => schemeRank(a) - schemeRank(b) || b.amount - a.amount;
   // Крупный перевод незнакомцу это одна операция, поэтому схемой он не считается и стоит в счёте отдельно.
   const isScheme = (s) => s.type !== 'stranger';

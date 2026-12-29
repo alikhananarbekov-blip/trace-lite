@@ -56,8 +56,8 @@
     return picture ? `<img alt="Граф переводов" src="${picture}">` : '';
   };
   const workLine = (s) => {
-    const { status, note } = Trace.work.of(s);
-    return `Ход проверки: ${Trace.work.STATUS[status].toLowerCase()}.${note ? ` Заметка: ${esc(note)}` : ''}`;
+    const { note } = Trace.work.of(s);
+    return `Ход проверки: ${Trace.work.describe(s).replace(/^./, (c) => c.toLowerCase())}.${note ? ` Заметка: ${esc(note)}` : ''}`;
   };
 
   function printAccount(id) {
@@ -109,7 +109,8 @@
         [
           ['Операции', counts(transactions)],
           ['Счета', counts(accounts)],
-          ['Найдено', `${countFound(schemes)}, проверено ${Trace.work.doneCount()} из ${schemes.length}`]
+          ['Найдено', `${countFound(schemes)}, проверено ${Trace.work.doneCount()} из ${schemes.length}`],
+          ...(Trace.work.outcomes() ? [['Выводы аналитика', Trace.work.outcomes()]] : [])
         ]
       )}
       ${q ? `<p>По разметке в файле найдено ${q.found.length} из ${q.found.length + q.missed.length} подозрительных операций, отмечено зря ${q.falseAlarm.length}.</p>` : ''}
@@ -123,7 +124,7 @@
                   day(s.transactions[0].tx.time),
                   esc(s.title),
                   esc(s.summary),
-                  `${Trace.work.STATUS[Trace.work.of(s).status]}${Trace.work.of(s).note ? `. ${esc(Trace.work.of(s).note)}` : ''}`
+                  `${Trace.work.describe(s)}${Trace.work.of(s).note ? `. ${esc(Trace.work.of(s).note)}` : ''}`
                 ])
             )
           : '<p>Схем не найдено.</p>'

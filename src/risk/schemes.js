@@ -830,6 +830,90 @@
     return found;
   }
 
+  // Раздача новым людям: за три дня счёт отправил крупные для себя суммы тем, кому раньше не платил.
+  // В отличие от «Раздали и собрали», деньги потом нигде не сошлись, поэтому риск средний.
+  function findSpreads(index, used, cfg, payroll) {
+    const found = [],
+      payers = new Map();
+    const payersOf = (id) =>
+      payers.get(id) ?? payers.set(id, new Set(index.received(id).map((t) => t.from)).size).get(id);
+    for (const acc of index.senders) {
+      const sent = index.sent(acc);
+      if (sent.length < cfg.minCount) continue;
+      const met = new Map(); // счёт → когда с ним впервые были переводы
+      for (const t of index.received(acc)) if (!met.has(t.from)) met.set(t.from, t.time);
+      const parts = [];
+      for (const t of sent) {
+        const isNew = !(met.get(t.to) < t.time);
+        if (isNew) met.set(t.to, t.time);
+        if (isNew && t.to !== acc && t.channel !== 'card' && t.amount >= cfg.minAmount && !used.has(t.id))
+          if (payersOf(t.to) < cfg.popular) parts.push(t);
+      }
+      if (parts.length > cfg.maxNew) continue;
+      for (let i = 0; i + cfg.minCount <= parts.length;) {
+        let end = i;
+        while (end < parts.length && parts[end].time - parts[i].time <= cfg.window) end++;
+        const near = parts.slice(i, end);
+        if (near.length < cfg.minCount || sum(near) < cfg.minTotal) {
+          i++;
+          continue;
+        }
+        const inside = new Set(near),
+          others = sent.filter((t) => !inside.has(t)).map((t) => t.amount);
+        others.sort((a, b) => a - b);
+        const known = others.length >= cfg.minHistory,
+          usual = known ? others[others.length >> 1] : 0;
+        const list = known ? near.filter((t) => t.amount >= usual * cfg.times) : near;
+        const total = sum(list);
+        // Без своей истории сравнивать не с чем, поэтому смотрим, раздал ли счёт то, что сам только что получил.
+        const last = list[list.length - 1],
+          income = last ? sum(index.receivedBetween(acc, list[0].time - cfg.window, last.time)) : 0;
+        const fresh = total >= income * cfg.keep && total <= income * 1.05;
+        const passed = known || fresh;
+        // Похоже на зарплату: рабочий день, старый счёт, всё за два часа и не с только что пришедших денег.
+        const work = (t) => hour(t.time) >= payroll.fromHour && hour(t.time) < payroll.toHour;
+        const salary =
+          !fresh &&
+          list.length >= cfg.salaryFrom &&
+          last.time - list[0].time <= payroll.window &&
+          list.every((t) => work(t) && (t.age ?? 0) >= payroll.minAge);
+        if (list.length < cfg.minCount || total < cfg.minTotal || !passed || salary) {
+          i++;
+          continue;
+        }
+        i = parts.indexOf(last) + 1;
+        const time = duration(last.time - list[0].time),
+          n = list.length,
+          people = `${n} ${plural(n, 'новому получателю', 'новым получателям', 'новым получателям')}`;
+        const why = known
+          ? `каждая сумма хотя бы в ${cfg.times} раз больше обычной для счёта (${money(usual)})`
+          : `это ${Math.round((total / income) * 100)}% денег, которые счёт сам только что получил`;
+        found.push({
+          type: 'spread',
+          title: 'Раздали разным людям',
+          amount: total,
+          summary: `${acc} за ${time} отправил ${money(total)} ${people}: ${why}.`,
+          transactions: list.map((t, k) => ({
+            tx: t,
+            points: cfg.points,
+            medium: true,
+            text: `перевод ${k + 1} из ${n} новым получателям за ${time}, ${why}`
+          })),
+          accounts: [
+            { id: acc, points: cfg.points, medium: true, role: `за ${time} раздал ${money(total)} ${people}` },
+            ...list.map((t) => ({
+              id: t.to,
+              points: 40,
+              medium: true,
+              role: `получил ${money(t.amount)} при раздаче денег с ${acc}`
+            }))
+          ]
+        });
+      }
+    }
+    return found;
+  }
+
   // Схемы, растянутые на несколько дней или с большими потерями по дороге. Ищем среди переводов, которые не вошли в быстрые схемы.
   const SLOW = {
     chain: { title: 'Возможная цепочка' },
@@ -876,7 +960,9 @@
     // Перевод, который уже получил высокий риск в другой схеме, второй раз не считаем.
     const strong = (h) => !h.medium && h.points >= config.levels.high;
     const high = new Set(fast.flatMap((s) => s.transactions.filter(strong).map((h) => h.tx.id)));
-    const all = [...fast, ...findStrangers(index, high, c.stranger), ...slow];
+    const strangers = findStrangers(index, high, c.stranger);
+    const used = idsOf([...fast, ...slow, ...strangers]);
+    const all = [...fast, ...strangers, ...slow, ...findSpreads(index, used, c.spread, config.calming.payroll)];
     return all.map((s, i) => ({ id: `S${i + 1}`, ...s }));
   };
 })((globalThis.Trace ??= {}));

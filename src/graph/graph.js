@@ -45,7 +45,7 @@
   // plain: переводы с этого счёта идут слишком тесно, поэтому суммы на линиях не пишем, они есть в таблице шагов.
   // width: ширина поля. Чем оно уже, тем ближе стоят счета, иначе граф сжимается и подписи становятся мелкими.
   function schemeLayout(scheme, vertical = false, width = 1000) {
-    const { money, clock } = Trace.helpers;
+    const { money, stamp, manyDays } = Trace.helpers;
     const list = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time);
     // без служебных полей: счёт могут звать и constructor
     const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))],
@@ -98,14 +98,14 @@
       return positions;
     }
     // Один счёт слева, получатели столбиком справа.
-    if (scheme.type === 'nightBurst' || scheme.type === 'cardJump') {
+    if (['nightBurst', 'cardJump', 'spread'].includes(scheme.type)) {
       positions[list[0].from] = { x: 0, y: 0 };
       list.forEach((t, i) => {
         positions[t.to] = {
           x: vertical ? 130 : tight ? 190 : 260,
           y: row(i, list.length, 52),
           side: 'right',
-          note: `${money(t.amount)}, ${clock(t.time)}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}`
+          note: `${money(t.amount)}, ${stamp(t.time, scheme.type === 'spread' && manyDays(list))}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}`
         };
       });
       return positions;

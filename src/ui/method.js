@@ -13,6 +13,7 @@
     network: 'Переводы через посредников',
     piling: 'Много переводов подряд',
     stranger: 'Крупный перевод незнакомцу',
+    spread: 'Раздали разным людям',
     slow: 'Возможная схема'
   };
 
@@ -39,8 +40,8 @@
   }
 
   Trace.renderMethod = function () {
-    // Сначала семь схем, которые есть и в учебных данных, потом две долгие, отдельный перевод и возможная схема.
-    const last = (key) => ['network', 'piling', 'stranger', 'slow'].indexOf(key);
+    // Сначала семь схем, которые есть и в учебных данных, потом две долгие, отдельный перевод и две со средним риском.
+    const last = (key) => ['network', 'piling', 'stranger', 'spread', 'slow'].indexOf(key);
     const schemes = Object.entries(Trace.config.schemes).sort(
       (a, b) => last(a[0]) - last(b[0]) || b[1].points - a[1].points
     );

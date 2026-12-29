@@ -312,6 +312,13 @@
   // Для карты месяца.
   Object.assign(Trace.ui, { openScheme: (id) => go(link.scheme(id)), openTransaction: (id) => go(link.risk(id)) });
 
+  // Без своего файла показ идёт на демо-данных. Если при этом сменился адрес, страница ещё не нарисована.
+  function startTour() {
+    const before = location.hash;
+    if (!state.result) openText(Trace.demoCsv, 'transactions.csv');
+    Trace.tour.start(location.hash !== before);
+  }
+
   // ---------- События ----------
   const actions = {
     'pick-file': () => $('file-input').click(),
@@ -324,6 +331,9 @@
     'demo-crypto': () => openCrypto(Trace.demoCrypto, 'crypto-demo.csv'),
     'download-results': () => download('results.csv', Trace.resultsCsv(state.result.transactions)),
     'close-message': () => showMessage(''),
+    tour: startTour,
+    'tour-step': (b) => Trace.tour.move(Number(b.dataset.step)),
+    'tour-end': () => Trace.tour.end(),
     theme: (b) =>
       Trace.motion.reveal(b, () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')),
     'show-level': (b) => {
@@ -412,6 +422,16 @@
       Trace.work.render(scheme);
       investigation.renderCases();
       document.querySelector(`[data-status="${button.dataset.status}"]`).focus();
+      return;
+    }
+    if (button?.dataset.outcome) {
+      const scheme = state.schemes.get(state.caseId),
+        { outcome } = button.dataset;
+      // Повторное нажатие снимает вывод.
+      Trace.work.change(scheme, { outcome: Trace.work.of(scheme).outcome === outcome ? '' : outcome });
+      Trace.work.render(scheme);
+      investigation.renderCases();
+      document.querySelector(`[data-outcome="${outcome}"]`).focus();
       return;
     }
     if (button?.dataset.depth) {
@@ -504,7 +524,10 @@
     document.body.classList.remove('dropping');
     openFile(e.dataTransfer.files[0]);
   });
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => {
+    route();
+    Trace.tour.arrived();
+  });
 
   // ---------- Запуск ----------
   document.fonts?.load('500 14px "Golos Text Variable"', 'Аa');
@@ -514,6 +537,7 @@
   if (saved) openText(saved.text, saved.name, true);
   if (saved && savedCrypto) openCrypto(savedCrypto.text, savedCrypto.name, true);
   route();
-  if (window.earlyDemo && !saved) openText(Trace.demoCsv, 'transactions.csv');
+  if (window.earlyDemo === 'tour') startTour();
+  else if (window.earlyDemo && !saved) openText(Trace.demoCsv, 'transactions.csv');
   Trace.graphView.loadLibrary();
 })((globalThis.Trace ??= {}));

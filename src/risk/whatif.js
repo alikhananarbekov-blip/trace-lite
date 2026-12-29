@@ -66,6 +66,10 @@
         edit(list, () => ({ amount: middleAmount(all) }))
       ]
     ],
+    spread: (list) => [
+      ['отправитель и раньше платил этим людям', earlier(list, 20, (tx) => Math.round(tx.amount / 20))],
+      ['каждая сумма была в десять раз меньше', scale(list, () => 0.1)]
+    ],
     network: (list, scheme) => {
       const passed = list.filter((tx) => scheme.columns[2].includes(tx.to));
       return [

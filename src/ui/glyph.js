@@ -134,6 +134,7 @@
         to.map((y) => station(W - 8, y, true)).join('')
       );
     },
+    spread: (scheme) => draw.nightBurst(scheme),
     // Один перевод, но очень крупный: линия толще обычной.
     stranger: () =>
       `<line x1="8" y1="${M}" x2="${W - 8}" y2="${M}" stroke-width="10"/>` + station(8, M) + station(W - 8, M),
@@ -142,5 +143,5 @@
   };
 
   Trace.glyph = (scheme) =>
-    `<svg class="glyph${scheme.slow ? ' slow' : ''}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${draw[scheme.type](scheme)}</svg>`;
+    `<svg class="glyph${scheme.slow || scheme.type === 'spread' ? ' slow' : ''}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${draw[scheme.type](scheme)}</svg>`;
 })((globalThis.Trace ??= {}));

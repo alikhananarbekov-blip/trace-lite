@@ -198,6 +198,49 @@ test('схемы с запасом: потеря 27% на шаге, раздач
   assert.ok(!night('02:40').includes('nightBurst'));
 });
 
+test('раздача новым людям: средний риск, а зарплата и мелкие переводы не отмечаются', () => {
+  const HOUR = 3600000,
+    start = Date.UTC(2026, 10, 12, 9);
+  const row = (id, hours, from, to, amount) => ({
+    id,
+    time: start + hours * HOUR,
+    timestamp: '',
+    from,
+    to,
+    amount,
+    channel: 'mobile',
+    city: 'Астана',
+    age: 400
+  });
+  // Обычная жизнь счёта, приход денег и раздача: count переводов каждые gap часов.
+  const make = (count, amount, gap, income, history = true) => [
+    ...(history ? [1, 2, 3, 4, 5, 6].map((i) => row(`H${i}`, -24 * i, 'Q', `S${i}`, 6000 + i * 500)) : []),
+    row('IN', 0, 'P', 'Q', income),
+    ...Array.from({ length: count }, (_, i) => row(`X${i}`, (i + 1) * gap, 'Q', `R${i}`, amount))
+  ];
+  const found = (list) => {
+    const result = Trace.analyze([...demo.transactions, ...list]);
+    return { result, scheme: result.schemes.find((s) => s.type === 'spread') };
+  };
+  for (const list of [make(9, 95000, 1, 900000), make(12, 72000, 4, 900000), make(4, 145000, 0.25, 600000, false)]) {
+    const { result, scheme } = found(list);
+    assert.equal(
+      scheme.amount,
+      list.filter((t) => t.from === 'Q' && t.id[0] === 'X').reduce((a, t) => a + t.amount, 0)
+    );
+    for (const h of scheme.transactions)
+      assert.equal(result.transactions.find((t) => t.id === h.tx.id).level, 'medium');
+    assert.equal(result.accounts.find((a) => a.id === 'Q').level, 'medium');
+    // Если бы этим людям платили и раньше, осталась бы только необычная сумма.
+    const [before] = Trace.whatIf([...demo.transactions, ...list], scheme, scheme.transactions[0].tx.id);
+    assert.ok(before.score < Trace.config.schemes.spread.points);
+  }
+  assert.equal(found(make(12, 200000, 0.1, 100000)).scheme, undefined); // зарплата за рабочий час
+  assert.equal(found(make(5, 9000, 1, 100000)).scheme, undefined); // мелкие суммы
+  assert.equal(found(make(4, 60000, 1, 600000, false)).scheme, undefined); // большая часть денег осталась
+  assert.ok(!demo.schemes.some((s) => s.type === 'spread')); // в данных кейса такой схемы нет
+});
+
 test('переводы через посредников: сборщик за неделю найден, магазин с многими покупателями нет', () => {
   // Каждый посредник получает деньги от нового человека и через два часа передаёт их на S.
   const passes = ['B', 'C', 'D', 'B', 'C', 'D'].flatMap((middle, i) => [

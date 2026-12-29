@@ -344,6 +344,17 @@ kbd + kbd { margin-left: 0; }
 .work { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 12px; }
 .work textarea { order: 2; flex: 1 1 100%; min-width: 0; min-height: 44px; padding: 10px 16px; border: 1px solid var(--edge); border-radius: 22px; background: var(--paper); color: inherit; font: inherit; line-height: 22px; resize: none; overflow: hidden; }
 .work .button { order: 1; margin-left: auto; }
+.work .outcome { order: 1; }
+
+/* Короткий показ: панель внизу слева, чтобы справка справа оставалась видна. */
+.tour { position: fixed; bottom: 24px; left: max(24px, calc(50vw - 600px)); z-index: 25; display: grid; gap: 16px; width: min(480px, calc(100vw - 24px)); padding: 20px 24px; border-radius: 24px; background: var(--strong); color: var(--on-strong); box-shadow: 0 12px 40px rgba(0, 0, 0, .28); }
+.tour p { line-height: 22px; } #tour-place { font-size: 14px; opacity: .72; } #tour-text { margin-top: 4px; }
+.tour .button { border-color: color-mix(in srgb, var(--on-strong) 40%, transparent); background: none; color: inherit; }
+.tour .button:hover { border-color: currentColor; }
+.tour .button.primary { border-color: var(--on-strong); background: var(--on-strong); color: var(--strong); }
+.tour :focus-visible { outline-color: var(--on-strong); }
+.touring { padding-bottom: 260px !important; }
+.tour-spot { outline: 3px solid var(--ink); outline-offset: 1px; border-radius: 16px; }
 .progress { padding: 4px 8px 8px; color: var(--second); font-size: 14px; line-height: 20px; }
 .case small { flex-basis: 100%; color: var(--muted); font-size: 13px; line-height: 18px; } .case[aria-current=true] small { color: inherit; }
 #trail-wrap { margin-top: 16px; } #trail th { white-space: normal; vertical-align: bottom; }
@@ -436,6 +447,7 @@ kbd + kbd { margin-left: 0; }
   .player { order: 1; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 12px; } .player .button { flex: none; min-width: 0; } .player input { flex: 1 1 96px; min-width: 0; } .player output { flex: 1 1 100%; min-height: 40px; }
   #graph-box { order: 2; flex: none; height: clamp(360px, calc(100svh - 284px), 440px); } #graph-caption { order: 3; margin: 12px 0 0; }
   .graph-main > :is(.open-card, .legend, .table-wrap, .work, #what-if) { order: 4; }
+  .tour { bottom: calc(12px + env(safe-area-inset-bottom)); left: 12px; gap: 12px; padding: 16px 20px; } .tour .button { flex: 1 1 0; padding: 8px 12px; } .touring .card { padding-bottom: 280px !important; }
   .work .switch { flex: 1 1 100%; } .work .switch button { flex: 1; padding: 4px 8px; } .work .button { order: 3; flex: 1; margin: 0; }
   .stats { gap: 12px 32px; } .stats dd { font-size: 24px; line-height: 28px; } .data-head input { max-width: none; }
   .bars li { grid-template-columns: 1fr 64px; } .bars i { grid-column: 1 / -1; grid-row: 2; }
@@ -451,7 +463,7 @@ kbd + kbd { margin-left: 0; }
   .side:has(#marked:not([hidden])) .brand { width: 32px; overflow: hidden; } .brand svg { flex: none; }
   .side, [data-view=start] .side { gap: 4px; } .side-file { gap: 4px; } .side-file .button { padding: 8px 10px; }
 }
-@media (max-width: 350px) { main .button { white-space: normal; } .side:has(#marked:not([hidden])) .button { padding: 8px 6px; font-size: 13px; } }
+@media (max-width: 350px) { .work .outcome button { padding: 4px; font-size: 13px; } main .button { white-space: normal; } .side:has(#marked:not([hidden])) .button { padding: 8px 6px; font-size: 13px; } }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* Движение */

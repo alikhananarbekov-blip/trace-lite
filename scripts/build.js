@@ -45,6 +45,7 @@ const SCRIPTS = [
     'report',
     'tables',
     'method',
+    'tour',
     'app'
   ].map((f) => `src/ui/${f}`)
 ];

@@ -150,6 +150,23 @@ if (globalThis.Trace?.started) return;
         partsWindow: 24 * HOUR,
         minPart: 0.05
       },
+      // Счёт раздал крупные для себя суммы людям, которым раньше не платил, а назад деньги нигде не сошлись.
+      // Так бывает и с зарплатой, поэтому риск только средний. Второй случай: счёт почти без истории получил деньги
+      // и раздал не меньше 70% (keep). salaryFrom: от стольких переводов за два рабочих часа считаем зарплатой.
+      // maxNew: у кого новых получателей больше, тот похож на фирму, а не на человека.
+      spread: {
+        points: 60,
+        minCount: 4,
+        window: 72 * HOUR,
+        minAmount: 20000,
+        times: 5,
+        minHistory: 3,
+        minTotal: 200000,
+        keep: 0.7,
+        popular: 10,
+        salaryFrom: 5,
+        maxNew: 100
+      },
       // Те же цепочка, раздача и круг, но деньги ждут на счетах днями. За такое время похожие суммы чаще
       // совпадают случайно, поэтому риск только средний. quiet: через посредников цепочки за эти дни прошло
       // не больше чем в полтора раза больше денег, чем в самой цепочке. Без этого почти все находки ложные.
@@ -1316,6 +1333,90 @@ if (globalThis.Trace?.started) return;
     return found;
   }
 
+  // Раздача новым людям: за три дня счёт отправил крупные для себя суммы тем, кому раньше не платил.
+  // В отличие от «Раздали и собрали», деньги потом нигде не сошлись, поэтому риск средний.
+  function findSpreads(index, used, cfg, payroll) {
+    const found = [],
+      payers = new Map();
+    const payersOf = (id) =>
+      payers.get(id) ?? payers.set(id, new Set(index.received(id).map((t) => t.from)).size).get(id);
+    for (const acc of index.senders) {
+      const sent = index.sent(acc);
+      if (sent.length < cfg.minCount) continue;
+      const met = new Map(); // счёт → когда с ним впервые были переводы
+      for (const t of index.received(acc)) if (!met.has(t.from)) met.set(t.from, t.time);
+      const parts = [];
+      for (const t of sent) {
+        const isNew = !(met.get(t.to) < t.time);
+        if (isNew) met.set(t.to, t.time);
+        if (isNew && t.to !== acc && t.channel !== 'card' && t.amount >= cfg.minAmount && !used.has(t.id))
+          if (payersOf(t.to) < cfg.popular) parts.push(t);
+      }
+      if (parts.length > cfg.maxNew) continue;
+      for (let i = 0; i + cfg.minCount <= parts.length;) {
+        let end = i;
+        while (end < parts.length && parts[end].time - parts[i].time <= cfg.window) end++;
+        const near = parts.slice(i, end);
+        if (near.length < cfg.minCount || sum(near) < cfg.minTotal) {
+          i++;
+          continue;
+        }
+        const inside = new Set(near),
+          others = sent.filter((t) => !inside.has(t)).map((t) => t.amount);
+        others.sort((a, b) => a - b);
+        const known = others.length >= cfg.minHistory,
+          usual = known ? others[others.length >> 1] : 0;
+        const list = known ? near.filter((t) => t.amount >= usual * cfg.times) : near;
+        const total = sum(list);
+        // Без своей истории сравнивать не с чем, поэтому смотрим, раздал ли счёт то, что сам только что получил.
+        const last = list[list.length - 1],
+          income = last ? sum(index.receivedBetween(acc, list[0].time - cfg.window, last.time)) : 0;
+        const fresh = total >= income * cfg.keep && total <= income * 1.05;
+        const passed = known || fresh;
+        // Похоже на зарплату: рабочий день, старый счёт, всё за два часа и не с только что пришедших денег.
+        const work = (t) => hour(t.time) >= payroll.fromHour && hour(t.time) < payroll.toHour;
+        const salary =
+          !fresh &&
+          list.length >= cfg.salaryFrom &&
+          last.time - list[0].time <= payroll.window &&
+          list.every((t) => work(t) && (t.age ?? 0) >= payroll.minAge);
+        if (list.length < cfg.minCount || total < cfg.minTotal || !passed || salary) {
+          i++;
+          continue;
+        }
+        i = parts.indexOf(last) + 1;
+        const time = duration(last.time - list[0].time),
+          n = list.length,
+          people = `${n} ${plural(n, 'новому получателю', 'новым получателям', 'новым получателям')}`;
+        const why = known
+          ? `каждая сумма хотя бы в ${cfg.times} раз больше обычной для счёта (${money(usual)})`
+          : `это ${Math.round((total / income) * 100)}% денег, которые счёт сам только что получил`;
+        found.push({
+          type: 'spread',
+          title: 'Раздали разным людям',
+          amount: total,
+          summary: `${acc} за ${time} отправил ${money(total)} ${people}: ${why}.`,
+          transactions: list.map((t, k) => ({
+            tx: t,
+            points: cfg.points,
+            medium: true,
+            text: `перевод ${k + 1} из ${n} новым получателям за ${time}, ${why}`
+          })),
+          accounts: [
+            { id: acc, points: cfg.points, medium: true, role: `за ${time} раздал ${money(total)} ${people}` },
+            ...list.map((t) => ({
+              id: t.to,
+              points: 40,
+              medium: true,
+              role: `получил ${money(t.amount)} при раздаче денег с ${acc}`
+            }))
+          ]
+        });
+      }
+    }
+    return found;
+  }
+
   // Схемы, растянутые на несколько дней или с большими потерями по дороге. Ищем среди переводов, которые не вошли в быстрые схемы.
   const SLOW = {
     chain: { title: 'Возможная цепочка' },
@@ -1362,7 +1463,9 @@ if (globalThis.Trace?.started) return;
     // Перевод, который уже получил высокий риск в другой схеме, второй раз не считаем.
     const strong = (h) => !h.medium && h.points >= config.levels.high;
     const high = new Set(fast.flatMap((s) => s.transactions.filter(strong).map((h) => h.tx.id)));
-    const all = [...fast, ...findStrangers(index, high, c.stranger), ...slow];
+    const strangers = findStrangers(index, high, c.stranger);
+    const used = idsOf([...fast, ...slow, ...strangers]);
+    const all = [...fast, ...strangers, ...slow, ...findSpreads(index, used, c.spread, config.calming.payroll)];
     return all.map((s, i) => ({ id: `S${i + 1}`, ...s }));
   };
 })((globalThis.Trace ??= {}));
@@ -1776,6 +1879,10 @@ if (globalThis.Trace?.started) return;
         edit(list, () => ({ amount: middleAmount(all) }))
       ]
     ],
+    spread: (list) => [
+      ['отправитель и раньше платил этим людям', earlier(list, 20, (tx) => Math.round(tx.amount / 20))],
+      ['каждая сумма была в десять раз меньше', scale(list, () => 0.1)]
+    ],
     network: (list, scheme) => {
       const passed = list.filter((tx) => scheme.columns[2].includes(tx.to));
       return [
@@ -1905,6 +2012,16 @@ if (globalThis.Trace?.started) return;
     about: 'Вместо одной крупной суммы деньги много раз переводят на один счёт, затем почти всё уходит дальше.',
     check: ['Узнать, почему деньги вносили частями и откуда они', 'Проверить, куда ушла накопленная сумма'],
     honest: 'это могла быть выручка магазина, которую вносят на счёт несколько раз в день'
+  };
+  ADVICE.spread = {
+    about:
+      'Счёт отправляет нескольким людям суммы больше обычной, а раньше переводов между счетами не было. Похоже и на выплаты, например зарплату, поэтому риск средний.',
+    check: [
+      'Узнать у владельца, кому и за что он раздал деньги',
+      'Проверить, откуда на счёт пришла эта сумма',
+      'Посмотреть, ушли ли деньги от получателей дальше'
+    ],
+    honest: 'это могла быть зарплата, расчёт с рабочими или раздел общих денег'
   };
   // slow и slowChain: только описания, советы у медленных схем те же, что у быстрых.
   ADVICE.slow = {
@@ -2523,7 +2640,7 @@ if (globalThis.Trace?.started) return;
   // plain: переводы с этого счёта идут слишком тесно, поэтому суммы на линиях не пишем, они есть в таблице шагов.
   // width: ширина поля. Чем оно уже, тем ближе стоят счета, иначе граф сжимается и подписи становятся мелкими.
   function schemeLayout(scheme, vertical = false, width = 1000) {
-    const { money, clock } = Trace.helpers;
+    const { money, stamp, manyDays } = Trace.helpers;
     const list = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time);
     // без служебных полей: счёт могут звать и constructor
     const ids = [...new Set(list.flatMap((t) => [t.from, t.to]))],
@@ -2576,14 +2693,14 @@ if (globalThis.Trace?.started) return;
       return positions;
     }
     // Один счёт слева, получатели столбиком справа.
-    if (scheme.type === 'nightBurst' || scheme.type === 'cardJump') {
+    if (['nightBurst', 'cardJump', 'spread'].includes(scheme.type)) {
       positions[list[0].from] = { x: 0, y: 0 };
       list.forEach((t, i) => {
         positions[t.to] = {
           x: vertical ? 130 : tight ? 190 : 260,
           y: row(i, list.length, 52),
           side: 'right',
-          note: `${money(t.amount)}, ${clock(t.time)}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}`
+          note: `${money(t.amount)}, ${stamp(t.time, scheme.type === 'spread' && manyDays(list))}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}`
         };
       });
       return positions;
@@ -3289,7 +3406,7 @@ if (globalThis.Trace?.started) return;
   const when = (time) => `${day(time)}, ${clock(time)}`;
   const channel = (name) => (Object.hasOwn(CHANNELS, name) ? CHANNELS[name] : name);
   // Порядок схем в списках: сначала схемы из нескольких операций, потом одиночные крупные переводы, в конце возможные схемы.
-  const schemeRank = (s) => (s.slow ? 2 : s.type === 'stranger' ? 1 : 0);
+  const schemeRank = (s) => (s.slow || s.type === 'spread' ? 2 : s.type === 'stranger' ? 1 : 0);
   const bySize = (a, b) => schemeRank(a) - schemeRank(b) || b.amount - a.amount;
   // Крупный перевод незнакомцу это одна операция, поэтому схемой он не считается и стоит в счёте отдельно.
   const isScheme = (s) => s.type !== 'stranger';
@@ -3701,6 +3818,7 @@ if (globalThis.Trace?.started) return;
         to.map((y) => station(W - 8, y, true)).join('')
       );
     },
+    spread: (scheme) => draw.nightBurst(scheme),
     // Один перевод, но очень крупный: линия толще обычной.
     stranger: () =>
       `<line x1="8" y1="${M}" x2="${W - 8}" y2="${M}" stroke-width="10"/>` + station(8, M) + station(W - 8, M),
@@ -3709,7 +3827,7 @@ if (globalThis.Trace?.started) return;
   };
 
   Trace.glyph = (scheme) =>
-    `<svg class="glyph${scheme.slow ? ' slow' : ''}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${draw[scheme.type](scheme)}</svg>`;
+    `<svg class="glyph${scheme.slow || scheme.type === 'spread' ? ' slow' : ''}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${draw[scheme.type](scheme)}</svg>`;
 })((globalThis.Trace ??= {}));
 
 // ===== src/ui/route-map.js =====
@@ -4782,11 +4900,13 @@ if (globalThis.Trace?.started) return;
 (function (Trace) {
   const { state, $, esc } = Trace.ui;
   const STATUS = { new: 'Новая', doing: 'В работе', done: 'Проверена' };
+  // Чем закончилась проверка. Вывод делает аналитик, на оценку он не влияет.
+  const OUTCOME = { bad: 'Подозрительно', fine: 'Всё в порядке', unclear: 'Неясно' };
   let place = '';
 
   // Номер схемы может измениться после обновления программы, а вид и первая операция останутся.
   const key = (s) => `${s.type}:${s.transactions[0].tx.id}`;
-  const of = (s) => ({ status: 'new', note: '', ...state.work.get(key(s)) });
+  const of = (s) => ({ status: 'new', note: '', outcome: '', ...state.work.get(key(s)) });
   const doneCount = () => state.result.schemes.filter((s) => of(s).status === 'done').length;
 
   function load(storageKey) {
@@ -4799,6 +4919,7 @@ if (globalThis.Trace?.started) return;
   }
   function change(s, part) {
     const now = { ...of(s), ...part };
+    if (now.status !== 'done') now.outcome = ''; // вывод есть только у законченной проверки
     if (now.status === 'new' && !now.note) state.work.delete(key(s));
     else state.work.set(key(s), now);
     try {
@@ -4818,6 +4939,16 @@ if (globalThis.Trace?.started) return;
         ([id, name]) => `<button type="button" data-status="${id}" aria-pressed="${now.status === id}">${name}</button>`
       )
       .join('')}</div>
+      ${
+        now.status === 'done'
+          ? `<div class="switch outcome" role="group" aria-label="Вывод аналитика">${Object.entries(OUTCOME)
+              .map(
+                ([id, name]) =>
+                  `<button type="button" data-outcome="${id}" aria-pressed="${now.outcome === id}">${name}</button>`
+              )
+              .join('')}</div>`
+          : ''
+      }
       <button type="button" class="button" data-action="print-scheme">Отчёт в PDF</button>
       <textarea id="case-note" rows="1" maxlength="500" placeholder="Заметка: что узнали" aria-label="Заметка к схеме. Сохраняется только в этом браузере">${esc(now.note)}</textarea>`;
     fitNote();
@@ -4830,12 +4961,25 @@ if (globalThis.Trace?.started) return;
   }
 
   const label = (s) => {
-    const { status, note } = of(s);
-    return status === 'new' ? (note ? 'есть заметка' : '') : STATUS[status].toLowerCase();
+    const { status, note, outcome } = of(s);
+    if (status === 'new') return note ? 'есть заметка' : '';
+    return (STATUS[status] + (outcome ? `: ${OUTCOME[outcome]}` : '')).toLowerCase();
   };
+  // Для отчётов: «Проверена. Вывод: всё в порядке».
+  const describe = (s) => {
+    const { status, outcome } = of(s);
+    return STATUS[status] + (outcome ? `. Вывод: ${OUTCOME[outcome].toLowerCase()}` : '');
+  };
+  // Сколько каких выводов: «подозрительно 2, всё в порядке 1».
+  const outcomes = () =>
+    Object.entries(OUTCOME)
+      .map(([id, name]) => [name.toLowerCase(), state.result.schemes.filter((s) => of(s).outcome === id).length])
+      .filter(([, n]) => n)
+      .map(([name, n]) => `${name} ${n}`)
+      .join(', ');
   const progress = () => `<p class="progress">Проверено ${doneCount()} из ${state.result.schemes.length}</p>`;
 
-  Trace.work = { STATUS, of, load, change, render, fitNote, label, progress, doneCount };
+  Trace.work = { of, load, change, render, fitNote, label, describe, outcomes, progress, doneCount };
 })((globalThis.Trace ??= {}));
 
 // ===== src/ui/whatif-view.js =====
@@ -5519,8 +5663,8 @@ if (globalThis.Trace?.started) return;
     return picture ? `<img alt="Граф переводов" src="${picture}">` : '';
   };
   const workLine = (s) => {
-    const { status, note } = Trace.work.of(s);
-    return `Ход проверки: ${Trace.work.STATUS[status].toLowerCase()}.${note ? ` Заметка: ${esc(note)}` : ''}`;
+    const { note } = Trace.work.of(s);
+    return `Ход проверки: ${Trace.work.describe(s).replace(/^./, (c) => c.toLowerCase())}.${note ? ` Заметка: ${esc(note)}` : ''}`;
   };
 
   function printAccount(id) {
@@ -5572,7 +5716,8 @@ if (globalThis.Trace?.started) return;
         [
           ['Операции', counts(transactions)],
           ['Счета', counts(accounts)],
-          ['Найдено', `${countFound(schemes)}, проверено ${Trace.work.doneCount()} из ${schemes.length}`]
+          ['Найдено', `${countFound(schemes)}, проверено ${Trace.work.doneCount()} из ${schemes.length}`],
+          ...(Trace.work.outcomes() ? [['Выводы аналитика', Trace.work.outcomes()]] : [])
         ]
       )}
       ${q ? `<p>По разметке в файле найдено ${q.found.length} из ${q.found.length + q.missed.length} подозрительных операций, отмечено зря ${q.falseAlarm.length}.</p>` : ''}
@@ -5586,7 +5731,7 @@ if (globalThis.Trace?.started) return;
                   day(s.transactions[0].tx.time),
                   esc(s.title),
                   esc(s.summary),
-                  `${Trace.work.STATUS[Trace.work.of(s).status]}${Trace.work.of(s).note ? `. ${esc(Trace.work.of(s).note)}` : ''}`
+                  `${Trace.work.describe(s)}${Trace.work.of(s).note ? `. ${esc(Trace.work.of(s).note)}` : ''}`
                 ])
             )
           : '<p>Схем не найдено.</p>'
@@ -5846,6 +5991,7 @@ if (globalThis.Trace?.started) return;
     network: 'Переводы через посредников',
     piling: 'Много переводов подряд',
     stranger: 'Крупный перевод незнакомцу',
+    spread: 'Раздали разным людям',
     slow: 'Возможная схема'
   };
 
@@ -5872,8 +6018,8 @@ if (globalThis.Trace?.started) return;
   }
 
   Trace.renderMethod = function () {
-    // Сначала семь схем, которые есть и в учебных данных, потом две долгие, отдельный перевод и возможная схема.
-    const last = (key) => ['network', 'piling', 'stranger', 'slow'].indexOf(key);
+    // Сначала семь схем, которые есть и в учебных данных, потом две долгие, отдельный перевод и две со средним риском.
+    const last = (key) => ['network', 'piling', 'stranger', 'spread', 'slow'].indexOf(key);
     const schemes = Object.entries(Trace.config.schemes).sort(
       (a, b) => last(a[0]) - last(b[0]) || b[1].points - a[1].points
     );
@@ -5912,6 +6058,138 @@ if (globalThis.Trace?.started) return;
       <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Связи с кошельками</b></td>${cells(e.crypto)}</tr></tbody></table></div>
       <p class="muted">Проверено на тех же учебных месяцах. Теряются покупки с большой задержкой или комиссией.</p>`;
   };
+})((globalThis.Trace ??= {}));
+
+// ===== src/ui/tour.js =====
+// Короткий показ: шесть остановок по открытому файлу, от находки до решения человека. Ничего в файле не меняет.
+(function (Trace) {
+  const { state, $, link, bySize, narrow } = Trace.ui;
+  const { number, plural } = Trace.helpers;
+  let stops = [],
+    at = -1;
+
+  // Для примера берём самую крупную схему с высоким риском, лучше цепочку: по ней проще всего понять путь денег.
+  function example() {
+    const list = [...state.result.schemes]
+      .sort(bySize)
+      .filter((s) => s.transactions.some((h) => state.transactions.get(h.tx.id).level === 'high'));
+    return list.find((s) => s.type === 'chain') ?? list.find((s) => s.transactions.length > 1) ?? list[0];
+  }
+
+  function plan() {
+    const { transactions } = state.result,
+      high = transactions.filter((t) => t.level === 'high').length,
+      scheme = example();
+    const found = {
+      hash: '#overview',
+      spot: '#verdict',
+      title: 'Сначала главное',
+      text: high
+        ? `Из ${number.format(transactions.length)} ${plural(transactions.length, 'операции', 'операций', 'операций')} проверить стоит ${number.format(high)}. С них аналитик и начинает.`
+        : 'В этом файле операций с высоким риском нет.'
+    };
+    const honest = {
+      hash: '#method',
+      spot: '#method-check .table-wrap',
+      title: 'Где программа ошибается',
+      text: 'Точность проверена на данных с известными ответами. Здесь же показано, что она пропускает и что отмечает зря.'
+    };
+    if (!scheme) return [found, honest];
+    const page = link.scheme(scheme.id),
+      top = scheme.transactions.map((h) => state.transactions.get(h.tx.id)).sort((a, b) => b.score - a.score)[0];
+    return [
+      found,
+      {
+        hash: link.risk(top.id),
+        spot: '#risk-card .score',
+        title: 'Почему такая оценка',
+        text: `У операции ${top.id} оценка ${top.score}. Под ней причины словами и баллами: из чего она сложилась.`
+      },
+      {
+        hash: `${page}/play`,
+        spot: '#graph-box',
+        title: 'Куда ушли деньги',
+        text: 'Счета стоят по ходу денег, стрелка это перевод. Под графом каждый шаг: когда, сколько и кому.'
+      },
+      {
+        hash: page,
+        spot: '#what-if',
+        title: 'На чём держится подозрение',
+        text: 'Программа меняет один факт и считает заново. Так видно, что проверить первым.'
+      },
+      {
+        hash: page,
+        spot: '#case-work',
+        title: 'Решает человек',
+        text: 'Аналитик ведёт проверку, пишет заметку, выбирает вывод и сохраняет отчёт в PDF. Кнопки «заблокировать» здесь нет.'
+      },
+      honest
+    ].filter((s) => s.spot !== '#what-if' || Trace.whatIfView.forScheme(scheme));
+  }
+
+  const clear = () => document.querySelectorAll('.tour-spot').forEach((el) => el.classList.remove('tour-spot'));
+
+  // Место показа встаёт над панелью. Если оно выше экрана, видно его начало.
+  function place() {
+    const spot = document.querySelector(stops[at]?.spot);
+    clear();
+    if (!spot) return;
+    spot.classList.add('tour-spot');
+    if (!spot.closest('.sheet .card')) {
+      const box = spot.getBoundingClientRect(),
+        free = innerHeight - $('tour').offsetHeight - 48;
+      const top = box.height > free ? 24 : Math.max(24, (free - box.height) / 2);
+      scrollBy({ top: box.top - top, behavior: 'instant' });
+    }
+    $('tour-next').focus({ preventScroll: true });
+  }
+
+  function show(n, waiting = false) {
+    at = n;
+    const { hash, title, text } = stops[n];
+    $('tour').hidden = false;
+    document.body.classList.add('touring');
+    $('tour-place').textContent = `${n + 1} из ${stops.length}`;
+    $('tour-title').textContent = title;
+    $('tour-text').textContent = text;
+    $('tour-back').hidden = !n;
+    $('tour-next').textContent = n === stops.length - 1 ? 'Закончить' : 'Дальше';
+    if (waiting) return; // адрес уже меняется, место покажет arrived
+    if (location.hash === hash) {
+      if (narrow.matches) document.body.classList.remove('sheet');
+      place();
+    } else location.hash = hash;
+  }
+
+  function end() {
+    if (at < 0) return;
+    at = -1;
+    clear();
+    $('tour').hidden = true;
+    document.body.classList.remove('touring');
+  }
+  function move(step) {
+    if (at + step >= stops.length) end();
+    else show(Math.max(0, at + step));
+  }
+  function start(waiting) {
+    stops = plan();
+    show(0, waiting);
+  }
+
+  // Страница уже нарисована: app.js слушает адрес раньше, показ ждёт следующий кадр.
+  function arrived() {
+    if (at < 0) return;
+    // Когда путь начал проигрываться, адрес сам теряет «/play».
+    const { hash } = stops[at];
+    if ([hash, hash.replace(/\/play$/, '')].includes(location.hash)) requestAnimationFrame(place);
+    else end(); // человек сам перешёл на другую страницу
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') end();
+  });
+
+  Trace.tour = { start, move, end, arrived };
 })((globalThis.Trace ??= {}));
 
 // ===== src/ui/app.js =====
@@ -6229,6 +6507,13 @@ if (globalThis.Trace?.started) return;
   // Для карты месяца.
   Object.assign(Trace.ui, { openScheme: (id) => go(link.scheme(id)), openTransaction: (id) => go(link.risk(id)) });
 
+  // Без своего файла показ идёт на демо-данных. Если при этом сменился адрес, страница ещё не нарисована.
+  function startTour() {
+    const before = location.hash;
+    if (!state.result) openText(Trace.demoCsv, 'transactions.csv');
+    Trace.tour.start(location.hash !== before);
+  }
+
   // ---------- События ----------
   const actions = {
     'pick-file': () => $('file-input').click(),
@@ -6241,6 +6526,9 @@ if (globalThis.Trace?.started) return;
     'demo-crypto': () => openCrypto(Trace.demoCrypto, 'crypto-demo.csv'),
     'download-results': () => download('results.csv', Trace.resultsCsv(state.result.transactions)),
     'close-message': () => showMessage(''),
+    tour: startTour,
+    'tour-step': (b) => Trace.tour.move(Number(b.dataset.step)),
+    'tour-end': () => Trace.tour.end(),
     theme: (b) =>
       Trace.motion.reveal(b, () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')),
     'show-level': (b) => {
@@ -6329,6 +6617,16 @@ if (globalThis.Trace?.started) return;
       Trace.work.render(scheme);
       investigation.renderCases();
       document.querySelector(`[data-status="${button.dataset.status}"]`).focus();
+      return;
+    }
+    if (button?.dataset.outcome) {
+      const scheme = state.schemes.get(state.caseId),
+        { outcome } = button.dataset;
+      // Повторное нажатие снимает вывод.
+      Trace.work.change(scheme, { outcome: Trace.work.of(scheme).outcome === outcome ? '' : outcome });
+      Trace.work.render(scheme);
+      investigation.renderCases();
+      document.querySelector(`[data-outcome="${outcome}"]`).focus();
       return;
     }
     if (button?.dataset.depth) {
@@ -6421,7 +6719,10 @@ if (globalThis.Trace?.started) return;
     document.body.classList.remove('dropping');
     openFile(e.dataTransfer.files[0]);
   });
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => {
+    route();
+    Trace.tour.arrived();
+  });
 
   // ---------- Запуск ----------
   document.fonts?.load('500 14px "Golos Text Variable"', 'Аa');
@@ -6431,7 +6732,8 @@ if (globalThis.Trace?.started) return;
   if (saved) openText(saved.text, saved.name, true);
   if (saved && savedCrypto) openCrypto(savedCrypto.text, savedCrypto.name, true);
   route();
-  if (window.earlyDemo && !saved) openText(Trace.demoCsv, 'transactions.csv');
+  if (window.earlyDemo === 'tour') startTour();
+  else if (window.earlyDemo && !saved) openText(Trace.demoCsv, 'transactions.csv');
   Trace.graphView.loadLibrary();
 })((globalThis.Trace ??= {}));
 
