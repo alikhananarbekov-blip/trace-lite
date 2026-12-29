@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="dist/styles.css?v=61ff395f">
-  <script id="program" src="dist/app.js?v=cb745217" defer></script>
+  <link rel="stylesheet" href="dist/styles.css?v=488f1364">
+  <script id="program" src="dist/app.js?v=f47a0609" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
     addEventListener('click', (e) => { if (!window.Trace?.started) window.earlyDemo = e.target.closest?.('[data-action=demo], [data-action=tour]')?.dataset.action ?? window.earlyDemo; });
@@ -30,7 +30,7 @@
       <a href="#overview" data-tab="overview"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6" height="8" rx="1.5"/><rect x="11" y="3" width="6" height="4" rx="1.5"/><rect x="3" y="13" width="6" height="4" rx="1.5"/><rect x="11" y="9" width="6" height="8" rx="1.5"/></svg>Обзор</a>
       <a href="#risks" data-tab="risks"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 2.8 16h14.4zM10 8.5v3.5M10 14.2v.1"/></svg>Риски</a>
       <a href="#graph" data-tab="graph"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="2"/><circle cx="15" cy="4.5" r="2"/><circle cx="15" cy="15.5" r="2"/><path d="m6.3 9 6.9-3.6M6.3 11l6.9 3.6"/></svg>Граф</a>
-      <a href="#ai" data-tab="ai"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 14h-5l-3.5 3v-3H4a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 4 4zM6.5 7.5h7M6.5 10.5h4"/></svg><span>ИИ<span class="long">-<wbr>помощник</span></span></a>
+      <a href="#ai" data-tab="ai"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 14h-5l-3.5 3v-3H4a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 4 4zM6.5 7.5h7M6.5 10.5h4"/></svg><span><span class="long">Справка </span>ИИ</span></a>
       <a href="#data" data-tab="data"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M3 8h14M3 12h14M8.5 8v8.5"/></svg>Данные</a>
       <a href="#method" data-tab="method"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 1 1 2.8 1.9c-.5.2-.8.6-.8 1.1v.5M10 14v.1"/></svg>Как считаем</a>
     </nav>
@@ -89,7 +89,6 @@
 
     <section id="panel-risks" hidden>
       <h1 class="hidden">Риски</h1>
-      <figure class="scene feature" id="scene-pulse" hidden><canvas role="img" aria-label="Пульс месяца: всплески это операции с риском. Те же операции есть в таблице ниже."></canvas><figcaption></figcaption></figure>
       <div class="toolbar">
         <div class="switch" id="risk-kind" role="group" aria-label="Что показать">
           <button type="button" data-kind="transactions">Операции</button>
@@ -115,7 +114,6 @@
 
     <section id="panel-graph" hidden>
       <h1 class="hidden">Граф</h1>
-      <figure class="scene feature" id="scene-arcs" hidden><canvas role="img" aria-label="Дуги переводов между счетами всех схем. Те же схемы есть в списке ниже."></canvas><figcaption></figcaption></figure>
       <div class="graph-layout">
         <aside class="cases">
           <form id="account-form">
@@ -161,7 +159,7 @@
     </section>
 
     <section id="panel-ai" hidden>
-      <h1 class="hidden">ИИ-помощник</h1>
+      <h1 class="hidden">Справка ИИ</h1>
       <div class="ai-page">
         <aside class="box">
           <form id="ai-form"><input type="search" id="ai-search" placeholder="Номер счёта" aria-label="Найти счёт для справки от ИИ" autocomplete="off"></form>
@@ -169,7 +167,7 @@
         </aside>
         <div class="box" id="ai-main"></div>
         <section class="box feature">
-          <h2>Как работает помощник</h2>
+          <h2>Как работает справка</h2>
           <ul>
             <li><b>Запрос уходит только по кнопке</b>Пока вы не нажали, файл и расчёт остаются в браузере.</li>
             <li><b>Номера счетов скрыты</b>Вместо них ИИ видит метки. Городов и дат в запросе нет.</li>
@@ -182,7 +180,6 @@
 
     <section id="panel-data" hidden>
       <h1 class="hidden">Данные</h1>
-      <figure class="scene feature" id="scene-wave" hidden><canvas role="img" aria-label="Сколько денег прошло в каждую часть месяца. Те же операции есть в таблице ниже."></canvas><figcaption></figcaption></figure>
       <div class="box data-head">
         <dl class="stats" id="stats"></dl>
         <input type="search" id="data-search" placeholder="Номер, город или сумма" aria-label="Поиск по операциям">
@@ -207,7 +204,7 @@
       <h2>Связь с криптой</h2>
       <div id="method-crypto"></div>
       <h2>Справка от ИИ</h2>
-      <p>Кнопка «Объяснить счёт с ИИ» на вкладке «ИИ-помощник» и в справке по счёту просит модель Claude написать черновик. Запрос уходит только по нажатию, через сервер команды. В нём посчитанные признаки, где вместо счетов и операций стоят метки A1 и T1. Номеров, городов и дат там нет.</p>
+      <p>Кнопка «Объяснить счёт с ИИ» на вкладке «Справка ИИ» и в справке по счёту просит модель Claude написать черновик. Запрос уходит только по нажатию, через сервер команды. В нём посчитанные признаки, где вместо счетов и операций стоят метки A1 и T1. Номеров, городов и дат там нет.</p>
       <p>Программа проверяет ответ: факт без ссылки на операцию скрывается, а число, которого нет в расчёте, отмечается. На оценку риска ИИ не влияет.</p>
       <h2>Где программа ошибается</h2>
       <ul>

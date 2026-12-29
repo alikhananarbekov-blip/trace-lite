@@ -274,12 +274,7 @@ kbd + kbd { margin-left: 0; }
 .stats dd { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .problems { margin-bottom: 16px; padding: 16px 20px; border-radius: 16px; background: var(--paper); }
 
-/* Живые картинки над разделами */
-.scene { margin: 0 0 16px; padding: 12px 20px; border-radius: 24px; background: var(--paper); box-shadow: var(--shadow); }
-.scene canvas { display: block; width: 100%; height: 72px; touch-action: pan-y; }
-.scene figcaption { overflow: hidden; margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-
-/* ИИ-помощник */
+/* Справка ИИ */
 .ai-page { display: grid; grid-template-columns: 236px minmax(0, 1fr) 312px; gap: 16px; align-items: start; }
 .ai-page aside { position: sticky; top: 16px; padding: 12px; }
 #ai-list { max-height: calc(100vh - 116px); margin-top: 8px; overflow-y: auto; scrollbar-width: thin; } #ai-list p { padding: 8px; }
@@ -459,8 +454,6 @@ kbd + kbd { margin-left: 0; }
   #risk-table .c-mark { margin: -12px -8px -8px -16px; padding: 12px 8px 8px 16px; } .c-mark input { width: 22px; height: 22px; }
   .c-id span { display: inline; margin-left: 8px; }
   .c-sum { grid-row: 2; grid-column: 4; font-weight: 600; } .c-route { grid-row: 2; grid-column: 1 / 4; text-align: left !important; } .c-id { grid-column: 3 / -1; } .c-why { grid-column: 1 / -1; }
-  /* На телефоне граф важнее картинки: весь путь денег помещается на один экран. */
-  .scene { margin-bottom: 12px; padding: 8px 16px; border-radius: 20px; } .scene canvas { height: 52px; } #scene-arcs { display: none; }
   .toolbar .switch { width: 100%; } .toolbar .switch button { flex: 1; }
   .find { flex-basis: 100%; gap: 8px; } .find input, .find .button { padding-left: 12px; padding-right: 12px; } .find input { max-width: none; margin: 0; }
   .filters { flex-wrap: nowrap; max-width: calc(100% + 24px); margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }

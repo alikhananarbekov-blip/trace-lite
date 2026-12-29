@@ -34,7 +34,6 @@ const SCRIPTS = [
     'glyph',
     'route-map',
     'month-map',
-    'scenes',
     'overview',
     'graph-view',
     'ai-view',

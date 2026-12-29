@@ -277,7 +277,6 @@
       Trace.motion.countUp('#stats dd');
     }
     if (view === 'method') Trace.renderMethod();
-    Trace.scenes.refresh();
     Trace.motion.slideMenu();
   }
 
