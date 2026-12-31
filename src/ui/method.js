@@ -1,7 +1,7 @@
 // Вкладка «Как считаем»: правила из config.js, проверка точности и ограничения.
 (function (Trace) {
   const { state, $, esc, transactionLink } = Trace.ui;
-  const { number } = Trace.helpers;
+  const { number, money } = Trace.helpers;
   const NAMES = {
     chain: 'Цепочка посредников',
     scatter: 'Раздали и собрали',
@@ -10,6 +10,12 @@
     splitting: 'Дробление суммы',
     nightBurst: 'Ночная серия',
     cardJump: 'Карта в двух городах',
+    safeAccount: 'Перевод на «безопасный счёт»',
+    drain: 'Счёт опустошают',
+    probes: 'Пробные суммы, потом крупная',
+    relay: 'Счёт-транзит',
+    pyramid: 'Похоже на пирамиду',
+    pingPong: 'Туда и обратно',
     network: 'Переводы через посредников',
     piling: 'Много переводов подряд',
     stranger: 'Крупный перевод незнакомцу',
@@ -17,11 +23,41 @@
     slow: 'Возможная схема'
   };
 
-  // У двух схем есть второй случай, его описываем в той же строке.
+  // У части схем есть второй случай или исключение, их описываем в той же строке.
   const MORE = {
+    nightBurst: ' Если в файле ночью платят почти так же часто, как днём, риск только средний.',
+    stranger: ' Если таких переводов в файле больше 1%, риск только средний.',
     splitting: ' Второй случай: за сутки одним и тем же людям уходит шесть и больше похожих сумм.',
-    collector: ' Хватит и трёх человек, если деньги ушли за сутки, а других поступлений на счёт почти не было.'
+    collector: ' Хватит и трёх человек, если деньги ушли за сутки, а других поступлений на счёт почти не было.',
+    slow: ' Если через все счета прошло от 500 000 ₸ почти без потерь, риск высокий.'
   };
+
+  // Результаты опытов. Числа первых двух повторяет npm run stability, их сверяют тесты.
+  const SHIFTED = `<p>Мы по очереди сдвинули каждый из 214 порогов на 20% в обе стороны. Список из 102 операций демо-файла не изменился в 421 проверке из 428.</p>
+    <p class="muted">Из остальных семи пять касаются дробления: оно зависит от круглых сумм, чуть ниже которых идут переводы.</p>`;
+
+  const CAREFUL = `<h3>Что показала наша проверка</h3><p>Мы изменили пять цепочек демо-файла, в них 22 операции: замедлили переводы или увеличили долю, которую оставляет себе посредник. В таблице видно, какой риск они получают.</p>
+    <div class="table-wrap"><table class="compare"><thead><tr><th>Что делает мошенник</th><th class="num">Высокий</th><th class="num">Средний</th><th class="num">Низкий</th></tr></thead><tbody>
+      <tr><td>Как в файле</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
+      <tr><td>Ждёт на каждом счёте почти 6 часов</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
+      <tr><td>Ждёт 7 часов</td><td class="num">0</td><td class="num">22</td><td class="num">0</td></tr>
+      <tr><td>Ждёт 6 дней</td><td class="num">0</td><td class="num">22</td><td class="num">0</td></tr>
+      <tr><td>Оставляет на каждом шаге 25%</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
+      <tr><td>Оставляет 35%</td><td class="num">0</td><td class="num">21</td><td class="num">1</td></tr>
+      <tr><td>Оставляет половину</td><td class="num">0</td><td class="num">15</td><td class="num">7</td></tr></tbody></table></div>
+    <p class="muted">Высокий риск можно обойти, если ждать дольше шести часов или оставлять больше 30%. Но почти все операции тогда получают средний риск и остаются в списке: суммы слишком велики для этих счетов.</p>`;
+
+  const FOREIGN = `<p>Свои данные слишком удобны для своих правил. Поэтому мы взяли открытый искусственный набор Aletheon, 397 624 операции. На 10 случаях отмывания настраивали долгие схемы, остальные 15 оставили для проверки.</p>
+    <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">До долгих схем</th><th class="num">Сейчас</th></tr></thead><tbody>
+      <tr><td><b>Найдено в 15 новых случаях</b></td><td class="num">14 из 785</td><td class="num">438 из 785</td></tr>
+      <tr><td>Верных среди всех отмеченных</td><td class="num">2,3%</td><td class="num">61,2%</td></tr></tbody></table></div>
+    <p class="muted">Схемы через заграничные платежи программа не видит: из 152 таких операций нашлась одна, потому что в файле нет страны и назначения платежа.</p>
+    <p>Второй чужой набор: миллион вымышленных операций и 2075 счетов-посредников. По одной половине мы добавили два случая: много похожих сумм за сутки и быстрый сбор от трёх человек. Другую половину оставили для проверки.</p>
+    <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">Было</th><th class="num">Сейчас</th></tr></thead><tbody>
+      <tr><td><b>Найдено посредников</b></td><td class="num">354 из 877</td><td class="num">641 из 877</td></tr>
+      <tr><td>Верных среди всех отмеченных</td><td class="num">91,2%</td><td class="num">97,7%</td></tr></tbody></table></div>
+    <p class="muted">Из 236 пропущенных 210 связаны только общим телефоном, а таких данных в файле нет. Крупные переводы незнакомцам здесь не считали: на этом наборе они почти всегда ложная тревога.</p>
+    <p>Третий чужой набор: 195 422 платежа между фирмами разных стран. Ложных тревог там стало 1456 вместо 38 688, но находят правила только 1,3% подозрительных операций. Для платежей между фирмами нужны другие правила.</p>`;
 
   const share = (v) => (v === null ? 'нет данных' : `${number.format(v)}%`);
   const HEAD =
@@ -54,8 +90,8 @@
           a.unknown ? `Номеров, которых нет в открытом файле: ${number.format(a.unknown)}.` : ''
         ].filter(Boolean)
       : [];
-    $('method-answers').innerHTML = `<p>Есть файл с правильными ответами? Откройте его, и программа сразу покажет свои пропуски и ложные тревоги. Нужны номер операции и метка: 1 подозрительная, 0 обычная. Подойдёт и простой список подозрительных номеров.</p>
-      <p><button type="button" class="button" data-action="pick-answers">Сверить с файлом ответов</button></p>
+    $('method-answers').innerHTML = `<div class="row"><button type="button" class="button" data-action="new-month">Проверить на новом учебном месяце</button><button type="button" class="button" data-action="pick-answers">Сверить с файлом ответов</button></div>
+      <p class="muted">Первая кнопка создаёт случайный месяц с ответами и открывает его вместо текущего файла. Вторая сверяет открытый файл с вашими ответами: нужны номер операции и метка, 1 подозрительная, 0 обычная. Подойдёт и простой список подозрительных номеров.</p>
       <div aria-live="polite">${a?.error ? `<p><b>${esc(a.name)}:</b> ${esc(a.error)}</p>` : ''}${a?.quality ? `${ownFile(a.quality, `По ответам из файла ${esc(a.name)}`)}${notes.length ? `<p class="muted">${notes.join(' ')}</p>` : ''}` : ''}</div>`;
   }
 
@@ -78,9 +114,95 @@
     return `<span class="muted">Найдено в этом файле: ${number.format(list.length)}.</span> ${transactionLink(best)}`;
   }
 
+  // Раздел, который раскрывается по нажатию. По адресу #method/id он открывается сразу.
+  const fold = (title, html, id) =>
+    `<details${id ? ` id="method/${id}"` : ''}><summary>${title}</summary>${html}</details>`;
+
+  // Пороги в тенге подстраиваются под файл с мелкими переводами: см. fit в config.js.
+  function scaleNote() {
+    const { scale } = state.result,
+      { usual } = Trace.config.fit;
+    return scale < 1
+      ? `<p><b>Обычная сумма в этом файле ${money(usual * scale)}, поэтому наименьшие суммы в правилах уменьшены в ${number.format(Math.round(10 / scale) / 10)} раза.</b> Они рассчитаны на файлы, где обычная сумма от ${money(usual)}.</p>`
+      : '';
+  }
+
+  // Баллы выбрали мы, поэтому рядом с каждым написано почему. Проверка баллов: npm run stability.
+  function renderPoints() {
+    const { signals: s, calming, levels } = Trace.config,
+      minutes = (ms) => ms / 60000,
+      [often, more, most] = [...s.amount.steps].reverse();
+    const rows = [
+      [
+        'Крупная сумма',
+        `${often[1]}, ${more[1]}, ${most[1]}`,
+        `Больше обычной в ${often[0]}, ${more[0]} или ${most[0]} раз. Самый заметный признак, но крупные покупки бывают у всех`
+      ],
+      [
+        'Деньги сразу ушли дальше',
+        s.transit.points,
+        'Так делают посредники, но люди переводят деньги и между своими счетами'
+      ],
+      [
+        'Незнакомый счёт',
+        s.bigStranger.points,
+        `От ${number.format(s.bigStranger.minAmount)} ₸ и в ${s.bigStranger.times} раз больше обычной. Вместе с крупной суммой даёт средний риск: этого хватает, чтобы позвонить владельцу`
+      ],
+      [
+        'Серия переводов',
+        s.dayBurst.points,
+        `От ${s.dayBurst.minCount} за ${minutes(s.dayBurst.window)} минут. Бывает и при честных выплатах`
+      ],
+      [
+        'Новый счёт',
+        s.youngAccount.points,
+        `Моложе ${s.youngAccount.days} дней, а сумма от ${number.format(s.youngAccount.minAmount)} ₸. Сам по себе новый счёт баллов не даёт`
+      ],
+      ['Ночь', s.night.points, `До ${s.night.untilHour} утра. Ночью переводят многие, поэтому баллов мало`],
+      ['Новый получатель', s.newReceiver.points, 'Самый слабый признак: новые получатели бывают у всех'],
+      [
+        'Похоже на зарплату',
+        `−${Math.abs(calming.payroll.points)}`,
+        'Много выплат в рабочее время со старого счёта. Этот признак снижает оценку'
+      ]
+    ];
+    const share = `${Math.round(s.addToScheme * 100)}%`;
+    $('method-points').innerHTML =
+      `${scaleNote()}<p>Баллы выбрали мы. Чем труднее найти картине честное объяснение, тем их больше. Цепочка посредников получает ${Trace.config.schemes.chain.points}: обычному платежу такой путь не нужен. Крупный перевод незнакомцу получает ${Trace.config.schemes.stranger.points}, потому что это может быть и покупка с рук.</p>
+      <p>Высокий риск начинается с ${levels.high}. Одиночные признаки вместе дают не больше ${s.cap}, поэтому сами до него не доходят. Если операция входит в схему, к её баллам добавляется ${share} от одиночных признаков: так самые странные операции оказываются выше в списке.</p>
+      <p>Мы проверили, не подогнаны ли баллы: дали всем схемам по 70 и меняли долю от 0 до 100%. Каждый раз высокий риск получали те же 102 операции демо-файла. Список изменится, только если дать схеме меньше 70.</p>
+      <div class="folds">${fold(
+        'Баллы одиночных признаков',
+        `<div class="table-wrap"><table class="scheme-table"><thead><tr><th>Признак</th><th>Почему столько</th><th class="num">Баллы</th></tr></thead><tbody>${rows
+          .map(([name, points, why]) => `<tr><td class="nowrap"><b>${name}</b></td><td>${why}.</td><td class="num">${points}</td></tr>`)
+          .join('')}</tbody></table></div>`
+      )}${fold(
+        `Почему доля ${share}`,
+        `<div class="table-wrap"><table class="compare"><thead><tr><th>Доля одиночных признаков</th><th class="num">Высокий риск</th><th class="num">Оценок ровно 100</th></tr></thead><tbody>
+        <tr><td>0%</td><td class="num">102</td><td class="num">0</td></tr>
+        <tr><td>20%</td><td class="num">102</td><td class="num">0</td></tr>
+        <tr><td><b>30%, как сейчас</b></td><td class="num">102</td><td class="num">2</td></tr>
+        <tr><td>40%</td><td class="num">102</td><td class="num">25</td></tr>
+        <tr><td>100%</td><td class="num">102</td><td class="num">58</td></tr></tbody></table></div>
+      <p class="muted">При 40% и больше много операций получают ровно 100, и непонятно, какую проверять первой. Поэтому оставили 30%.</p>`
+      )}</div>`;
+  }
+
+  const schemeBars = (schemes) =>
+    `<ul class="bars">${Object.entries(schemes)
+      .sort((a, b) => b[1].recall - a[1].recall)
+      .map(
+        ([key, s]) =>
+          `<li><span>${NAMES[key]}</span><i><em style="width:${s.recall}%"></em></i><b>${number.format(s.recall)}%</b></li>`
+      )
+      .join('')}</ul>
+    <p class="muted">Крупные переводы незнакомцам дают почти все ложные тревоги, потому что честная покупка с рук выглядит так же.</p>`;
+
   Trace.renderMethod = function () {
-    // Сначала семь схем, которые есть и в учебных данных, потом две долгие, отдельный перевод и две со средним риском.
-    const last = (key) => ['network', 'piling', 'stranger', 'spread', 'slow'].indexOf(key);
+    // Сначала семь схем, которые есть и в учебных данных, потом шесть схем про обман владельца и транзит,
+    // две долгие, отдельный перевод и две со средним риском.
+    const LATER = 'safeAccount drain probes relay pyramid pingPong network piling stranger spread slow'.split(' '),
+      last = (key) => LATER.indexOf(key);
     const schemes = Object.entries(Trace.config.schemes).sort(
       (a, b) => last(a[0]) - last(b[0]) || b[1].points - a[1].points
     );
@@ -90,7 +212,9 @@
           `<tr><td class="nowrap"><b>${NAMES[key]}</b>${Trace.ownSigns.includes(key) ? '<br><span class="muted">Наш признак</span>' : ''}</td><td>${esc(Trace.advice[key].about + (MORE[key] ?? ''))}<br>${inFile(key)}</td><td class="num">${s.points}</td></tr>`
       )
       .join('');
-    const e = Trace.evaluation;
+    renderPoints();
+    const e = Trace.evaluation,
+      big = e.schemes.stranger;
     renderAnswers();
     $('method-check').innerHTML = `${ownFile(state.quality, `По разметке в файле ${esc(state.fileName)}`)}<h3>На учебных данных</h3>
       <p>Мы создали ${e.months} учебных месяцев, ${number.format(e.operations)} операций, где заранее известно, что подозрительно. Среди них есть зарплаты, сборы на подарок, крупные покупки, помощь родственникам и поездки.</p>
@@ -100,44 +224,17 @@
         <tr><td>Только модель</td>${cells(e.model)}</tr>
         <tr><td>Самые крупные переводы</td>${cells(e.largest)}</tr></tbody></table></div>
       <p class="muted">Последняя строка показывает способ без программы: проверить столько же операций, но выбрать самые крупные.</p>
-      <p>Маленькую нейросеть мы обучили сами на 80 других учебных месяцах. Она работает прямо в браузере и не знает наших правил. Из ${number.format(e.rules.missed)} операций, которые пропустили правила, она заметила ${number.format(e.net.foundMissed)}.</p>
-      <p class="muted">На оценку нейросеть не влияет: она не объясняет свой ответ, а училась на данных, которые создала та же программа. На настоящих переводах её результат будет хуже.</p>
-      <p><button type="button" class="button" data-action="new-month">Проверить на новом учебном месяце</button></p>
-      <p class="muted">Кнопка создаёт случайный месяц с ответами и открывает его вместо текущего файла. Сайт покажет, что нашёл, что пропустил и что отметил зря.</p>
-      <h3>Сколько операций каждой схемы находят правила</h3>
-      <ul class="bars">${Object.entries(e.schemes)
-        .sort((a, b) => b[1].recall - a[1].recall)
-        .map(
-          ([key, s]) =>
-            `<li><span>${NAMES[key]}</span><i><em style="width:${s.recall}%"></em></i><b>${number.format(s.recall)}%</b></li>`
-        )
-        .join('')}</ul>
-      <p class="muted">Учебные данные создали мы сами, поэтому на настоящих результат будет другим. Хуже всего находятся крупные переводы незнакомцам: если сумма больше обычной не в десять раз, а меньше, программа её пропускает. Они же дают почти все ложные тревоги, потому что честная покупка с рук выглядит так же.</p>
-      <h3>Если сдвинуть пороги</h3>
-      <p>Мы по очереди сдвинули каждый из 125 порогов на 20% в обе стороны. Список из 102 операций демо-файла не изменился в 245 проверках из 250.</p>
-      <p class="muted">Остальные 5 касаются дробления: оно зависит от круглых сумм, чуть ниже которых идут переводы.</p>
-      <h3 id="method/careful">Если мошенник осторожнее</h3>
-      <p>Мы изменили пять цепочек демо-файла, в них 22 операции: замедлили переводы или увеличили долю, которую оставляет себе посредник. В таблице видно, какой риск они получают.</p>
-      <div class="table-wrap"><table class="compare"><thead><tr><th>Что делает мошенник</th><th class="num">Высокий</th><th class="num">Средний</th><th class="num">Низкий</th></tr></thead><tbody>
-        <tr><td>Как в файле</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
-        <tr><td>Ждёт на каждом счёте почти 2 часа</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
-        <tr><td>Ждёт 3 часа</td><td class="num">5</td><td class="num">17</td><td class="num">0</td></tr>
-        <tr><td>Ждёт 6 дней</td><td class="num">5</td><td class="num">17</td><td class="num">0</td></tr>
-        <tr><td>Оставляет на каждом шаге 25%</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
-        <tr><td>Оставляет 35%</td><td class="num">5</td><td class="num">16</td><td class="num">1</td></tr>
-        <tr><td>Оставляет половину</td><td class="num">5</td><td class="num">10</td><td class="num">7</td></tr></tbody></table></div>
-      <p class="muted">Высокий риск можно обойти, если ждать дольше двух часов или оставлять больше 30%. Но первый перевод каждой цепочки остаётся с высоким риском, а большинство остальных получает средний: суммы слишком велики для этих счетов.</p>
-      <h3>На чужих данных</h3>
-      <p>Свои данные слишком удобны для своих правил. Поэтому мы взяли открытый искусственный набор Aletheon, 397 624 операции. На 10 случаях отмывания настраивали долгие схемы, остальные 15 оставили для проверки.</p>
-      <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">До долгих схем</th><th class="num">Сейчас</th></tr></thead><tbody>
-        <tr><td><b>Найдено в 15 новых случаях</b></td><td class="num">14 из 785</td><td class="num">457 из 785</td></tr>
-        <tr><td>Верных среди всех отмеченных</td><td class="num">2,3%</td><td class="num">61,8%</td></tr></tbody></table></div>
-      <p class="muted">Схемы через заграничные платежи программа не видит: из 152 таких операций нашлась одна, потому что в файле нет страны и назначения платежа.</p>
-      <p>Второй чужой набор: миллион вымышленных операций и 2075 счетов-посредников. По одной половине мы добавили два случая: много похожих сумм за сутки и быстрый сбор от трёх человек. Другую половину оставили для проверки.</p>
-      <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">Было</th><th class="num">Сейчас</th></tr></thead><tbody>
-        <tr><td><b>Найдено посредников</b></td><td class="num">354 из 877</td><td class="num">641 из 877</td></tr>
-        <tr><td>Верных среди всех отмеченных</td><td class="num">91,2%</td><td class="num">98,5%</td></tr></tbody></table></div>
-      <p class="muted">Из 236 пропущенных 210 связаны только общим телефоном, а таких данных в файле нет. Крупные переводы незнакомцам здесь не считали: на этом наборе они почти всегда ложная тревога.</p>`;
+      <p>Хуже всего находятся крупные переводы незнакомцам. Из ${big.total} таких высокий риск получили ${big.found}, ещё ${big.medium} средний, а ${big.total - big.found - big.medium} программа пропустила.</p>
+      <p>Учебные данные создали мы сами, поэтому на настоящих результат будет другим. На чужом наборе верных отметок меньше, 61,2%. <a href="#method/foreign">Посмотреть чужие данные</a></p>`;
+    $('method-net').innerHTML = `<p>Маленькую нейросеть мы обучили сами на 80 других учебных месяцах. Она работает прямо в браузере и не знает наших правил. Из ${number.format(e.rules.missed)} операций, которые пропустили правила, она заметила ${number.format(e.net.foundMissed)}.</p>
+      <p class="muted">На оценку нейросеть не влияет: она не объясняет свой ответ, а училась на данных, которые создала та же программа. На настоящих переводах её результат будет хуже.</p>`;
+    $('method-more').innerHTML = [
+      fold('Сколько операций каждой схемы находят правила', schemeBars(e.schemes)),
+      fold('Если сдвинуть пороги', SHIFTED),
+      fold('Если мошенник осторожнее', Trace.carefulView.html() + CAREFUL, 'careful'),
+      fold('На чужих данных', FOREIGN, 'foreign')
+    ].join('');
+    Trace.carefulView.start();
     $('method-case').innerHTML = `<ul class="case-check">${Trace.caseCheck(state.result)
       .map(
         (x) =>

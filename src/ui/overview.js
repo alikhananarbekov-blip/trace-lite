@@ -107,7 +107,7 @@
     $('verdict-quality').hidden = !q;
     if (q) {
       $('verdict-quality').innerHTML =
-        `По разметке в файле: найдено ${q.found.length} из ${q.found.length + q.missed.length} подозрительных, отмечено зря ${q.falseAlarm.length}. <a href="#method">Подробнее</a>`;
+        `По разметке в файле: найдено ${q.found.length} из ${q.found.length + q.missed.length} подозрительных, отмечено зря ${q.falseAlarm.length}. <a href="#method/check">Подробнее</a>`;
     }
     const [main, ...rest] = firstCases(schemes);
     $('board-cards').innerHTML =

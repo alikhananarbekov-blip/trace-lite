@@ -35,13 +35,13 @@
     renderList();
     const account = state.accounts.get(state.aiAccount),
       brief = Trace.briefing(state.result, account.id);
-    $('ai-main').innerHTML = `<header><h2>Счёт ${esc(account.id)}</h2><a class="button" href="${esc(link.account(account.id))}">Показать на графе</a></header>
+    $('ai-main').innerHTML = `<header><h2><span>Счёт</span> ${esc(account.id)}</h2><a class="button" href="${esc(link.account(account.id))}">Показать на графе</a></header>
       ${scoreLine(account)}
       <p>${brief.flow}</p>
       ${
         !brief.facts.length
           ? '<p class="muted">Заметных признаков риска у этого счёта нет, поэтому ИИ нечего объяснять. Выберите другой счёт.</p>'
-          : `${Trace.aiView.html(account.id)}${Trace.aiView.previewHtml(account.id)}
+          : `${brief.weak ? '<p class="muted">Оценка маленькая, поэтому справка от ИИ не нужна.</p>' : Trace.aiView.html(account.id) + Trace.aiView.previewHtml(account.id)}
             <h3>Что уже нашли правила</h3><ul class="facts">${Trace.investigation.factsHtml(brief)}</ul>`
       }`;
     const box = $('ai-list'),

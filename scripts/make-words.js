@@ -10,7 +10,8 @@ const read = (file) =>
 const sources = [
   read('src/ai/explain.js').split('const SYSTEM')[0],
   read('src/risk/helpers.js'),
-  ...Object.values(Trace.advice).map((a) => a.about),
+  ...Object.values(Trace.advice).map((a) => a.ai?.about ?? a.about),
+  ...Object.values(Trace.advice).map((a) => a.ai?.title ?? ''),
   ...[...read('src/risk/schemes.js').matchAll(/title: '([^']+)'/g)].map((m) => m[1])
 ];
 const words = [

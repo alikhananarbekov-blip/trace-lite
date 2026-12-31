@@ -13,7 +13,8 @@
     exact,
     patterns;
 
-  const firstLow = (s) => (/^[A-ZА-ЯЁ]{2}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)),
+  // Номера вроде P1103 и сокращения вроде CSV остаются с большой буквы.
+  const firstLow = (s) => (/^(?:[A-Z]|[А-ЯЁ]{2}|[А-ЯЁ]\d)/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)),
     firstUp = (s) => s.charAt(0).toUpperCase() + s.slice(1),
     likeSource = (source, s) => (/^[А-ЯЁ]/.test(source) ? firstUp(s) : /^[а-яё]/.test(source) ? firstLow(s) : s);
 
@@ -38,13 +39,19 @@
     const key = firstLow(text),
       ready = exact.get(key.replace(/\s/g, ' '));
     if (ready !== undefined) return likeSource(text, ready);
-    const end = text.match(/^(.+)([.:,])$/),
+    const end = !/\sдн\.$/.test(text) && text.match(/^(.+)([.:,])$/),
       short = end && phrase(end[1]);
     if (short) return short + end[2];
+    // Причина с номером операции впереди: «T000755: сумма в 12 раз выше…».
+    const named = text.match(/^([^\sа-яё]*\d[^\sа-яё]*:\s)(.+)$/i),
+      reason = named && phrase(named[2]);
+    if (reason) return named[1] + reason;
     for (const [regex, kk] of patterns) {
       const found = key.match(regex);
       if (found) {
         const parts = found.slice(1).map((part) => phrase(part) ?? part);
+        // Внутри остались русские слова: образец не подошёл, смешивать языки не будем.
+        if (parts.some((part, i) => part === found[i + 1] && /(?:^|\s)(?!мин|млн)[а-яё]{3,}/.test(part))) continue;
         return likeSource(text, kk.replace(/\{(\d)\}/g, (_, i) => parts[i]));
       }
     }
@@ -143,6 +150,7 @@
       });
     } else each(document.body, backText, backAttributes);
     slide();
+    Trace.graphView.speak();
     try {
       localStorage.setItem('trace-language', current);
     } catch {
@@ -179,5 +187,8 @@
     back.forEach((a) => a.cancel());
   }
 
-  Trace.language = { start, set, translate, toggle };
+  // Перевод для надписей, которых нет в странице: на графе они нарисованы.
+  const say = (text) => (current === 'kk' ? translate(text) : text);
+
+  Trace.language = { start, set, say, translate, toggle };
 })((globalThis.Trace ??= {}));

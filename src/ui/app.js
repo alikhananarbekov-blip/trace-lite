@@ -279,7 +279,10 @@
     }
     if (view === 'method') {
       Trace.renderMethod();
-      if (a) document.getElementById(`method/${a}`)?.scrollIntoView({ block: 'start' });
+      const place = a && document.getElementById(`method/${a}`);
+      if (place?.matches('details')) place.open = true;
+      if (place) place.scrollIntoView({ block: 'start' });
+      else if (!changed) scrollTo({ top: 0 });
     }
     Trace.motion.slideMenu();
   }
@@ -397,6 +400,9 @@
   };
 
   document.addEventListener('click', (event) => {
+    // Раздел, который уже стоит в адресе, событие hashchange не вызовет, поэтому открываем его сами.
+    const same = event.target.closest('a[href^="#method/"]');
+    if (same?.getAttribute('href') === location.hash) route();
     const button = event.target.closest('button');
     if (button?.dataset.action) {
       actions[button.dataset.action](button);

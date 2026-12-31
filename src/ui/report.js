@@ -65,7 +65,7 @@
       crypto = Trace.cryptoView.accountLinks(id);
     print(`<h1>Счёт ${esc(id)}</h1><p><b>Оценка ${b.account.score} из 100, ${LEVELS[b.account.level]}.</b> ${b.flow}${b.note ? ` ${esc(b.note.text)}` : ''}</p>
       <p>Файл: ${esc(state.fileName)}. ${NOTE}</p>
-      ${b.facts.length ? `<h2>Что произошло</h2>${list(b.facts.map((f) => `<b>${esc(f.title)}.</b> ${esc(cap(f.text))}. Операции: ${f.transactions.map(esc).join(', ')}.`))}` : ''}
+      ${b.facts.length ? `<h2>Что произошло</h2>${list(b.facts.map((f) => `<b>${esc(f.title)}.</b> ${esc(cap(f.text).replace(/\.$/, ''))}. Операции: ${f.transactions.map(esc).join(', ')}.`))}` : ''}
       ${crypto.length ? `<h2>Возможная связь с криптой</h2>${list(crypto.map((l) => esc(Trace.cryptoView.describe(l, true))))}<p>Совпали сумма и время, это предположение. На оценку риска оно не влияет.</p>` : ''}
       ${b.checks.length ? `<h2>Что проверить</h2>${list(b.checks.map(esc))}` : ''}
       ${b.honest.length ? `<p>Возможное честное объяснение: ${b.honest.map(esc).join('; ')}.</p>` : ''}

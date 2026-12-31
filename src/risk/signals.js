@@ -16,7 +16,11 @@
       pay = config.calming.payroll;
     const allAmounts = transactions.map((t) => t.amount).sort((a, b) => a - b);
     const common = allAmounts[allAmounts.length >> 1]; // обычная сумма по всему файлу
-    const result = new Map();
+    const result = new Map(),
+      payers = new Map();
+    const payersOf = (id) =>
+      payers.get(id) ?? payers.set(id, new Set(index.received(id).map((t) => t.from)).size).get(id);
+    const met = (a, b, time) => index.sent(a).some((t) => t.to === b && t.time < time);
 
     for (const acc of index.senders) {
       const sent = index.sent(acc),
@@ -83,6 +87,22 @@
           !knownReceivers.has(tx.to)
         )
           add(c.newReceiver.points, 'новый получатель', 'newReceiver');
+        const big = c.bigStranger;
+        if (
+          hasHistory &&
+          !inBurst &&
+          tx.channel !== 'card' &&
+          tx.amount >= big.minAmount &&
+          times >= big.times &&
+          payersOf(tx.to) < big.popular &&
+          !met(acc, tx.to, tx.time) &&
+          !met(tx.to, acc, tx.time)
+        )
+          add(
+            big.points,
+            `крупная сумма ушла на незнакомый счёт, которому всего ${plural(payersOf(tx.to), 'платил', 'платили', 'платили')} ${payersOf(tx.to)} ${plural(payersOf(tx.to), 'счёт', 'счёта', 'счетов')}`,
+            'bigStranger'
+          );
         if (tx.age !== null && tx.age < c.youngAccount.days && tx.amount >= c.youngAccount.minAmount) {
           add(c.youngAccount.points, `счёту всего ${tx.age} дн., а сумма крупная`, 'youngAccount');
         }

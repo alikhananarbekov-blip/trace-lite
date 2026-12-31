@@ -8,10 +8,14 @@
   function columnsOf(scheme, list) {
     if (scheme.type === 'loop' || scheme.type === 'chain')
       return [...new Set(list.flatMap((t) => [t.from, t.to]))].map((id) => [id]);
+    if (scheme.type === 'pingPong') return scheme.accounts.map((a) => [a.id]);
     const column = new Map();
+    // В транзите и пирамиде деньги возвращаются к тем же счетам, поэтому счёт остаётся в первом своём столбце.
+    const first = scheme.fresh || ['relay', 'pyramid', 'safeAccount', 'drain', 'nightBurst'].includes(scheme.type);
     for (const t of list) {
       if (!column.has(t.from)) column.set(t.from, 0);
-      column.set(t.to, Math.max(column.get(t.to) ?? 0, column.get(t.from) + 1));
+      if (!first) column.set(t.to, Math.max(column.get(t.to) ?? 0, column.get(t.from) + 1));
+      else if (!column.has(t.to)) column.set(t.to, column.get(t.from) + 1);
     }
     const columns = [];
     for (const [id, c] of column) (columns[c] ??= []).push(id);

@@ -13,6 +13,74 @@ const row = (time, from, to, amount, channel = 'mobile', city = 'Актобе', 
   `X${++n},2026-01-10 ${time},${from},${to},${amount},${channel},${city},${age}`;
 const run = (...rows) => Trace.analyze(Trace.parseCsv([HEAD, ...rows].join('\n')).transactions);
 const types = (r) => r.schemes.map((s) => s.type);
+// Операция с датой: день месяца, час, минута. Для историй, которые тянутся несколько дней.
+const op = (d, h, m, from, to, amount, more) => ({
+  id: `N${++n}`,
+  time: Date.UTC(2026, 10, 1 + d, h, m),
+  timestamp: '',
+  from,
+  to,
+  amount,
+  channel: 'mobile',
+  city: 'Астана',
+  age: 400,
+  ...more
+});
+const many = (count, make) => Array.from({ length: count }, (_, i) => make(i));
+const past = (id) => many(4, (i) => op(1 + i, 12, 0, id, `${id}S${i}`, 6000 + i * 500));
+// Истории про обман владельца, транзит и пирамиду: их находят тесты правил, перевода и справки от ИИ.
+const STORIES = {
+  safeAccount: () => [
+    ...past('V1'),
+    op(9, 15, 0, 'V1', 'B1', 400000),
+    op(9, 15, 50, 'V1', 'B1', 350000),
+    op(9, 17, 0, 'B1', 'C1', 700000)
+  ],
+  drain: () => [...past('D1'), ...many(3, (i) => op(9, 2, i * 9, 'D1', `R${i}`, 90000 + i * 7000))],
+  drainAway: () => [
+    ...past('D1'),
+    ...many(3, (i) => op(9, 13, i * 9, 'D1', `R${i}`, 90000 + i * 7000, { city: 'Алматы' })),
+    ...many(3, (i) => op(9, 14, i * 9, `R${i}`, `E${i}`, 88000 + i * 6000))
+  ],
+  drainClash: () => [
+    ...past('D1'),
+    op(9, 12, 0, 'D1', 'M1', 3000, { channel: 'card' }),
+    op(9, 12, 20, 'D1', 'R1', 90000, { city: 'Алматы' }),
+    op(9, 12, 29, 'D1', 'R2', 70000, { city: 'Алматы' })
+  ],
+  drainWoke: () => [
+    ...past('X1'),
+    ...past('X2'),
+    op(20, 10, 0, 'P1', 'D1', 400000),
+    op(20, 10, 20, 'P2', 'D1', 420000),
+    ...many(4, (i) => op(20, 11, i * 9, 'D1', `R${i}`, 170000 + i * 15000))
+  ],
+  probes: () => [
+    ...past('K1'),
+    ...many(3, (i) => op(9, 13, i * 4, 'K1', 'M1', 200 + i * 150)),
+    op(9, 13, 25, 'K1', 'M2', 240000)
+  ],
+  relay: () =>
+    many(4, (i) => [
+      op(5 + i * 2, 10, 0, `P${i}`, 'T1', 150000 + i * 21000),
+      op(5 + i * 2, 12, 0, 'T1', `E${i % 2}`, 145000 + i * 20000)
+    ]).flat(),
+  pyramid: () => [
+    ...many(8, (i) => op(3 + i, 10, 0, `P${i}`, 'Y1', 100000 + i * 30000)),
+    ...many(4, (i) => op(12 + i, 11, 0, 'Y1', `P${i}`, 15000 + i * 500)),
+    op(17, 12, 0, 'Y1', 'E1', 900000)
+  ],
+  pingPong: () => many(7, (i) => op(9, 10 + i, 0, i % 2 ? 'B1' : 'A1', i % 2 ? 'A1' : 'B1', 150000 + i * 900)),
+  fresh: () => [
+    ...many(9, (i) => op(3 + (i >> 1), 10 + (i % 2) * 4, 0, `P${i}`, 'F1', 60000 + i * 17000)),
+    ...many(3, (i) => op(4 + i * 2, 18, 0, 'F1', 'E1', [230000, 380000, 480000][i], { age: 9 + i * 2 }))
+  ],
+  exact: () => [
+    op(5, 10, 0, 'A1', 'B1', 900000),
+    op(7, 11, 30, 'B1', 'C1', 895000),
+    op(9, 13, 0, 'C1', 'D1', 889000)
+  ]
+};
 const demo = Trace.analyze(Trace.parseCsv(file('data/transactions.csv')).transactions);
 
 test('демо-файл: 1000 операций, 205 счетов, общая сумма', () => {
@@ -429,6 +497,110 @@ test('новые схемы: сервер ИИ узнаёт запрос, а г�
   }
 });
 
+test('обман владельца: «безопасный счёт», опустошение и пробные суммы найдены, похожие честные случаи нет', () => {
+  const found = (list) => Trace.scoreAll(list).schemes.map((s) => s.type);
+  const highs = (list) => Trace.scoreAll(list).transactions.filter((t) => t.level === 'high').length;
+  assert.deepEqual(found(STORIES.safeAccount()), ['safeAccount']);
+  assert.equal(highs(STORIES.safeAccount()), 3);
+  // Один перевод: если счёт получателя старый, это может быть возврат долга. Новый счёт подозрителен.
+  const once = (age) => [
+    ...past('V1'),
+    op(9, 15, 0, 'V1', 'B1', 900000),
+    op(9, 15, 40, 'B1', 'C1', 880000, { age })
+  ];
+  assert.ok(found(once(12)).includes('safeAccount'));
+  assert.ok(!found(once(900)).includes('safeAccount'));
+  // Деньги остались у получателя.
+  assert.ok(!found(STORIES.safeAccount().slice(0, -1)).includes('safeAccount'));
+
+  for (const name of ['drain', 'drainAway', 'drainClash', 'drainWoke']) assert.ok(found(STORIES[name]()).includes('drain'), name);
+  // Днём, в своём городе, и деньги дальше не ушли: одного крупного расхода мало.
+  const day = [...past('D1'), ...many(3, (i) => op(9, 13, i * 9, 'D1', `R${i}`, 90000 + i * 7000))];
+  assert.ok(!found(day).includes('drain'));
+  // Старый счёт получил деньги и за час заплатил десяти людям в рабочее время: похоже на расчёт с работниками.
+  const pay = (count) => [
+    ...many(5, (i) => past(`X${i}`)).flat(),
+    op(20, 10, 0, 'P1', 'D1', 150000 * count),
+    ...many(count, (i) => op(20, 11, i * 5, 'D1', `R${i}`, 140000))
+  ];
+  assert.ok(found(pay(4)).includes('drain'));
+  assert.ok(!found(pay(10)).includes('drain'));
+
+  assert.ok(found(STORIES.probes()).includes('probes'));
+  const known = [op(2, 10, 0, 'K1', 'M2', 60000), ...STORIES.probes()];
+  assert.ok(!found(known).includes('probes'), 'крупная сумма ушла тому, кому платили и раньше');
+  const shopping = [...past('K1'), ...many(3, (i) => op(9, 13, i * 4, 'K1', 'M1', 2500)), op(9, 13, 25, 'K1', 'M2', 240000)];
+  assert.ok(!found(shopping).includes('probes'), 'это обычные покупки, а не пробные суммы');
+});
+
+test('транзит, пирамида, туда и обратно, новый сборщик: найдены, а торговля и возвраты нет', () => {
+  const found = (list) => Trace.scoreAll(list).schemes;
+  const has = (list, type) => found(list).some((s) => s.type === type);
+  assert.ok(has(STORIES.relay(), 'relay'));
+  // Продавец тратит только часть того, что ему заплатили.
+  assert.ok(!has(STORIES.relay().map((t) => (t.from === 'T1' ? { ...t, amount: t.amount * 0.4 } : t)), 'relay'));
+
+  assert.ok(has(STORIES.pyramid(), 'pyramid'));
+  // Возвраты за товар у всех разные, и доля тоже.
+  const refunds = [90000, 12000, 41000, 5000];
+  const shop = STORIES.pyramid().map((t) => (t.from === 'Y1' && t.to !== 'E1' ? { ...t, amount: refunds[+t.to.slice(1)] } : t));
+  assert.ok(!has(shop, 'pyramid'));
+
+  assert.ok(has(STORIES.pingPong(), 'pingPong'));
+  assert.ok(!has(STORIES.pingPong().slice(0, 5), 'pingPong'));
+
+  assert.ok(found(STORIES.fresh()).some((s) => s.type === 'collector' && s.fresh));
+  assert.ok(!found(STORIES.fresh().map((t) => ({ ...t, age: 400 }))).some((s) => s.fresh));
+});
+
+test('обычное для файла: ночь и крупные переводы получают средний риск, а фирма не считается взломанной', () => {
+  const life = (night) =>
+    many(200, (i) => op(1 + (i % 25), night ? i % 24 : 8 + (i % 14), i % 50, `U${i % 40}`, `W${i % 45}`, 5000 + (i % 7) * 300));
+  const burst = () => many(4, (i) => op(12, 2, i * 6, 'N1', `R${i}`, 40000 + i * 900));
+  const level = (list, from) => [...new Set(Trace.scoreAll(list).transactions.filter((t) => from.includes(t.from) && t.amount > 30000).map((t) => t.level))];
+  assert.deepEqual(level([...life(false), ...burst()], ['N1']), ['high']);
+  assert.deepEqual(level([...life(true), ...burst()], ['N1']), ['medium']);
+
+  const big = (count) => many(count, (i) => op(10 + i, 13, 0, `U${i}`, `Q${i}`, 300000 + i * 1000));
+  const who = many(6, (i) => `U${i}`);
+  assert.deepEqual(level([...life(false), ...big(3)], who), ['high']);
+  assert.deepEqual(level([...life(false), ...big(6)], who), ['medium']);
+
+  // Больше ста разных получателей: это фирма, ночные выплаты у неё не признак взлома.
+  const firm = [...life(false), ...burst(), ...many(120, (i) => op(2 + (i % 20), 12, i % 60, 'N1', `Z${i}`, 9000))];
+  assert.ok(!Trace.scoreAll(firm).schemes.some((s) => s.type === 'nightBurst'));
+});
+
+test('медленная цепочка почти без потерь на крупную сумму получает высокий риск, обычная средний', () => {
+  const levels = (list) => [...new Set(Trace.scoreAll(list).transactions.map((t) => t.level))];
+  assert.deepEqual(levels(STORIES.exact()), ['high']);
+  assert.deepEqual(levels(STORIES.exact().map((t, i) => ({ ...t, amount: t.amount * 0.94 ** i }))), ['medium']);
+  assert.deepEqual(levels(STORIES.exact().map((t) => ({ ...t, amount: t.amount / 5 }))), ['medium']);
+});
+
+test('новые схемы про обман: сервер ИИ узнаёт запрос, граф показывает все счета, у схемы есть «если бы»', async () => {
+  const { isOurs } = await import('../server/handle.js');
+  for (const [name, make] of Object.entries(STORIES)) {
+    const all = [...demo.transactions, ...make()].sort((a, b) => a.time - b.time),
+      own = new Set(all.filter((t) => t.id.startsWith('N')).map((t) => t.id)),
+      r = Trace.analyze(all),
+      schemes = r.schemes.filter((s) => s.transactions.some((h) => own.has(h.tx.id)));
+    assert.ok(schemes.length, name);
+    for (const s of schemes) {
+      const place = Trace.graph.schemeLayout(s);
+      for (const a of s.accounts) assert.ok(place[a.id], `${name}: ${a.id}`);
+      const places = Object.values(place).map((p) => `${Math.round(p.x)} ${Math.round(p.y)}`);
+      assert.equal(new Set(places).size, places.length, `${name}: счета закрывают друг друга`);
+      assert.ok(Trace.whatIf(all, s, s.transactions[0].tx.id).length, name);
+      for (const a of s.accounts) {
+        const { text } = Trace.aiFacts(r, a.id);
+        assert.ok(isOurs(text), `${name}: ${text}`);
+        assert.doesNotMatch(text, /[A-Z]\d+S\d|Астана|Алматы/);
+      }
+    }
+  }
+});
+
 test('честные случаи: ночью разделили счёт, зарплата по 49 500, один город под разными именами, пригород', () => {
   const calm = (...rows) =>
     assert.ok(
@@ -475,6 +647,63 @@ test('крупный перевод незнакомцу: высокий рис�
   assert.notEqual(last(row('17:00', 'A', 'B', 45000)).level, 'high');
   // Первая операция счёта: сравнивать не с чем.
   assert.equal(run(big('B')).transactions[0].level, 'low');
+});
+
+test('перевод незнакомцу в 5–10 раз больше обычного: средний риск, а знакомому, картой, в магазин и мелкий низкий', () => {
+  const usual = ['B', 'C', 'D', 'E'].map((x, i) => row(`1${i}:00`, 'A', x, 20000));
+  const check = (rows, amount = 140000, channel = 'mobile') =>
+    run(...usual, ...rows, row('18:00', 'A', 'Z', amount, channel)).transactions.find((t) => t.to === 'Z' && t.from === 'A');
+  const big = check([]);
+  assert.equal(big.level, 'medium');
+  assert.equal(big.score, 45);
+  assert.equal(big.reasons[0], 'крупная сумма ушла на незнакомый счёт, которому всего платил 1 счёт');
+  assert.equal(check([row('09:00', 'Z', 'A', 5000)]).level, 'low');
+  assert.equal(check([], 140000, 'card').level, 'low');
+  assert.equal(check(Array.from({ length: 10 }, (_, i) => row(`0${i}:30`, `P${i}`, 'Z', 9000))).level, 'low');
+  assert.equal(check([], 95000).level, 'low');
+  // От десяти раз это уже «Крупный перевод незнакомцу», и новый признак к нему не прибавляется.
+  const huge = check([], 220000);
+  assert.equal(huge.score, 70);
+  assert.ok(!huge.reasons.some((r) => r.includes('незнакомый счёт')));
+});
+
+test('цена среднего риска для незнакомцев: числа в README и на странице совпадают с проверкой', () => {
+  require('../data/evaluation.js');
+  const without = structuredClone(Trace.config);
+  without.signals.bigStranger.minAmount = Infinity;
+  const levels = { high: 0, medium: 0, low: 0 };
+  let right = 0,
+    wrong = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const month = Trace.makeMonth(seed),
+      before = Trace.scoreAll(month, without).transactions;
+    Trace.scoreAll(month).transactions.forEach((t, i) => {
+      if (t.scheme === 'stranger') levels[t.level]++;
+      if (t.level === before[i].level) return;
+      assert.equal(`${before[i].level} ${t.level}`, 'low medium', t.id);
+      if (t.scheme) right++;
+      else wrong++;
+    });
+  }
+  const { total, found, medium } = Trace.evaluation.schemes.stranger;
+  assert.deepEqual([levels.high, levels.medium, levels.low], [found, medium, total - found - medium]);
+  const readme = file('README.md');
+  assert.ok(readme.includes(`Из ${total} таких высокий риск получили ${found} (${String(Math.round((found / total) * 1000) / 10).replace('.', ',')}%), ещё ${medium} получили средний, а ${levels.low} остались`));
+  assert.ok(readme.includes(`поднял до среднего ${right} подозрительных переводов и ${wrong} обычных`));
+});
+
+test('у каждой оценки счёта есть причина, а слагаемые сходятся с оценкой', () => {
+  for (const result of [demo, ...[1, 2, 3].map((seed) => Trace.analyze(Trace.makeMonth(seed)))])
+    for (const a of result.accounts) {
+      const brief = Trace.briefing(result, a.id);
+      assert.equal(a.reasons[0] === 'заметных признаков риска нет', a.score === 0, a.id);
+      assert.equal(brief.facts.length > 0, a.score > 0, a.id);
+      if (a.schemes.length || !a.score) continue;
+      const sum = a.details.reduce((all, d) => all + d.points, 0);
+      assert.equal(a.score, Math.round(Math.min(Trace.config.signals.cap, sum) * Trace.config.account.ownShare), a.id);
+      // Слабый признак объясняем, но проверять его не советуем.
+      if (brief.weak) assert.deepEqual(brief.checks, [], a.id);
+    }
 });
 
 test('крупная покупка там, где платят многие, остаётся в среднем уровне', () => {
@@ -1109,7 +1338,7 @@ test('самопроверка: на демо-файле проходят все
 test('конец пути денег: последний счёт, банкомат и то, что ушло потом', () => {
   const stops = demo.schemes.map((s) => [s, Trace.pathEnd(demo.transactions, s)]);
   for (const [s, m] of stops) {
-    assert.equal(m === null, ['loop', 'cardJump', 'stranger'].includes(s.type), s.id);
+    assert.equal(m === null, ['loop', 'cardJump', 'stranger', 'pingPong', 'probes'].includes(s.type), s.id);
     if (!m) continue;
     const senders = new Set(s.transactions.map((h) => h.tx.from));
     assert.ok(m.ends.every((e) => !senders.has(e.id)));
@@ -1135,7 +1364,7 @@ test('когда можно было заметить: считаем тольк
   }
 });
 
-test('по ходу месяца: из 55 тревог в момент перевода лишняя одна', () => {
+test('по ходу месяца: из 59 тревог в момент перевода лишняя одна', () => {
   // Каждую операцию оцениваем так, будто следующих ещё не было.
   const high = new Set(demo.transactions.filter((t) => t.level === 'high').map((t) => t.id));
   // Высокий риск даёт только схема, поэтому хватает поиска схем, без остальных признаков.
@@ -1144,7 +1373,7 @@ test('по ходу месяца: из 55 тревог в момент пере�
       (s) => !s.slow && s.transactions.some((h) => h.tx.id === tx.id && !h.medium && h.points >= 70)
     )
   );
-  assert.equal(atOnce.length, 55);
+  assert.equal(atOnce.length, 59);
   assert.deepEqual(
     atOnce.filter((t) => !high.has(t.id)).map((t) => t.id),
     ['T000357']
@@ -1186,16 +1415,135 @@ test('казахский перевод: причины и схемы перев
   assert.equal(Trace.language.translate('Фраза без перевода остаётся русской'), 'Фраза без перевода остаётся русской');
 });
 
+test('казахский перевод: редкие схемы, справка по счёту и «если бы» переведены целиком', () => {
+  require('../src/ui/kazakh.js');
+  require('../src/ui/language.js');
+  const chain = (days) => [
+    op(5, 10, 0, 'A1', 'B1', 500000),
+    op(5 + days, 11, 30, 'B1', 'C1', 480000),
+    op(5 + 2 * days, 13, 0, 'C1', 'D1', 460000)
+  ];
+  const cases = {
+    network: [
+      ...many(6, (i) => op(3 + i, 10, 0, `P1${i}`, `M${i % 3}`, 200000 + i * 7000)),
+      ...many(6, (i) => op(3 + i, 12, 0, `M${i % 3}`, 'S1', 186000 + i * 6500)),
+      op(9, 12, 0, 'S1', 'Z1', 1150000)
+    ],
+    piling: [
+      ...many(10, (i) => op(3 + (i >> 1), 10 + (i % 2), 20, 'K1', 'A1', 300000 + (i % 4) * 21000)),
+      op(14, 16, 0, 'A1', 'Z1', 3100000)
+    ],
+    splitting: many(10, (i) => op(5, 9 + i, 0, 'K1', `A${i % 2}`, 60000 + (i % 4) * 1500)),
+    spread: [op(9, 9, 0, 'P1', 'Q1', 600000), ...many(4, (i) => op(9, 10, i * 15, 'Q1', `R${i}`, 145000))],
+    collector: [
+      ...many(3, (i) => op(5, 10, i * 20, `P${i}`, 'A1', 300000 + i * 9000)),
+      op(5, 11, 30, 'A1', 'Z1', 880000)
+    ],
+    cardJump: [
+      op(5, 10, 0, 'C1', 'M1', 5000, { channel: 'card' }),
+      op(5, 10, 20, 'C1', 'M2', 9000, { channel: 'card', city: 'Алматы' })
+    ],
+    nightBurst: many(4, (i) => op(5, 2, i * 8, 'N1', `R${i}`, 40000 + i * 1000)),
+    chain: chain(0),
+    slow: chain(2),
+    ...Object.fromEntries(Object.entries(STORIES).map(([name, make]) => [name, make()]))
+  };
+  const numbers = (s) => (s.match(/[A-Z]*\d+(?:[:,]\d+)*/g) ?? []).sort();
+  const check = (text) => {
+    if (!text) return;
+    const kk = Trace.language.translate(text);
+    assert.notEqual(kk, text, `нет перевода: ${text}`);
+    assert.ok(!/(?:^|\s)(?:за|через|и|на|из|от|деньги|перевод)\s/.test(kk), kk);
+    assert.deepEqual(numbers(kk), numbers(text), kk);
+  };
+  const up = (s) => `${s[0].toUpperCase()}${s.slice(1)}.`;
+  for (const [name, own] of Object.entries(cases)) {
+    const all = [...demo.transactions, ...own],
+      ids = new Set(own.map((t) => t.id)),
+      result = Trace.analyze(all),
+      schemes = result.schemes.filter((s) => s.transactions.some((h) => ids.has(h.tx.id)));
+    assert.ok(schemes.length, name);
+    for (const s of schemes) {
+      const advice = Trace.adviceOf(s);
+      [s.title, s.summary, advice.about, ...advice.check, `Возможно, ${advice.honest}.`].forEach(check);
+      [...s.accounts.map((a) => a.role), ...s.transactions.map((h) => h.text)].forEach((x) => check(up(x)));
+      check(Trace.pathEnd(all, s)?.text);
+      for (const x of Trace.whatIf(all, s, s.transactions[0].tx.id))
+        check(`Если бы ${x.text}${x.left ? `. Риск остался бы высоким, потому что сработает «${x.left}»` : ''}`);
+    }
+    for (const id of new Set(own.flatMap((t) => [t.from, t.to]))) {
+      const b = Trace.briefing(result, id);
+      [b.flow, b.note?.text, ...b.checks, ...b.facts.flatMap((f) => [f.title, up(f.text)])].forEach(check);
+    }
+  }
+});
+
+test('мелкие переводы: пороги в тенге уменьшаются вместе с обычной суммой файла', () => {
+  assert.equal(demo.scale, 1);
+  const small = demo.transactions.map((t) => ({ ...t, amount: Math.max(1, Math.round(t.amount / 10)) }));
+  const high = (list, config) => Trace.scoreAll(list, config).transactions.filter((t) => t.level === 'high').length;
+  const fixed = { ...Trace.config, fit: { ...Trace.config.fit, usual: 1 } };
+  assert.equal(Trace.scoreAll(small).scale, 0.2);
+  assert.ok(high(small) > high(small, fixed));
+  assert.equal(Trace.scoreAll(small.slice(0, 40)).scale, 1); // по короткому файлу обычную сумму не узнать
+});
+
+test('дробление: на 5% ниже порога хватает четырёх переводов одному получателю, но не трёх и не разным людям', () => {
+  const parts = (count, to) =>
+    Array.from({ length: count }, (_, i) => row(`1${i}:00`, 'A', to(i), 47600 + i * 150));
+  assert.deepEqual(types(run(...parts(4, () => 'B'))), ['splitting']);
+  assert.deepEqual(types(run(...parts(3, () => 'B'))), []);
+  assert.deepEqual(types(run(...parts(4, (i) => `B${i}`))), []);
+});
+
 test('пороги: числа о сдвиге на 20% и 50% на сайте и в README совпадают с проверкой', () => {
   const { stability, withoutOwn } = require('../scripts/stability.js');
   const small = stability(0.2),
     big = stability(0.5);
-  assert.deepEqual([small.thresholds, small.checks, small.same, big.same], [125, 250, 245, 233]);
-  assert.ok(small.changed.every((name) => name.startsWith('splitting.')));
-  assert.deepEqual(withoutOwn(), ['T000181', 'T000386', 'T000583', 'T000800']);
-  assert.match(file('README.md'), /245 из 250/);
-  assert.match(file('README.md'), /233 из 250/);
-  assert.match(file('src/ui/method.js'), /245 проверках из 250/);
+  assert.deepEqual([small.thresholds, small.checks, small.same, big.same], [214, 428, 421, 408]);
+  assert.equal(small.changed.length, 7);
+  assert.equal(small.changed.filter((name) => name.startsWith('splitting.')).length, 5);
+  // Без «Карты в двух городах» и «Денег по кругу» пропадают их операции, а отдельных крупных становится больше 1%.
+  const lost = withoutOwn();
+  assert.equal(lost.length, 15);
+  for (const id of ['T000181', 'T000386', 'T000583', 'T000800']) assert.ok(lost.includes(id), id);
+  assert.match(file('README.md'), /ниже 70 опускаются 15 операций/);
+  assert.match(file('README.md'), /421 из 428/);
+  assert.match(file('README.md'), /408 из 428/);
+  assert.match(file('src/ui/method.js'), /421 проверке из 428/);
+});
+
+test('баллы: таблицы на сайте и в README совпадают с проверкой и настройками', () => {
+  const { withShare, allEqual, SHARES } = require('../scripts/stability.js');
+  const readme = file('README.md'),
+    page = file('src/ui/method.js'),
+    s = Trace.config.signals;
+  assert.deepEqual(allEqual(), { high: 102, same: true, top: 0 });
+  for (const share of SHARES) {
+    const { high, same, top } = withShare(share),
+      now = share === s.addToScheme,
+      name = `${Math.round(share * 100)}%${now ? ', как сейчас' : ''}`;
+    assert.ok(same, name);
+    assert.ok(readme.includes(`| ${name} | ${high} | ${top} |`), name);
+    assert.ok(
+      page.includes(`<tr><td>${now ? `<b>${name}</b>` : name}</td><td class="num">${high}</td><td class="num">${top}</td></tr>`),
+      name
+    );
+  }
+  const points = {
+    'Крупная сумма': [...s.amount.steps].reverse().map(([, p]) => p).join(', '),
+    'Деньги сразу ушли дальше': s.transit.points,
+    'Незнакомый счёт': s.bigStranger.points,
+    'Серия переводов': s.dayBurst.points,
+    'Новый счёт': s.youngAccount.points,
+    Ночь: s.night.points,
+    'Новый получатель': s.newReceiver.points,
+    'Похоже на зарплату': `−${Math.abs(Trace.config.calming.payroll.points)}`
+  };
+  for (const [name, p] of Object.entries(points)) {
+    assert.ok(readme.includes(`| ${name} | ${p} |`), name);
+    assert.ok(page.includes(`'${name}'`), name);
+  }
 });
 
 test('осторожный мошенник: таблица на сайте и в README совпадает с проверкой', () => {
@@ -1208,16 +1556,27 @@ test('осторожный мошенник: таблица на сайте и �
   }
 });
 
+test('осторожный мошенник: деньги на последнем счёте, файл без цепочек и большой файл', () => {
+  const list = demo.transactions,
+    same = Trace.careful(list),
+    half = Trace.careful(list, { fee: 0.5 });
+  assert.equal(same.chains.length, 5);
+  assert.ok(half.arrived < same.arrived / 2);
+  assert.equal(Trace.careful(list, { pause: 3 }).chains[0].time, (same.chains[0].list.length - 1) * 3 * 3600000);
+  assert.deepEqual(Trace.careful(list.slice(0, 5)).chains, []);
+  assert.deepEqual(Trace.careful(Array(10001).fill(list[0])).chains, []);
+});
+
 test('простой способ: правила находят больше, чем проверка столько же самых крупных переводов', () => {
   require('../data/evaluation.js');
   const { rules, largest } = Trace.evaluation;
   assert.equal(largest.found + largest.falseAlarm, rules.found + rules.falseAlarm);
-  assert.deepEqual([largest.precision, largest.recall, largest.missed, largest.falseAlarm], [60.5, 59.2, 1723, 1629]);
+  assert.deepEqual([largest.precision, largest.recall, largest.missed, largest.falseAlarm], [60.7, 60, 1688, 1641]);
   assert.ok(rules.recall - largest.recall > 30);
   const { net } = Trace.evaluation;
   assert.equal(net.found + net.missed, rules.found + rules.missed);
   assert.ok(net.foundMissed <= rules.missed);
-  assert.match(file('README.md'), /Столько же самых крупных переводов \| 60,5% \| 59,2% \| 1723 \| 1629/);
+  assert.match(file('README.md'), /Столько же самых крупных переводов \| 60,7% \| 60% \| 1688 \| 1641/);
 });
 
 test('собранные файлы сайта свежие: иначе выполните npm run build', () => {

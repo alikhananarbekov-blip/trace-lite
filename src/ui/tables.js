@@ -197,7 +197,8 @@
   // ИИ объясняет счёт, поэтому из двух счетов операции берём более рискованный.
   function explain(tx) {
     const [top] = [tx.from, tx.to].map((id) => state.accounts.get(id)).sort((a, b) => b.score - a.score);
-    return Trace.briefing(state.result, top.id).facts.length ? Trace.aiView.html(top.id, top.id === tx.from ? 'отправителя' : 'получателя') : '';
+    const { facts, weak } = Trace.briefing(state.result, top.id);
+    return facts.length && !weak ? Trace.aiView.html(top.id, top.id === tx.from ? 'отправителя' : 'получателя') : '';
   }
 
   function renderCard() {
@@ -216,7 +217,7 @@
       <div class="actions">${tx.schemes.length ? `<a class="button primary" href="${link.scheme(tx.schemes[0], true)}">Показать путь денег</a>` : ''}${single(tx) ? '' : Trace.pathView.button(tx.id, !tx.schemes.length)}${markButton(tx.id)}</div>
       <div class="hop"><i class="${side(tx.from)}"></i>${accountLink(tx.from)}<p><b>${money(tx.amount)}</b> ${when(tx.time)}<br>${esc(cap(channel(tx.channel)))}, ${esc(tx.city)}</p><i class="${side(tx.to)}"></i>${accountLink(tx.to)}</div>
       <h3>Почему такая оценка</h3>${whyList(tx.details)}
-      ${tx.schemes.length && tx.details.length > 1 ? `<p class="muted">К баллам схемы добавляется 30% от одиночных признаков.${tx.score === Trace.config.signals.cap ? ` Совпадение может быть случайным, поэтому оценка не выше ${Trace.config.signals.cap}.` : ''}</p>` : ''}
+      ${tx.schemes.length && tx.details.length > 1 ? `<p class="muted">К баллам схемы добавляется 30% от одиночных признаков. <a href="#method/points">Почему 30%</a>${tx.score === Trace.config.signals.cap ? ` Совпадение может быть случайным, поэтому оценка не выше ${Trace.config.signals.cap}.` : ''}</p>` : ''}
       ${Trace.whatIfView.forOperation(tx)}
       ${explain(tx)}
       ${secondOpinion(tx)}`;

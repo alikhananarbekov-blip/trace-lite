@@ -47,42 +47,45 @@ function withoutOwn() {
   return high(Trace.config).filter((id) => !left.has(id));
 }
 
-// Осторожный мошенник: в пяти цепочках демо-файла меняем паузу между переводами или долю, которую оставляет посредник.
-const HOUR = 3600000;
-const chains = () =>
-  Trace.scoreAll(transactions, Trace.config)
-    .schemes.filter((s) => s.type === 'chain' && !s.slow)
-    .map((s) => s.transactions.map((h) => h.tx));
-
-function careful({ pause, fee }) {
-  const changed = new Map();
-  for (const list of chains()) {
-    let { time, amount } = list[0];
-    list.forEach((tx, i) => {
-      if (i) {
-        time = pause ? time + pause * HOUR : tx.time;
-        amount = fee ? Math.round(amount * (1 - fee)) : tx.amount;
-      }
-      changed.set(tx.id, { ...tx, time, amount });
-    });
-  }
-  const levels = { high: 0, medium: 0, low: 0 };
-  for (const t of Trace.scoreAll(transactions.map((t) => changed.get(t.id) ?? t), Trace.config).transactions)
-    if (changed.has(t.id)) levels[t.level]++;
-  return [levels.high, levels.medium, levels.low];
+// Осторожный мошенник: сам расчёт в src/risk/careful.js, он же работает на сайте.
+function careful(change) {
+  const { high, medium, low } = Trace.careful(transactions, change).levels;
+  return [high, medium, low];
 }
 
 const CAREFUL = [
   ['Как в файле', {}],
-  ['Ждёт на каждом счёте почти 2 часа', { pause: 1.9 }],
-  ['Ждёт 3 часа', { pause: 3 }],
+  ['Ждёт на каждом счёте почти 6 часов', { pause: 5.9 }],
+  ['Ждёт 7 часов', { pause: 7 }],
   ['Ждёт 6 дней', { pause: 144 }],
   ['Оставляет на каждом шаге 25%', { fee: 0.25 }],
   ['Оставляет 35%', { fee: 0.35 }],
   ['Оставляет половину', { fee: 0.5 }]
 ];
 
-module.exports = { stability, withoutOwn, careful, CAREFUL };
+// Баллы мы выбрали сами. Меняем их и смотрим, те же ли операции получают высокий риск
+// и сколько оценок упирается в 100: такие операции в списке уже не различить.
+const SHARES = [0, 0.2, 0.3, 0.4, 1];
+function weights(change) {
+  const config = structuredClone(Trace.config);
+  change(config);
+  const found = Trace.scoreAll(transactions, config).transactions.filter((t) => t.level === 'high');
+  return {
+    high: found.length,
+    same: found.map((t) => t.id).join() === high(Trace.config).join(),
+    top: found.filter((t) => t.score === 100).length
+  };
+}
+const withShare = (share) => weights((c) => (c.signals.addToScheme = share));
+// Всем схемам с высоким риском даём одинаковые 70 баллов
+const allEqual = () =>
+  weights((c) => {
+    for (const s of Object.values(c.schemes))
+      for (const part of [s, s.few ?? {}])
+        for (const key of ['points', 'cashOutPoints']) if (part[key] >= c.levels.high) part[key] = c.levels.high;
+  });
+
+module.exports = { stability, withoutOwn, careful, CAREFUL, withShare, allEqual, SHARES };
 
 if (require.main === module) {
   for (const share of [0.2, 0.5]) {
@@ -90,6 +93,9 @@ if (require.main === module) {
     console.log(`Сдвиг на ${share * 100}%: ${r.thresholds} порогов, список не изменился в ${r.same} из ${r.checks} проверок`);
     console.log(`  Меняют список: ${r.changed.join(', ')}`);
   }
+  const say = (r) => `высокий риск у ${r.high}, список ${r.same ? 'тот же' : 'другой'}, оценок 100: ${r.top}`;
+  console.log(`Всем схемам по 70 баллов: ${say(allEqual())}`);
+  for (const share of SHARES) console.log(`Доля одиночных признаков ${share * 100}%: ${say(withShare(share))}`);
   console.log('Операции пяти цепочек, если мошенник осторожнее (высокий, средний, низкий риск):');
   for (const [name, change] of CAREFUL) console.log(`  ${name}: ${careful(change).join(', ')}`);
   const lost = withoutOwn();

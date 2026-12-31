@@ -98,7 +98,7 @@
     b.facts
       .map(
         (f) =>
-          `<li><b>${f.scheme ? `<a href="${link.scheme(f.scheme)}">${esc(f.title)}</a>` : esc(f.title)}</b><br>${esc(cap(f.text))}. <span class="sources">Операции: ${f.transactions.slice(0, 4).map(transactionLink).join(', ')}${f.transactions.length > 4 ? ` и ещё ${f.transactions.length - 4}` : ''}</span></li>`
+          `<li><b>${f.scheme ? `<a href="${link.scheme(f.scheme)}">${esc(f.title)}</a>` : esc(f.title)}</b><br>${esc(cap(f.text).replace(/\.$/, ''))}. <span class="sources">Операции: ${f.transactions.slice(0, 4).map(transactionLink).join(', ')}${f.transactions.length > 4 ? ` и ещё ${f.transactions.length - 4}` : ''}</span></li>`
       )
       .join('');
 
@@ -111,7 +111,7 @@
         ${withGraph ? '' : `<button type="button" class="button" data-action="print" data-id="${esc(id)}">Отчёт в PDF</button>`}<button type="button" class="button" data-action="report" data-id="${esc(id)}">${withGraph ? 'Скачать CSV' : 'В CSV'}</button></div>
       <p>${b.flow}</p>
       ${b.note ? `<p>${esc(b.note.text)}</p>` : ''}
-      ${facts ? Trace.aiView.html(id) : ''}
+      ${facts && !b.weak ? Trace.aiView.html(id) : ''}
       ${facts ? `<h3>Что произошло</h3><ul class="facts">${facts}</ul>` : '<p>Заметных признаков риска нет.</p>'}
       ${Trace.cryptoView.accountHtml(id)}
       ${b.checks.length ? `<h3>Что проверить</h3><ul class="checks">${b.checks.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}

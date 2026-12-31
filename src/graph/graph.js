@@ -64,23 +64,34 @@
       });
       return positions;
     }
-    if (scheme.type === 'chain' || scheme.type === 'stranger') {
+    if (scheme.type === 'chain' || scheme.type === 'stranger' || scheme.type === 'pingPong') {
       ids.forEach((id, i) => {
         positions[id] = vertical ? { x: 0, y: i * 92, side: 'beside' } : { x: i * gapFor(ids.length, 88, 148), y: 0 };
       });
       return positions;
     }
     // Много отправителей слева, сборщик в середине, справа счёт, куда ушли деньги.
-    if (scheme.type === 'collector') {
-      const middle = list[list.length - 1].from,
+    if (['collector', 'relay', 'pyramid'].includes(scheme.type)) {
+      const middle =
+          scheme.type === 'collector'
+            ? list[list.length - 1].from
+            : scheme.accounts.reduce((a, b) => (b.points > a.points ? b : a)).id,
         incoming = list.filter((t, i) => t.from !== middle && list.findIndex((x) => x.from === t.from) === i);
-      const ends = [...new Set(list.filter((t) => t.from === middle).map((t) => t.to))];
+      const paid = (id) => list.reduce((a, t) => (t.from === id && t.to === middle ? a + t.amount : a), 0);
+      const got = (id) => list.reduce((a, t) => (t.from === middle && t.to === id ? a + t.amount : a), 0);
       incoming.forEach((t, i) => {
-        positions[t.from] = { x: 0, y: row(i, incoming.length, 34), side: 'left', note: money(t.amount) };
+        positions[t.from] = { x: 0, y: row(i, incoming.length, 34), side: 'left', note: money(paid(t.from)) };
       });
       positions[middle] = { x: vertical ? 130 : tight ? 190 : 260, y: 0 };
+      const ends = ids.filter((id) => !positions[id]);
       ends.forEach((id, i) => {
-        positions[id] ??= { x: vertical ? 230 : tight ? 340 : 440, y: row(i, ends.length, 78) };
+        positions[id] = {
+          x: vertical ? 230 : tight ? 340 : 440,
+          y: row(i, ends.length, ends.length > 1 ? 52 : 78),
+          // Когда деньги ушли на несколько счетов, суммы на линиях закрыли бы друг друга.
+          // На телефоне линия короткая, поэтому единственную сумму пишем над ней.
+          ...(ends.length > 1 ? { side: 'right', note: money(got(id)) } : { above: vertical })
+        };
       });
       return positions;
     }
@@ -102,14 +113,31 @@
       return positions;
     }
     // Один счёт слева, получатели столбиком справа.
-    if (['nightBurst', 'cardJump', 'spread'].includes(scheme.type)) {
-      positions[list[0].from] = { x: 0, y: 0 };
-      list.forEach((t, i) => {
-        positions[t.to] = {
-          x: vertical ? 130 : tight ? 190 : 260,
-          y: row(i, list.length, 52),
+    if (['nightBurst', 'cardJump', 'spread', 'drain', 'probes', 'safeAccount'].includes(scheme.type)) {
+      const from = list[0].from,
+        own = list.filter((t) => t.from === from),
+        to = [...new Set(own.map((t) => t.to))],
+        next = ids.filter((id) => id !== from && !to.includes(id));
+      const x = next.length ? (vertical ? [0, 105, 215] : tight ? [0, 150, 320] : [0, 220, 440]) : [0, vertical ? 130 : tight ? 190 : 260];
+      const note = (part) =>
+        part.length > 1
+          ? `${money(part.reduce((a, t) => a + t.amount, 0))}, ${part.length} ${plural(part.length, 'перевод', 'перевода', 'переводов')}`
+          : `${money(part[0].amount)}, ${stamp(part[0].time, scheme.type === 'spread' && manyDays(list))}${scheme.type === 'cardJump' ? `, ${part[0].city}` : ''}`;
+      positions[from] = { x: 0, y: 0 };
+      // Если получатели отправили деньги дальше, справа от них стоит ещё один столбец, и суммы пишем на линиях.
+      to.forEach((id, i) => {
+        positions[id] = {
+          x: x[1],
+          y: row(i, to.length, next.length ? 78 : 52),
+          ...(next.length ? {} : { side: 'right', note: note(own.filter((t) => t.to === id)) })
+        };
+      });
+      next.forEach((id, i) => {
+        positions[id] = {
+          x: x[2],
+          y: row(i, next.length, 52),
           side: 'right',
-          note: `${money(t.amount)}, ${stamp(t.time, scheme.type === 'spread' && manyDays(list))}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}`
+          note: note(list.filter((t) => t.to === id))
         };
       });
       return positions;

@@ -1,7 +1,7 @@
 // Конец пути денег: что стало с ними на последних счетах схемы до конца файла. На оценку не влияет.
 (function (Trace) {
-  // В круге деньги вернулись, у карты в двух городах это покупки, у одного перевода есть свой путь.
-  const SKIP = ['loop', 'cardJump', 'stranger'];
+  // В круге деньги вернулись, у карты в двух городах и пробных сумм это покупки, у одного перевода есть свой путь.
+  const SKIP = ['loop', 'cardJump', 'stranger', 'pingPong', 'probes'];
 
   Trace.pathEnd = function (transactions, scheme) {
     if (SKIP.includes(scheme.type)) return null;

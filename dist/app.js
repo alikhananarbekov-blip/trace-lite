@@ -17,25 +17,25 @@ if (globalThis.Trace?.started) return;
   "months": 40,
   "operations": 40894,
   "rules": {
-    "precision": 98.5,
-    "recall": 96.3,
-    "found": 4064,
-    "missed": 157,
-    "falseAlarm": 63
+    "precision": 98.8,
+    "recall": 97.7,
+    "found": 4124,
+    "missed": 97,
+    "falseAlarm": 50
   },
   "model": {
     "precision": 58.6,
-    "recall": 57.3,
-    "found": 2419,
-    "missed": 1802,
-    "falseAlarm": 1708
+    "recall": 57.9,
+    "found": 2446,
+    "missed": 1775,
+    "falseAlarm": 1728
   },
   "largest": {
-    "precision": 60.5,
-    "recall": 59.2,
-    "found": 2498,
-    "missed": 1723,
-    "falseAlarm": 1629
+    "precision": 60.7,
+    "recall": 60,
+    "found": 2533,
+    "missed": 1688,
+    "falseAlarm": 1641
   },
   "net": {
     "precision": 97.6,
@@ -43,54 +43,62 @@ if (globalThis.Trace?.started) return;
     "found": 4053,
     "missed": 168,
     "falseAlarm": 99,
-    "foundMissed": 143
+    "foundMissed": 40
   },
   "crypto": {
-    "precision": 90.8,
-    "recall": 63.3,
-    "found": 217,
-    "missed": 126,
+    "precision": 91.1,
+    "recall": 63.5,
+    "found": 224,
+    "missed": 129,
     "falseAlarm": 22
   },
   "schemes": {
     "nightBurst": {
       "total": 605,
       "found": 605,
+      "medium": 0,
       "recall": 100
     },
     "splitting": {
       "total": 538,
       "found": 538,
+      "medium": 0,
       "recall": 100
     },
     "loop": {
       "total": 489,
       "found": 472,
+      "medium": 17,
       "recall": 96.5
     },
     "chain": {
       "total": 631,
       "found": 631,
+      "medium": 0,
       "recall": 100
     },
     "stranger": {
       "total": 120,
-      "found": 86,
-      "recall": 71.7
+      "found": 83,
+      "medium": 27,
+      "recall": 69.2
     },
     "collector": {
       "total": 1326,
-      "found": 1220,
-      "recall": 92
+      "found": 1326,
+      "medium": 0,
+      "recall": 100
     },
     "cardJump": {
       "total": 160,
-      "found": 160,
-      "recall": 100
+      "found": 117,
+      "medium": 43,
+      "recall": 73.1
     },
     "scatter": {
       "total": 352,
       "found": 352,
+      "medium": 0,
       "recall": 100
     }
   }
@@ -109,10 +117,15 @@ if (globalThis.Trace?.started) return;
   Trace.config = {
     levels: { medium: 40, high: 70 },
 
+    // Пороги в тенге рассчитаны на файлы, где обычная сумма от 5 000 ₸ (в демо-файле 10 000 ₸). Если переводы
+    // в файле мельче, такие пороги уменьшаются во столько же раз. В коротком файле обычная сумма случайна.
+    fit: { usual: 5000, minOperations: 50 },
+
     // Схемы: картина из нескольких операций. Только схема может поднять оценку до 70 и выше.
     schemes: {
       chain: { points: 80, minHops: 3, maxGap: 2 * HOUR, keep: 0.7, minAmount: 20000 },
-      scatter: { points: 80, minMiddle: 2, maxGap: 3 * HOUR, window: 6 * HOUR, keep: 0.7, minAmount: 20000 },
+      // late: когда схема уже видна, добавляем посредников, которые передали деньги позже, до суток.
+      scatter: { points: 80, minMiddle: 2, maxGap: 3 * HOUR, window: 6 * HOUR, late: 24 * HOUR, keep: 0.7, minAmount: 20000 },
       loop: { points: 78, minHops: 3, maxHops: 10, maxGap: 24 * HOUR, keep: 0.9, minAmount: 20000 },
       // calm: старый счёт, а суммы одинаковые или потрачены картой. Так собирают на подарок, это средний уровень.
       // regulars: хотя бы половина этих людей платила сюда и в другое время. Обманутые платят один раз, а клиенты возвращаются.
@@ -125,6 +138,8 @@ if (globalThis.Trace?.started) return;
         minSenders: 6,
         window: 72 * HOUR,
         keep: 0.8,
+        young: 60, // у счёта моложе 60 дней хватит вывода 65% денег
+        youngKeep: 0.65,
         over: 1.05, // вывод может быть чуть больше сбора: на счёте уже что-то лежало
         accountPoints: 90,
         endPoints: 74,
@@ -132,7 +147,21 @@ if (globalThis.Trace?.started) return;
         partsWindow: 6 * HOUR,
         minPart: 0.05,
         maxSpent: 0.2,
-        calm: { points: 45, minAge: 180, sameAmounts: 0.7, regulars: 0.5, busy: 4 },
+        // fresh: новый счёт, у которого выводов много, но почти все деньги уходят одному или двум получателям.
+        // share: у обычного нового счёта на двух главных получателей приходится около половины трат.
+        fresh: {
+          points: 74,
+          maxAge: 60,
+          minSenders: 8,
+          minOuts: 2,
+          maxEnds: 2,
+          minTotal: 100000,
+          minPart: 0.03,
+          keep: 0.7,
+          share: 0.8,
+          maxPeople: 3 // всего получателей у счёта: обычный человек за месяц платит многим
+        },
+        calm: { points: 45, minAge: 180, sameAmounts: 0.7, round: 5000, roundShare: 0.7, regulars: 0.5, busy: 4 },
         few: {
           points: 70,
           cashOutPoints: 76,
@@ -151,6 +180,10 @@ if (globalThis.Trace?.started) return;
         minCount: 3,
         window: 24 * HOUR,
         near: 0.97,
+        // wide: сумма может быть и на 5% ниже порога, но тогда все переводы идут одному получателю и их от четырёх.
+        wide: { near: 0.95, minCount: 4 },
+        // loose: части поменьше считаем той же серией, если они ушли тем же получателям. Без других частей их нужно пять.
+        loose: { near: 0.84, minCount: 5, maxReceivers: 2 },
         maxReceivers: 7,
         limits: [50000, 100000, 200000, 500000, 1000000],
         // series: суммы не у круглого порога, но похожи (разница до полутора раз), и каждому получателю
@@ -158,10 +191,111 @@ if (globalThis.Trace?.started) return;
         // maxCount: длиннее одну серию не собираем, иначе зарплата на тысячи человек проверялась бы долго.
         series: { minCount: 6, maxCount: 200, spread: 1.5, perReceiver: 1.5, minAmount: 20000 }
       },
-      nightBurst: { points: 76, minCount: 4, window: 30 * MINUTE, fromHour: 23, untilHour: 6, minTotal: 50000 },
-      cardJump: { points: 72, carSpeed: 130, planeSpeed: 800, airportHours: 2, unknownGap: HOUR, unknownPoints: 45 },
+      // after: если получатели сами отправили деньги дальше, эти переводы тоже часть схемы.
+      nightBurst: {
+        points: 76,
+        minCount: 4,
+        window: 30 * MINUTE,
+        fromHour: 23,
+        untilHour: 6,
+        minTotal: 50000,
+        after: { hold: 6 * HOUR, keep: 0.7 },
+        afterPoints: 72,
+        // usual: если ночью проходит 20% операций файла и так платят многие, ночная серия даёт только средний риск.
+        usual: { share: 0.2, minPeople: 30, points: 50 }
+      },
+      // times: вор обычно тратит больше владельца. Если сумма обычная, магазин мог быть записан в другом городе.
+      // near: другие переводы из того же чужого города за это время тоже часть схемы.
+      cardJump: {
+        points: 72,
+        carSpeed: 130,
+        planeSpeed: 800,
+        airportHours: 2,
+        unknownGap: HOUR,
+        unknownPoints: 45,
+        times: 1.5,
+        near: 2 * HOUR
+      },
       // Один перевод, но в нём сошлись три факта. popular: получателю платят многие, это похоже на магазин.
-      stranger: { points: 70, minAmount: 100000, times: 10, minHistory: 3, popular: 10 },
+      // rare и rareShare: если таких переводов больше трёх и больше 1% файла, для него это обычное дело, риск средний.
+      stranger: {
+        points: 70,
+        minAmount: 100000,
+        times: 10,
+        minHistory: 3,
+        popular: 10,
+        rare: 3,
+        rareShare: 0.01,
+        oftenPoints: 55
+      },
+      // Уговорили перевести на «безопасный счёт»: незнакомый получатель сразу отправляет деньги дальше.
+      // window: столько ждём следующих переводов тому же счёту, hold: столько получатель держит деньги.
+      // quiet: за это время получателю пришло не больше чем в два раза больше, иначе это просто оживлённый счёт.
+      safeAccount: {
+        points: 78,
+        window: 6 * HOUR,
+        hold: 6 * HOUR,
+        minTotal: 100000,
+        times: 10,
+        minHistory: 3,
+        keep: 0.7,
+        minPart: 0.05,
+        quiet: 2,
+        young: 60,
+        popular: 10
+      },
+      // Опустошение счёта: passShare это доля получателей, которые за hold отправили почти всё дальше.
+      drain: {
+        points: 78,
+        minCount: 3,
+        window: HOUR,
+        minAmount: 50000,
+        minTotal: 200000,
+        times: 5,
+        minHistory: 3,
+        fromHour: 23,
+        untilHour: 6,
+        after: { hold: 6 * HOUR, keep: 0.7 },
+        afterPoints: 72,
+        passShare: 0.5,
+        // clash: в это же время владелец платил в другом городе, тогда хватит и двух переводов.
+        clash: { minCount: 2, minAmount: 30000, minTotal: 70000 },
+        // woke: старый счёт молчал две недели, за сутки получил деньги и сразу раздал не меньше 70% из них.
+        woke: { minAge: 180, silence: 14 * 24 * HOUR, window: 24 * HOUR, payouts: 5 },
+        popular: 10
+      },
+      // Пробные операции по украденной карте: maxAmount это самая большая сумма, которую считаем пробной.
+      // window: за столько времени прошли пробные, wait: столько ждём крупную сумму после них.
+      probes: { points: 80, minCount: 3, window: 30 * MINUTE, wait: 2 * HOUR, maxAmount: 1000, minAmount: 50000 },
+      // Счёт-транзит: minCount разных людей, share: доля таких денег среди всего, что получил счёт.
+      // young: новому счёту хватит и двух таких случаев.
+      relay: {
+        points: 76,
+        minCount: 3,
+        young: 60,
+        youngCount: 2,
+        maxGap: 6 * HOUR,
+        keep: 0.75,
+        minAmount: 20000,
+        share: 0.6,
+        popular: 10
+      },
+      // Пирамида: maxBack это самая большая доля взноса, которую считаем выплатой, а не возвратом.
+      // alike: выплаты почти равны друг другу или это почти один процент от взноса. perPayer: вкладчик платит раз или два.
+      pyramid: {
+        points: 76,
+        minPayers: 6,
+        minAmount: 50000,
+        window: 45 * 24 * HOUR,
+        perPayer: 1.5,
+        share: 0.7,
+        minBack: 3,
+        backShare: 0.25,
+        maxBack: 0.35,
+        alike: 1.3,
+        minOut: 0.1
+      },
+      pingPong: { points: 76, minCount: 6, window: 24 * HOUR, spread: 0.1, maxAccounts: 4, minAmount: 20000 },
       // Долгая схема: посредники неделями получают деньги от разных людей и за несколько часов передают их одним
       // и тем же счетам. pause: после двух недель тишины считаем, что это уже другая история.
       // ownShare: доля посредников среди всех, кто платит сборщику. У магазина с тысячами покупателей она мала.
@@ -214,7 +348,15 @@ if (globalThis.Trace?.started) return;
       slow: {
         points: 60,
         senderPoints: 45,
-        chain: { minHops: 3, maxGap: 120 * HOUR, keep: 0.8, minAmount: 50000, quiet: 1.5 },
+        // exact: по дороге пропало меньше 3% и сумма большая. Случайно так не совпадает, поэтому риск высокий.
+        chain: {
+          minHops: 3,
+          maxGap: 120 * HOUR,
+          keep: 0.8,
+          minAmount: 50000,
+          quiet: 1.5,
+          exact: { points: 72, keep: 0.97, minAmount: 500000 }
+        },
         scatter: { minMiddle: 3, maxGap: 120 * HOUR, window: 168 * HOUR, keep: 0.8, minAmount: 50000 },
         loop: { minHops: 3, maxHops: 6, maxGap: 120 * HOUR, keep: 0.8, minAmount: 50000 }
       }
@@ -243,6 +385,9 @@ if (globalThis.Trace?.started) return;
       dayBurst: { points: 25, minCount: 4, window: 15 * MINUTE },
       night: { points: 10, untilHour: 6 },
       newReceiver: { points: 8, timesUsual: 3 },
+      // Перевод незнакомцу, где сумма больше обычной в 5–10 раз. До «Крупного перевода незнакомцу» не дотягивает,
+      // поэтому риск только средний. Внутри схем не считается: там это уже видно по самой схеме.
+      bigStranger: { points: 25, minAmount: 100000, times: 5, popular: 10 },
       youngAccount: { points: 15, days: 30, minAmount: 100000 }
     },
 
@@ -505,6 +650,8 @@ if (globalThis.Trace?.started) return;
     return hours < 48 ? `${hours} ч` : `${Math.round(hours / 24)} дн.`;
   }
 
+  const FIRM = 100;
+
   function buildIndex(transactions) {
     const sorted = [...transactions].sort((a, b) => a.time - b.time);
     const out = new Map(),
@@ -527,8 +674,42 @@ if (globalThis.Trace?.started) return;
       for (let i = lo; i < list.length && list[i].time <= end; i++) found.push(list[i]);
       return found;
     };
+    // Когда счёт a впервые перевёл счёту b, и сколько разных людей платили счёту. Считаем один раз и только если спросят.
+    let firsts = null;
+    const payers = new Map();
+    function met(a, b, time) {
+      if (!firsts) {
+        firsts = new Map();
+        for (const t of sorted) {
+          if (!firsts.has(t.from)) firsts.set(t.from, new Map());
+          if (!firsts.get(t.from).has(t.to)) firsts.get(t.from).set(t.to, t.time);
+        }
+      }
+      return (firsts.get(a)?.get(b) ?? Infinity) < time;
+    }
+    const payersOf = (id) =>
+      payers.get(id) ?? payers.set(id, new Set((into.get(id) ?? []).map((t) => t.from)).size).get(id);
+    // Больше ста разных получателей бывает у фирмы, а не у человека. Правила про украденный доступ к ней не относятся.
+    const firms = new Map();
+    const isFirm = (id) =>
+      firms.get(id) ??
+      firms.set(id, (out.get(id)?.length ?? 0) > FIRM && new Set(out.get(id).map((t) => t.to)).size > FIRM).get(id);
+    // Если ночью в файле платят почти так же часто, как днём, ночь здесь обычное время и подозрений не добавляет.
+    let nightly = null;
+    function nightIsUsual(cfg) {
+      if (nightly === null) {
+        const night = sorted.filter((t) => hour(t.time) >= cfg.fromHour || hour(t.time) < cfg.untilHour);
+        nightly =
+          night.length >= sorted.length * cfg.usual.share && new Set(night.map((t) => t.from)).size >= cfg.usual.minPeople;
+      }
+      return nightly;
+    }
     return {
       sorted,
+      met,
+      payersOf,
+      isFirm,
+      nightIsUsual,
       allBetween: (a, b) => between(sorted, a, b),
       senders: [...out.keys()],
       receivers: [...into.keys()],
@@ -539,14 +720,474 @@ if (globalThis.Trace?.started) return;
     };
   }
 
-  Trace.helpers = { number, money, clock, manyDays, stamp, hour, plural, duration, buildIndex, csvCell };
+  // Переводы, которыми счёт id отправил дальше почти все полученные деньги. Если деньги остались, список пустой.
+  function passedOn(index, id, got, { hold, keep, parts = 3 }) {
+    const total = got.reduce((a, t) => a + t.amount, 0),
+      senders = new Set(got.map((t) => t.from)),
+      list = [];
+    let away = 0;
+    for (const t of index.sentBetween(id, got[0].time, got[got.length - 1].time + hold)) {
+      if (t.time <= got[0].time || senders.has(t.to) || t.to === id || away + t.amount > total * 1.05) continue;
+      list.push(t);
+      away += t.amount;
+      if (away >= total * keep || list.length >= parts) break;
+    }
+    return away >= total * keep ? list : [];
+  }
+
+  Trace.helpers = { number, money, clock, manyDays, stamp, hour, plural, duration, buildIndex, passedOn, csvCell };
+})((globalThis.Trace ??= {}));
+
+// ===== src/risk/victim-schemes.js =====
+// Схемы, где видно не только путь денег, но и как обманули владельца: уговорили перевести на «безопасный счёт»,
+// проверили украденную карту мелкими суммами, собрали деньги под видом вклада. Вид результата такой же, как в schemes.js.
+(function (Trace) {
+  const { money, plural, duration, hour, passedOn } = Trace.helpers;
+  const HOUR = 3600000;
+  const sum = (list) => list.reduce((a, tx) => a + tx.amount, 0);
+  const unique = (list) => [...new Set(list)];
+  const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0;
+  const times = (n) => `${n} ${plural(n, 'перевод', 'перевода', 'переводов')}`;
+
+  // Человек отправил незнакомому счёту сумму намного больше своей обычной, одним переводом или несколькими подряд,
+  // а получатель за несколько часов отправил эти деньги дальше. Так уводят деньги на «безопасный счёт».
+  function findSafeAccounts(index, used, cfg) {
+    const found = [],
+      common = middle(index.sorted.map((t) => t.amount));
+    for (const acc of index.senders) {
+      const sent = index.sent(acc),
+        groups = new Map();
+      for (const t of sent) {
+        if (!groups.has(t.to)) groups.set(t.to, []);
+        groups.get(t.to).push(t);
+      }
+      for (const [to, all] of groups) {
+        const first = all[0];
+        if (to === acc || index.met(to, acc, first.time) || index.payersOf(to) >= cfg.popular) continue;
+        const series = all.filter((t) => t.time - first.time <= cfg.window),
+          total = sum(series);
+        if (total < cfg.minTotal || !index.sentBetween(to, first.time, series[series.length - 1].time + cfg.hold).length) continue;
+        const own = sent.filter((t) => !series.includes(t)).map((t) => t.amount),
+          usual = own.length >= cfg.minHistory ? middle(own) : Math.max(middle(own), common);
+        if (total < usual * cfg.times) continue;
+        const last = series[series.length - 1];
+        const outs = index
+          .sentBetween(to, first.time, last.time + cfg.hold)
+          .filter((t) => t.time > first.time && t.to !== acc && t.to !== to && t.amount >= total * cfg.minPart);
+        const income = sum(index.receivedBetween(to, first.time, last.time + cfg.hold));
+        const away = sum(outs);
+        if (!outs.length || away < total * cfg.keep || away > income * 1.05 || income > total * cfg.quiet) continue;
+        if ([...series, ...outs].every((t) => used.has(t.id))) continue;
+        // Один перевод через старый счёт бывает и у честных людей: вернули долг и сразу купили что-то нужное.
+        const n = series.length,
+          young = (outs[0].age ?? Infinity) <= cfg.young;
+        if (n === 1 && (!young || away > total * 1.05)) continue;
+        const wait = duration(outs[0].time - first.time),
+          ratio = Math.round(total / usual),
+          more = `в ${ratio} ${plural(ratio, 'раз', 'раза', 'раз')} больше обычной для счёта (${money(usual)})`;
+        found.push({
+          type: 'safeAccount',
+          title: 'Перевод на «безопасный счёт»',
+          amount: total,
+          summary: `${acc} отправил ${money(total)} незнакомому счёту ${to}${n > 1 ? ` за ${times(n)}` : ''}, это ${more}. Через ${wait} деньги начали уходить дальше: ${money(away)}.`,
+          transactions: [
+            ...series.map((t, i) => ({
+              tx: t,
+              points: cfg.points,
+              text: `${n > 1 ? `перевод ${i + 1} из ${n} незнакомому счёту, вместе ${money(total)}` : 'перевод незнакомому счёту'}, ${more}, и получатель почти сразу отправил деньги дальше`
+            })),
+            ...outs.map((t) => ({
+              tx: t,
+              points: cfg.points,
+              text: `${Math.round((t.amount / total) * 100)}% денег, которые ${acc} отправил незнакомому счёту, ушли дальше через ${duration(t.time - first.time)}`
+            }))
+          ],
+          accounts: [
+            { id: acc, points: 45, role: `отправил незнакомому счёту сумму ${more}, возможно, владельца обманули` },
+            { id: to, points: cfg.points, role: `получил ${money(total)} от незнакомого счёта и почти сразу отправил дальше` },
+            ...unique(outs.map((t) => t.to)).map((id) => ({
+              id,
+              points: 60,
+              role: `получил ${money(sum(outs.filter((t) => t.to === id)))}, которые прошли через ${to}`
+            }))
+          ]
+        });
+      }
+    }
+    return found;
+  }
+
+  // Со счёта за час уходит несколько крупных сумм людям, которым владелец раньше не платил. Днём так бывает и у честных,
+  // поэтому нужен ещё один факт: это ночь, чужой город или получатели тоже сразу отправили деньги дальше.
+  function findDrains(index, used, cfg, tooFast) {
+    const found = [],
+      common = middle(index.sorted.map((t) => t.amount)),
+      usualNight = index.nightIsUsual({ ...cfg, usual: Trace.config.schemes.nightBurst.usual });
+    for (const acc of index.senders) {
+      if (index.isFirm(acc)) continue;
+      const sent = index.sent(acc);
+      const fresh = sent.filter(
+        (t) =>
+          t.to !== acc &&
+          t.amount >= cfg.clash.minAmount &&
+          !used.has(t.id) &&
+          index.payersOf(t.to) < cfg.popular &&
+          !index.met(t.to, acc, t.time)
+      );
+      for (let i = 0; i < fresh.length; i++) {
+        let end = i;
+        while (end < fresh.length && fresh[end].time - fresh[i].time <= cfg.window) end++;
+        const near = fresh.slice(i, end),
+          start = near[0].time;
+        if (near.length < cfg.clash.minCount || sum(near) < cfg.clash.minTotal) continue;
+        const inside = new Set(near),
+          own = sent.filter((t) => !inside.has(t)),
+          mine = middle(own.map((t) => t.amount)),
+          usual = own.length >= cfg.minHistory ? mine : Math.max(mine, common);
+        const big = near.filter((t) => t.amount >= usual * cfg.times && !index.met(acc, t.to, start));
+        // Владелец платил в другом городе, пока с его счёта уходили эти деньги. Доехать за это время нельзя.
+        const clash = own.find((t) => big.length && big.every((x) => tooFast(t, x)));
+        const min = clash ? cfg.clash : cfg,
+          list = big.filter((t) => t.amount >= min.minAmount);
+        if (list.length < min.minCount || sum(list) < min.minTotal) continue;
+        const night = !usualNight && list.every((t) => hour(t.time) >= cfg.fromHour || hour(t.time) < cfg.untilHour);
+        const visits = (city) => own.filter((t) => t.city === city).length,
+          home = unique(own.map((t) => t.city)).sort((a, b) => visits(b) - visits(a))[0],
+          away = Boolean(home) && list.every((t) => t.city && t.city !== home);
+        const to = unique(list.map((t) => t.to));
+        const next = new Map(to.map((id) => [id, passedOn(index, id, list.filter((t) => t.to === id), cfg.after)])),
+          onward = [...next.values()].flat(),
+          moved = to.filter((id) => next.get(id).length).length >= to.length * cfg.passShare;
+        // Старый счёт долго молчал, вдруг получил деньги от незнакомых людей и сразу их раздал.
+        const before = index.receivedBetween(acc, start - cfg.woke.window, start),
+          first = before[0]?.time ?? start,
+          fileStart = index.sorted[0].time;
+        // Пять и больше переводов в рабочее время это скорее зарплата или расчёт с поставщиками.
+        const work = Trace.config.calming.payroll,
+          pays = list.length >= cfg.woke.payouts && list.every((t) => hour(t.time) >= work.fromHour && hour(t.time) < work.toHour);
+        const woke =
+          !pays &&
+          before.length > 0 &&
+          (list[0].age ?? 0) >= cfg.woke.minAge &&
+          first - fileStart >= cfg.woke.silence &&
+          !index.sentBetween(acc, first - cfg.woke.silence, first).length &&
+          !index.receivedBetween(acc, first - cfg.woke.silence, first - 1).length &&
+          sum(list) >= sum(before) * cfg.after.keep;
+        if (!night && !away && !moved && !clash && !woke) continue;
+        const n = list.length,
+          time = duration(list[n - 1].time - start),
+          why = [
+            night && 'это было ночью',
+            clash
+              ? `это было в городе ${list[0].city}, а владелец в то же время платил в городе ${clash.city}`
+              : away && `это было в городе ${list[0].city}, где владелец обычно не бывает`,
+            woke && `до этого счёт ${duration(first - fileStart < cfg.woke.silence * 2 ? cfg.woke.silence : first - fileStart)} молчал, а потом сразу раздал полученные деньги`,
+            moved && 'получатели почти сразу отправили деньги дальше'
+          ]
+            .filter(Boolean)
+            .join(', ');
+        found.push({
+          type: 'drain',
+          title: 'Счёт опустошают',
+          amount: sum(list),
+          summary: `${acc} за ${time} отправил ${money(sum(list))} за ${times(n)} тем, кому раньше не платил: ${why}.`,
+          transactions: [
+            ...list.map((t, k) => ({
+              tx: t,
+              points: cfg.points,
+              text: `крупный перевод ${k + 1} из ${n} за ${time} тем, кому раньше не платили: ${why}`
+            })),
+            ...onward.map((t) => ({
+              tx: t,
+              points: cfg.afterPoints,
+              text: `${t.from} получил деньги с опустошённого счёта и через ${duration(t.time - list.find((x) => x.to === t.from).time)} отправил их дальше`
+            }))
+          ],
+          accounts: [
+            {
+              id: acc,
+              points: cfg.points,
+              role: `за ${time} со счёта ушло ${money(sum(list))} незнакомым людям, возможно, доступ украден`
+            },
+            ...to.map((id) => ({
+              id,
+              points: next.get(id).length ? 72 : 50,
+              role: `получил ${money(sum(list.filter((t) => t.to === id)))} с опустошённого счёта${next.get(id).length ? ' и сразу отправил дальше' : ''}`
+            })),
+            ...unique(onward.map((t) => t.to))
+              .filter((id) => id !== acc && !to.includes(id))
+              .map((id) => ({
+                id,
+                points: 60,
+                role: `получил деньги с опустошённого счёта: ${money(sum(onward.filter((t) => t.to === id)))}`
+              }))
+          ]
+        });
+        i = fresh.indexOf(near[near.length - 1]);
+      }
+    }
+    return found;
+  }
+
+  // Новый счёт собирает деньги от незнакомых людей и по частям, раз за разом, отправляет их одному и тому же получателю.
+  // «Сборщик переводов» ждёт один большой вывод, а здесь выводов много. Так работают магазины-однодневки.
+  function findFreshCollectors(index, used, cfg) {
+    const found = [];
+    for (const acc of index.receivers) {
+      const sent = index.sent(acc);
+      if (sent.length < cfg.minOuts || (sent[0].age ?? Infinity) > cfg.maxAge) continue;
+      const income = index.received(acc).filter((t) => t.from !== acc),
+        payers = unique(income.map((t) => t.from)),
+        total = sum(income);
+      if (payers.length < cfg.minSenders || total < cfg.minTotal) continue;
+      const to = unique(sent.map((t) => t.to)).sort(
+        (a, b) => sum(sent.filter((t) => t.to === b)) - sum(sent.filter((t) => t.to === a))
+      );
+      const main = to.slice(0, cfg.maxEnds),
+        outs = sent.filter((t) => main.includes(t.to) && t.amount >= total * cfg.minPart);
+      if (to.length > cfg.maxPeople) continue;
+      if (outs.length < cfg.minOuts || sum(outs) < total * cfg.keep || sum(outs) > total * 1.05) continue;
+      if (sum(outs) < sum(sent) * cfg.share) continue;
+      const list = [...income.filter((t) => t.time < outs[outs.length - 1].time), ...outs].sort((a, b) => a.time - b.time);
+      if (list.filter((t) => used.has(t.id)).length > list.length / 2) continue;
+      const ends = unique(outs.map((t) => t.to)),
+        n = payers.length,
+        days = sent[0].age;
+      found.push({
+        type: 'collector',
+        title: 'Сборщик переводов',
+        fresh: true,
+        amount: total,
+        summary: `Новый счёт ${acc} собрал ${money(total)} от ${n} разных людей и за ${times(outs.length)} отправил ${money(sum(outs))} на ${ends.join(', ')}.`,
+        transactions: list.map((t) => ({
+          tx: t,
+          points: cfg.points,
+          text: outs.includes(t)
+            ? `вывод денег, которые новый счёт собрал от ${n} разных людей`
+            : `один из переводов от ${n} разных людей на новый счёт ${acc}, деньги с него по частям уходят дальше`
+        })),
+        accounts: [
+          ...payers.map((id) => ({ id, points: 42, role: `перевёл деньги на новый счёт ${acc}, возможно, пострадал` })),
+          { id: acc, points: 88, role: `счёту ${days} дн., собрал ${money(total)} от ${n} людей и по частям вывел` },
+          ...ends.map((id) => ({ id, points: 74, role: `получил собранные деньги: ${money(sum(outs.filter((t) => t.to === id)))}` }))
+        ]
+      });
+    }
+    return found;
+  }
+
+  // Несколько совсем мелких операций подряд, а потом крупная. Так проверяют, работает ли украденная карта.
+  function findProbes(index, cfg) {
+    const found = [];
+    for (const acc of index.senders) {
+      const sent = index.isFirm(acc) ? [] : index.sent(acc);
+      for (let i = 0; i < sent.length; i++) {
+        if (sent[i].amount > cfg.maxAmount) continue;
+        const near = sent.filter((t, j) => j >= i && t.time - sent[i].time <= cfg.window),
+          small = near.filter((t) => t.amount <= cfg.maxAmount);
+        if (small.length < cfg.minCount) continue;
+        const lastSmall = small[small.length - 1],
+          known = new Set(sent.slice(0, i).map((t) => t.to));
+        const big = sent.filter(
+          (t) =>
+            t.time >= small[cfg.minCount - 1].time &&
+            t.time - lastSmall.time <= cfg.wait &&
+            t.amount >= cfg.minAmount &&
+            !known.has(t.to)
+        );
+        if (!big.length) continue;
+        const list = [...small, ...big].sort((a, b) => a.time - b.time),
+          n = small.length,
+          to = unique(list.map((t) => t.to)),
+          time = duration(big[0].time - small[0].time);
+        found.push({
+          type: 'probes',
+          title: 'Пробные суммы, потом крупная',
+          amount: sum(big),
+          summary: `${acc} сделал ${n} ${plural(n, 'мелкую операцию', 'мелкие операции', 'мелких операций')} до ${money(Math.max(...small.map((t) => t.amount)))}, а через ${time} после первой отправил ${money(sum(big))}.`,
+          transactions: list.map((t) => ({
+            tx: t,
+            points: cfg.points,
+            text: big.includes(t)
+              ? `крупная сумма сразу после ${n} пробных операций до ${money(Math.max(...small.map((x) => x.amount)))}`
+              : `одна из ${n} пробных операций, после них ушло ${money(sum(big))}`
+          })),
+          accounts: [
+            { id: acc, points: cfg.points, role: `${n} ${plural(n, 'пробная операция', 'пробные операции', 'пробных операций')} и сразу крупная сумма, возможно, данные карты украдены` },
+            ...to.map((id) => ({
+              id,
+              points: big.some((t) => t.to === id) ? 72 : 45,
+              role: big.some((t) => t.to === id)
+                ? `получил ${money(sum(big.filter((t) => t.to === id)))} сразу после пробных операций`
+                : 'получил пробные мелкие операции'
+            }))
+          ]
+        });
+        i = sent.indexOf(list[list.length - 1]);
+      }
+    }
+    return found;
+  }
+
+  // Один и тот же счёт раз за разом получает деньги от разных людей и за пару часов отправляет их дальше.
+  function findRelays(index, used, cfg) {
+    const found = [];
+    for (const acc of index.receivers) {
+      const income = index.received(acc).filter((t) => t.from !== acc),
+        sent = index.sent(acc);
+      if (!sent.length || index.payersOf(acc) >= cfg.popular) continue;
+      const spent = new Set(),
+        passes = [];
+      for (const out of sent) {
+        if (out.amount < cfg.minAmount || out.to === acc) continue;
+        // Деньги, которые пришли за последние часы и ещё не ушли. Берём их от новых к старым, пока сумма не сойдётся.
+        const into = [];
+        for (const t of income.filter((x) => x.time < out.time && out.time - x.time <= cfg.maxGap).reverse()) {
+          if (spent.has(t.id) || t.from === out.to || t.amount < cfg.minAmount) continue;
+          if ((sum(into) + t.amount) * cfg.keep > out.amount) break;
+          into.unshift(t);
+        }
+        if (!into.length || out.amount > sum(into)) continue;
+        into.forEach((t) => spent.add(t.id));
+        passes.push({ into, out });
+      }
+      const payers = unique(passes.flatMap((p) => p.into.map((t) => t.from))),
+        total = sum(passes.flatMap((p) => p.into)),
+        young = (sent[0].age ?? Infinity) <= cfg.young;
+      const need = young ? cfg.youngCount : cfg.minCount;
+      if (passes.length < need || payers.length < need || total < sum(income) * cfg.share) continue;
+      const list = passes.flatMap((p) => [...p.into, p.out]).sort((a, b) => a.time - b.time);
+      if (list.every((t) => used.has(t.id))) continue;
+      const n = passes.length,
+        slowest = duration(Math.max(...passes.map((p) => p.out.time - p.into[0].time))),
+        into = new Set(passes.flatMap((p) => p.into));
+      found.push({
+        type: 'relay',
+        title: 'Счёт-транзит',
+        amount: total,
+        summary: `${acc} ${n} ${plural(n, 'раз', 'раза', 'раз')} получил деньги от разных людей, всего ${money(total)}, и каждый раз отправил почти всё дальше не позже чем через ${slowest}.`,
+        transactions: list.map((t) => ({
+          tx: t,
+          points: cfg.points,
+          text: into.has(t)
+            ? `деньги пришли на ${acc}, который ${n} ${plural(n, 'раз', 'раза', 'раз')} быстро отправлял чужие деньги дальше`
+            : `${acc} отправил дальше только что полученные деньги, так было ${n} ${plural(n, 'раз', 'раза', 'раз')}`
+        })),
+        accounts: [
+          ...payers.map((id) => ({ id, points: 45, role: `перевёл деньги на счёт-транзит ${acc}, возможно, пострадал` })),
+          { id: acc, points: 84, role: `${n} ${plural(n, 'раз', 'раза', 'раз')} получил деньги от разных людей и сразу отправил их дальше` },
+          ...unique(passes.map((p) => p.out.to)).map((id) => ({ id, points: 62, role: `получил деньги, которые прошли через ${acc}` }))
+        ]
+      });
+    }
+    return found;
+  }
+
+  // Счёт собирает крупные суммы, а первым вкладчикам возвращает понемногу: всем поровну или один и тот же процент.
+  // Так держится пирамида. У обычной торговли возвраты разные, а клиенты платят много раз.
+  function findPyramids(index, cfg) {
+    const found = [];
+    const alike = (list) => Math.max(...list) <= Math.min(...list) * cfg.alike;
+    for (const acc of index.receivers) {
+      const all = index.received(acc).filter((t) => t.amount >= cfg.minAmount && t.from !== acc);
+      if (all.length < cfg.minPayers) continue;
+      const income = all.filter((t) => t.time - all[0].time <= cfg.window),
+        payers = unique(income.map((t) => t.from));
+      if (payers.length < cfg.minPayers || income.length > payers.length * cfg.perPayer) continue;
+      if (sum(income) < sum(index.received(acc)) * cfg.share) continue;
+      const back = [];
+      for (const id of payers) {
+        const first = income.find((t) => t.from === id);
+        const list = index
+          .sent(acc)
+          .filter((t) => t.to === id && t.time > first.time && t.amount <= first.amount * cfg.maxBack);
+        if (list.length) back.push({ id, list, part: list[0].amount / first.amount });
+      }
+      if (back.length < cfg.minBack || back.length < payers.length * cfg.backShare) continue;
+      if (!alike(back.map((b) => b.list[0].amount)) && !alike(back.map((b) => b.part))) continue;
+      const returned = back.flatMap((b) => b.list),
+        total = sum(income);
+      const outs = index
+        .sent(acc)
+        .filter((t) => t.time > income[0].time && t.amount >= total * cfg.minOut && !returned.includes(t));
+      const list = [...income, ...returned, ...outs].sort((a, b) => a.time - b.time);
+      const n = payers.length,
+        m = back.length;
+      found.push({
+        type: 'pyramid',
+        title: 'Похоже на пирамиду',
+        amount: total,
+        summary: `${acc} собрал ${money(total)} от ${n} человек, а ${m} из них вернул по небольшой части, всего ${money(sum(returned))}.`,
+        transactions: list.map((t) => ({
+          tx: t,
+          points: cfg.points,
+          text: returned.includes(t)
+            ? `небольшая выплата тому, кто раньше внёс деньги на ${acc}`
+            : outs.includes(t)
+              ? `вывод ${money(t.amount)} из денег, собранных с ${n} человек`
+              : `взнос на ${acc}, который собирает деньги и ${m} людям уже вернул по небольшой части`
+        })),
+        accounts: [
+          { id: acc, points: 86, role: `собрал ${money(total)} от ${n} человек и вернул лишь часть, похоже на пирамиду` },
+          ...payers.map((id) => ({ id, points: 45, role: `внёс деньги на ${acc}, возможно, обманут обещанием выплат` })),
+          ...unique(outs.map((t) => t.to)).filter((id) => !payers.includes(id)).map((id) => ({ id, points: 66, role: `получил вывод собранных денег: ${money(sum(outs.filter((t) => t.to === id)))}` }))
+        ]
+      });
+    }
+    return found;
+  }
+
+  // Два или три счёта много раз за день переводят друг другу почти одну и ту же сумму: оборот есть, а смысла нет.
+  function findPingPong(index, cfg) {
+    const found = [],
+      used = new Set();
+    const alike = (a, b) => Math.abs(a - b) <= b * cfg.spread;
+    for (const first of index.sorted) {
+      if (used.has(first.id) || first.amount < cfg.minAmount || first.from === first.to) continue;
+      const group = new Set([first.from, first.to]);
+      const near = (id) =>
+        index
+          .sentBetween(id, first.time, first.time + cfg.window)
+          .filter((t) => !used.has(t.id) && t.to !== t.from && alike(t.amount, first.amount));
+      const both = (a, b) => near(a).some((t) => t.to === b) && near(b).some((t) => t.to === a);
+      if (!both(first.from, first.to)) continue;
+      for (const id of [...group])
+        for (const t of near(id))
+          if (group.size < cfg.maxAccounts && !group.has(t.to) && both(id, t.to)) group.add(t.to);
+      const list = [...group]
+        .flatMap(near)
+        .filter((t) => group.has(t.to))
+        .sort((a, b) => a.time - b.time);
+      if (list.length < cfg.minCount) continue;
+      list.forEach((t) => used.add(t.id));
+      const n = list.length,
+        ids = [...group],
+        time = duration(list[n - 1].time - list[0].time),
+        between = `${ids.length} ${plural(ids.length, 'счёт', 'счёта', 'счетов')}`;
+      found.push({
+        type: 'pingPong',
+        title: 'Одни и те же деньги туда и обратно',
+        amount: sum(list),
+        summary: `${ids.join(', ')} за ${time} ${n} ${plural(n, 'раз', 'раза', 'раз')} перевели друг другу почти одинаковую сумму, около ${money(middle(list.map((t) => t.amount)))}.`,
+        transactions: list.map((t, i) => ({
+          tx: t,
+          points: cfg.points,
+          text: `перевод ${i + 1} из ${n} за ${time}: ${between} гоняют друг другу почти одну и ту же сумму`
+        })),
+        accounts: ids.map((id) => ({ id, points: 78, role: `за ${time} много раз отправлял и получал почти одну и ту же сумму` }))
+      });
+    }
+    return found;
+  }
+
+  Trace.victimSchemes = { findSafeAccounts, findDrains, findFreshCollectors, findProbes, findRelays, findPyramids, findPingPong };
 })((globalThis.Trace ??= {}));
 
 // ===== src/risk/schemes.js =====
 // Поиск схем. Каждая функция возвращает список схем одного вида:
 // { type, title, summary, amount, transactions: [{ tx, points, text }], accounts: [{ id, points, role }] }
 (function (Trace) {
-  const { money, clock, hour, plural, duration, buildIndex } = Trace.helpers;
+  const { money, clock, hour, plural, duration, buildIndex, passedOn } = Trace.helpers;
   const HOUR = 3600000;
   const sum = (list) => list.reduce((a, tx) => a + tx.amount, 0);
   const unique = (list) => [...new Set(list)];
@@ -669,6 +1310,19 @@ if (globalThis.Trace?.started) return;
             continue;
           }
           i += pairs.length;
+          // Схема уже видна. Теперь добавляем посредников, которые передали деньги позже остальных.
+          const taken = new Set(pairs.flatMap((p) => p.map((t) => t.id)));
+          for (const t of cfg.late ? index.sentBetween(source, start - cfg.window, start + cfg.window) : []) {
+            if (t.amount < cfg.minAmount || t.to === collector || taken.has(t.id) || used.has(t.id)) continue;
+            const second = index
+              .sentBetween(t.to, t.time, t.time + cfg.late)
+              .find((x) => x.to === collector && !taken.has(x.id) && x.amount <= t.amount && x.amount >= t.amount * cfg.keep);
+            if (!second) continue;
+            pairs.push([t, second]);
+            middle.push(...(middle.includes(t.to) ? [] : [t.to]));
+            [t, second].forEach((x) => taken.add(x.id));
+          }
+          pairs.sort((a, b) => a[0].time - b[0].time);
           const firsts = pairs.map((p) => p[0]),
             seconds = pairs.map((p) => p[1]),
             total = sum(firsts);
@@ -792,7 +1446,7 @@ if (globalThis.Trace?.started) return;
             .filter((t) => t.time < start && !used.has(t.id));
           const senders = unique(incoming.map((t) => t.from)),
             total = sum(incoming);
-          if (senders.length < cfg.minSenders || sum(outs) < total * cfg.keep || sum(outs) > total * cfg.over) continue;
+          if (senders.length < cfg.minSenders || sum(outs) < total * ((sent[i].age ?? Infinity) <= cfg.young ? cfg.youngKeep : cfg.keep) || sum(outs) > total * cfg.over) continue;
           if (cfg.hold) {
             const waited = start - incoming[incoming.length - 1].time;
             if (waited > cfg.hold || total < cfg.minTotal || outs.some((t) => used.has(t.id))) continue;
@@ -817,7 +1471,9 @@ if (globalThis.Trace?.started) return;
           const repeats = Math.max(...incoming.map((t) => incoming.filter((x) => x.amount === t.amount).length));
           const gift =
             (outs[0].age ?? 0) >= cfg.calm.minAge &&
-            (repeats >= incoming.length * cfg.calm.sameAmounts || outs.every((t) => t.channel === 'card'));
+            (repeats >= incoming.length * cfg.calm.sameAmounts ||
+              incoming.filter((t) => t.amount % cfg.calm.round === 0).length >= incoming.length * cfg.calm.roundShare ||
+              outs.every((t) => t.channel === 'card'));
           const now = new Set(incoming.map((t) => t.id));
           const known = new Set(
             index
@@ -887,20 +1543,46 @@ if (globalThis.Trace?.started) return;
     return found;
   }
 
+  // Хотя бы пять частей одному или двум получателям, и каждая ниже порога не больше чем на 16%.
+  function looseGroup(sent, first, limit, { window, loose }) {
+    const list = sent.filter(
+      (t) =>
+        Math.abs(t.time - first.time) <= window &&
+        t.time - first.time > -window / 2 &&
+        t.amount < limit &&
+        t.amount >= limit * loose.near
+    );
+    const to = unique(list.map((t) => t.to));
+    return list.length >= loose.minCount && to.length <= loose.maxReceivers ? list : [];
+  }
+
   // Несколько переводов за день чуть ниже круглой суммы. Если рядом платили ещё многим людям, это похоже на зарплату, её пропускаем.
   function findSplitting(index, cfg) {
     const found = [];
     for (const acc of index.senders) {
       for (const limit of cfg.limits) {
-        const near = index.sent(acc).filter((t) => t.amount < limit && t.amount >= limit * cfg.near);
+        const near = index.sent(acc).filter((t) => t.amount < limit && t.amount >= limit * cfg.wide.near);
+        const close = (t) => t.amount >= limit * cfg.near;
         for (let i = 0; i < near.length;) {
-          const group = near.filter((t, j) => j >= i && t.time - near[i].time <= cfg.window);
+          const day = near.filter((t, j) => j >= i && t.time - near[i].time <= cfg.window);
+          const alike = day.length >= cfg.wide.minCount && day.every((t) => t.to === day[0].to);
+          let group = alike ? day : close(near[i]) ? day.filter(close) : [];
+          if (group.length < cfg.minCount && !alike) group = looseGroup(index.sent(acc), near[i], limit, cfg);
           if (group.length < cfg.minCount) {
             i++;
             continue;
           }
-          i += group.length;
+          i += day.length;
           const receivers = unique(group.map((t) => t.to));
+          // К серии относятся и части поменьше, если они ушли тем же получателям в эти же сутки.
+          const inside = new Set(group),
+            rest = index
+              .sentBetween(acc, group[0].time - cfg.window, group[group.length - 1].time + cfg.window)
+              .filter(
+                (t) =>
+                  !inside.has(t) && t.amount < limit && t.amount >= limit * cfg.loose.near && receivers.includes(t.to)
+              );
+          group = [...group, ...rest].sort((a, b) => a.time - b.time);
           const around = index.sentBetween(acc, group[0].time - HOUR, group[group.length - 1].time + HOUR);
           if (unique(around.map((t) => t.to)).length > cfg.maxReceivers) continue;
           found.push({
@@ -986,10 +1668,22 @@ if (globalThis.Trace?.started) return;
     return found;
   }
 
+  // Признак для этого файла обычный: риск только средний, и в тексте написано почему.
+  const soften = (found, points, why) =>
+    found.map((s) => ({
+      ...s,
+      often: true,
+      summary: s.summary.replace(/\.$/, `${why}.`),
+      transactions: s.transactions.map((h) => ({ ...h, points, medium: true, text: h.text + why })),
+      accounts: s.accounts.map((a) => ({ ...a, points: Math.min(a.points, points), medium: true }))
+    }));
+
   // Серия ночных переводов разным людям за несколько минут. Мелочь не считаем: так ночью делят счёт за ужин.
   function findNightBursts(index, cfg) {
-    const found = [];
+    const found = [],
+      usual = index.nightIsUsual(cfg);
     for (const acc of index.senders) {
+      if (index.isFirm(acc)) continue;
       const night = index.sent(acc).filter((t) => hour(t.time) < cfg.untilHour || hour(t.time) >= cfg.fromHour);
       for (let i = 0; i < night.length;) {
         const group = night.filter((t, j) => j >= i && t.time - night[i].time <= cfg.window);
@@ -1000,6 +1694,11 @@ if (globalThis.Trace?.started) return;
         }
         i += group.length;
         const time = duration(group[group.length - 1].time - group[0].time);
+        // Получатели, которые почти сразу отправили эти деньги дальше, скорее всего помогают вору.
+        const next = new Map(
+          receivers.map((id) => [id, passedOn(index, id, group.filter((t) => t.to === id), cfg.after)])
+        );
+        const onward = [...next.values()].flat();
         found.push({
           type: 'nightBurst',
           title: 'Ночная серия',
@@ -1009,19 +1708,33 @@ if (globalThis.Trace?.started) return;
             tx: t,
             points: cfg.points,
             text: `перевод в ${clock(t.time)} ночи, ${k + 1} из ${group.length} за ${time} разным людям`
-          })),
+          })).concat(
+            onward.map((t) => ({
+              tx: t,
+              points: cfg.afterPoints,
+              text: `${t.from} получил деньги из ночной серии и через ${duration(t.time - group.find((x) => x.to === t.from).time)} отправил их дальше`
+            }))
+          ),
           accounts: [
             {
               id: acc,
               points: 78,
               role: `${group.length} ночных переводов за ${time}, возможно, доступ к счёту украден`
             },
-            ...receivers.map((id) => ({ id, points: 40, role: `получил ночной перевод из серии от ${acc}` }))
+            ...receivers.map((id) => ({
+              id,
+              points: next.get(id).length ? 72 : 40,
+              role: `получил ночной перевод из серии от ${acc}${next.get(id).length ? ' и сразу отправил деньги дальше' : ''}`
+            })),
+            ...unique(onward.map((t) => t.to))
+              .filter((id) => id !== acc && !receivers.includes(id))
+              .map((id) => ({ id, points: 60, role: `получил деньги из ночной серии: ${money(sum(onward.filter((t) => t.to === id)))}` }))
           ]
         });
       }
     }
-    return found;
+    if (!usual) return found;
+    return soften(found, cfg.usual.points, '. В этом файле ночью платят почти так же часто, как днём, поэтому риск только средний');
   }
 
   const CITIES = {
@@ -1103,50 +1816,80 @@ if (globalThis.Trace?.started) return;
     return Math.round(2 * 6371 * Math.asin(Math.sqrt(h)));
   }
 
+  // Успел бы человек попасть из одного города в другой между двумя операциями. Если города нет в списке, km пустое.
+  function tooFast(a, b, cfg) {
+    if (!a.city || !b.city || cityName(a.city) === cityName(b.city)) return null;
+    const km = distance(a.city, b.city),
+      gap = Math.abs(b.time - a.time);
+    const fast =
+      km === null
+        ? gap <= cfg.unknownGap
+        : gap / HOUR < Math.min(km / cfg.carSpeed, cfg.airportHours + km / cfg.planeSpeed);
+    return fast ? { km, gap } : null;
+  }
+
   // Свой признак: одной картой заплатили в двух городах быстрее, чем можно доехать или долететь.
   function findCardJumps(index, cfg) {
     const found = [];
     for (const acc of index.senders) {
-      const card = index.sent(acc).filter((t) => (t.channel === 'card' || t.channel === 'atm') && t.city);
+      const sent = index.sent(acc),
+        card = sent.filter((t) => (t.channel === 'card' || t.channel === 'atm') && t.city),
+        seen = new Set();
+      const visits = (t) => sent.filter((x) => x.city && cityName(x.city) === cityName(t.city)).length;
       for (let i = 1; i < card.length; i++) {
         const a = card[i - 1],
-          b = card[i];
-        if (cityName(a.city) === cityName(b.city)) continue;
-        const km = distance(a.city, b.city),
-          gap = b.time - a.time;
-        const impossible =
-          km === null
-            ? gap <= cfg.unknownGap
-            : gap / HOUR < Math.min(km / cfg.carSpeed, cfg.airportHours + km / cfg.planeSpeed);
-        if (!impossible) continue;
+          b = card[i],
+          jump = tooFast(a, b, cfg);
+        if (!jump) continue;
+        const { km, gap } = jump;
+        // Чужой город тот, где владелец бывает реже. Если поровну, подозрительна вторая оплата.
+        const far = visits(a) < visits(b) ? a : b,
+          home = far === a ? b : a;
+        if (seen.has(far.id)) continue;
+        const own = sent.filter((t) => cityName(t.city ?? '') !== cityName(far.city)).map((t) => t.amount);
+        const usual = own.sort((x, y) => x - y)[own.length >> 1];
+        const near = sent.filter(
+          (t) =>
+            t !== far &&
+            t.city &&
+            cityName(t.city) === cityName(far.city) &&
+            Math.abs(t.time - far.time) <= cfg.near &&
+            t.amount >= usual * cfg.times
+        );
+        [far, ...near].forEach((t) => seen.add(t.id));
         // Незнакомое название может быть пригородом, поэтому без расстояния это только средний уровень.
+        const small = [far, ...near].every((t) => t.amount < usual * cfg.times),
+          medium = km === null || small;
         const way =
           km === null ? ', расстояние между ними неизвестно' : `, между ними ${Trace.helpers.number.format(km)} км`;
-        const points = km === null ? cfg.unknownPoints : cfg.points;
+        const maybe =
+          small && km !== null ? '. Но сумма обычная, поэтому магазин мог быть просто записан в другом городе' : '';
+        const points = medium ? cfg.unknownPoints : cfg.points,
+          order = [far, home, ...near].sort((x, y) => x.time - y.time);
+        const text = (t) =>
+          t === home
+            ? `${home === a ? 'через' : 'за'} ${duration(gap)} ${home === a ? '' : 'до этого '}той же картой заплатили в другом городе: ${far.city}`
+            : t === far
+              ? far === b
+                ? `карта «переместилась»: ${a.city} → ${b.city} за ${duration(gap)}${way}${maybe}`
+                : `карта сработала в городе ${far.city}, а через ${duration(gap)} уже в городе ${home.city}${way}${maybe}`
+              : `ещё один крупный перевод из города ${far.city}, пока карта была в другом городе`;
         found.push({
           type: 'cardJump',
           title: 'Карта в двух городах',
-          amount: b.amount,
-          summary: `Картой ${acc} заплатили в городе ${a.city}, а через ${duration(gap)} в городе ${b.city}${way}.`,
-          transactions: [
-            {
-              tx: a,
-              points: 45,
-              medium: true,
-              text: `через ${duration(gap)} той же картой заплатили в другом городе: ${b.city}`
-            },
-            {
-              tx: b,
-              points,
-              medium: km === null,
-              text: `карта «переместилась»: ${a.city} → ${b.city} за ${duration(gap)}${way}`
-            }
-          ],
+          amount: far.amount + near.reduce((x, t) => x + t.amount, 0),
+          summary: `Картой ${acc} заплатили в городе ${a.city}, а через ${duration(gap)} в городе ${b.city}${way}${maybe}.`,
+          transactions: order.map((t) => ({
+            tx: t,
+            points: t === home ? 45 : points,
+            medium: medium || t === home,
+            text: text(t)
+          })),
           accounts: [
             {
               id: acc,
               points,
-              medium: km === null,
+              medium,
               role: `карта сработала в двух городах за ${duration(gap)}, возможно, её данные украдены`
             }
           ]
@@ -1171,7 +1914,7 @@ if (globalThis.Trace?.started) return;
       for (const t of sent) {
         if (t.amount < cfg.minAmount || used.has(t.id) || sent.length < 2) continue;
         // Когда своих операций мало, сравниваем и с обычной суммой по файлу.
-        // Обычная сумма это середина остальных операций счёта.
+        // Обычная сумма это середина остальных операций счёта. Из двух средних берём большую, так строже.
         const others = sent.length - 1,
           few = others < cfg.minHistory,
           mid = others >> 1;
@@ -1202,7 +1945,9 @@ if (globalThis.Trace?.started) return;
         });
       }
     }
-    return found;
+    // Один такой перевод на сотню операций это редкость. Если их больше, для файла это обычное дело: риск средний.
+    if (found.length <= Math.max(cfg.rare, index.sorted.length * cfg.rareShare)) return found;
+    return soften(found, cfg.oftenPoints, `. В этом файле таких переводов много, ${found.length}, поэтому риск только средний`);
   }
 
   // Сеть посредников: разные люди платят посредникам, а те за несколько часов передают деньги одним и тем же счетам.
@@ -1544,13 +2289,31 @@ if (globalThis.Trace?.started) return;
     found.push(...findLoops(rest(), cfg.loop));
     found.push(...findScatters(rest(), cfg.scatter));
     found.push(...findChains(rest(), cfg.chain, new Set(), index));
-    return found.map((s) => ({
-      ...s,
-      ...SLOW[s.type],
-      slow: true,
-      transactions: s.transactions.map((h) => ({ ...h, points: cfg.points })),
-      accounts: s.accounts.map((a) => ({ ...a, points: a.points < 60 ? cfg.senderPoints : cfg.points }))
-    }));
+    // Большая сумма прошла через несколько счетов почти без потерь: это уже не совпадение.
+    const exact = (s) => {
+      const amounts = s.transactions.map((h) => h.tx.amount),
+        min = Math.min(...amounts);
+      return s.type === 'chain' && min >= cfg.chain.exact.minAmount && min >= Math.max(...amounts) * cfg.chain.exact.keep;
+    };
+    return found.map((s) =>
+      exact(s)
+        ? {
+            ...s,
+            days: true,
+            transactions: s.transactions.map((h) => ({ ...h, points: cfg.chain.exact.points })),
+            accounts: s.accounts.map((a) => ({ ...a, points: Math.min(a.points, cfg.chain.exact.points) }))
+          }
+        : slowed(s)
+    );
+    function slowed(s) {
+      return {
+        ...s,
+        ...SLOW[s.type],
+        slow: true,
+        transactions: s.transactions.map((h) => ({ ...h, points: cfg.points })),
+        accounts: s.accounts.map((a) => ({ ...a, points: a.points < 60 ? cfg.senderPoints : cfg.points }))
+      };
+    }
   }
 
   Trace.findSchemes = function (transactions, config = Trace.config) {
@@ -1567,6 +2330,16 @@ if (globalThis.Trace?.started) return;
       ...findNightBursts(index, c.nightBurst),
       ...findCardJumps(index, c.cardJump)
     ];
+    const more = Trace.victimSchemes;
+    fast.push(
+      ...more.findProbes(index, c.probes),
+      ...more.findPingPong(index, c.pingPong),
+      ...more.findPyramids(index, c.pyramid),
+      ...more.findRelays(index, idsOf(fast), c.relay)
+    );
+    fast.push(...more.findFreshCollectors(index, idsOf(fast), c.collector.fresh));
+    fast.push(...more.findSafeAccounts(index, idsOf(fast), c.safeAccount));
+    fast.push(...more.findDrains(index, idsOf(fast), c.drain, (a, b) => tooFast(a, b, c.cardJump)?.km));
     // Долгие схемы ищем среди переводов, которые не объяснились быстрыми.
     fast.push(...findNetworks(index, idsOf(fast), c.network));
     fast.push(...findPilings(index, idsOf(fast), c.piling));
@@ -1602,7 +2375,11 @@ if (globalThis.Trace?.started) return;
       pay = config.calming.payroll;
     const allAmounts = transactions.map((t) => t.amount).sort((a, b) => a - b);
     const common = allAmounts[allAmounts.length >> 1]; // обычная сумма по всему файлу
-    const result = new Map();
+    const result = new Map(),
+      payers = new Map();
+    const payersOf = (id) =>
+      payers.get(id) ?? payers.set(id, new Set(index.received(id).map((t) => t.from)).size).get(id);
+    const met = (a, b, time) => index.sent(a).some((t) => t.to === b && t.time < time);
 
     for (const acc of index.senders) {
       const sent = index.sent(acc),
@@ -1669,6 +2446,22 @@ if (globalThis.Trace?.started) return;
           !knownReceivers.has(tx.to)
         )
           add(c.newReceiver.points, 'новый получатель', 'newReceiver');
+        const big = c.bigStranger;
+        if (
+          hasHistory &&
+          !inBurst &&
+          tx.channel !== 'card' &&
+          tx.amount >= big.minAmount &&
+          times >= big.times &&
+          payersOf(tx.to) < big.popular &&
+          !met(acc, tx.to, tx.time) &&
+          !met(tx.to, acc, tx.time)
+        )
+          add(
+            big.points,
+            `крупная сумма ушла на незнакомый счёт, которому всего ${plural(payersOf(tx.to), 'платил', 'платили', 'платили')} ${payersOf(tx.to)} ${plural(payersOf(tx.to), 'счёт', 'счёта', 'счетов')}`,
+            'bigStranger'
+          );
         if (tx.age !== null && tx.age < c.youngAccount.days && tx.amount >= c.youngAccount.minAmount) {
           add(c.youngAccount.points, `счёту всего ${tx.age} дн., а сумма крупная`, 'youngAccount');
         }
@@ -1817,12 +2610,30 @@ if (globalThis.Trace?.started) return;
   Trace.levelOf = (score, config = Trace.config) =>
     score >= config.levels.high ? 'high' : score >= config.levels.medium ? 'medium' : 'low';
 
+  // Во сколько раз уменьшить пороги в тенге, чтобы они подходили к суммам этого файла. 1: ничего не менять.
+  Trace.fitScale = function (transactions, { usual, minOperations } = Trace.config.fit) {
+    if (transactions.length < minOperations) return 1;
+    const amounts = transactions.map((t) => t.amount).sort((a, b) => a - b);
+    return Math.min(1, amounts[amounts.length >> 1] / usual);
+  };
+
+  // Меняются только наименьшие суммы. Круглые пороги дробления, проценты, часы и баллы остаются прежними.
+  const MONEY = ['min', 'minAmount', 'minTotal'];
+  function fitted(node, scale) {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return node;
+    return Object.fromEntries(
+      Object.entries(node).map(([k, v]) => [k, MONEY.includes(k) ? v * scale : fitted(v, scale)])
+    );
+  }
+
   function scoreTransaction(tx, hits, allSignals, config) {
     // Цепочка, раздача и круг уже учитывают быстрый транзит, второй раз его не считаем.
     // Крупная сумма и новый получатель уже входят в «Крупный перевод незнакомцу».
     const counted = [
       ...(hits.some((h) => ['chain', 'scatter', 'loop'].includes(h.type)) ? ['transit'] : []),
-      ...(hits.some((h) => h.type === 'stranger') ? ['amount', 'noHistory', 'newReceiver'] : [])
+      ...(hits.some((h) => h.type === 'stranger') ? ['amount', 'noHistory', 'newReceiver'] : []),
+      // Перевод незнакомцу считаем только вне схем, и тогда нового получателя второй раз не добавляем.
+      ...(hits.length ? ['bigStranger'] : allSignals.some((s) => s.code === 'bigStranger') ? ['newReceiver'] : [])
     ];
     const signals = allSignals.filter((s) => !counted.includes(s.code));
     const single = signals.reduce((a, s) => a + s.points, 0);
@@ -1853,11 +2664,10 @@ if (globalThis.Trace?.started) return;
     const top = roles.every((r) => r.medium) ? config.signals.cap : 100;
     const score = clamp(Math.min(top, Math.max(best + Math.max(0, extra) * config.account.nextScheme, own)));
     const details = [...roles].sort(byPoints).map((r) => ({ points: r.points, text: r.role, scheme: r.scheme }));
-    if (worst && worst.score >= 20) {
-      worst.details
-        .filter((d) => d.points > 0)
-        .slice(0, 2)
-        .forEach((d) => details.push({ points: d.points, text: `${worst.id}: ${d.text}` }));
+    // Причина нужна у любой оценки больше нуля. Показываем все слагаемые, чтобы сумма сходилась с оценкой.
+    // У участника схемы слабые признаки других операций только мешают.
+    if (worst && worst.score >= (roles.length ? 20 : 1)) {
+      worst.details.forEach((d) => details.push({ points: d.points, text: `${worst.id}: ${d.text}` }));
     }
     if (!details.length) details.push({ points: 0, text: NOTHING });
     const total = (list) => list.reduce((a, t) => a + t.amount, 0);
@@ -1877,6 +2687,8 @@ if (globalThis.Trace?.started) return;
 
   // Только правила, без второго мнения модели. Этого хватает, чтобы пересчитать оценку в whatif.js.
   Trace.scoreAll = function (transactions, config = Trace.config) {
+    const scale = Trace.fitScale(transactions, config.fit);
+    if (scale < 1) config = { ...config, schemes: fitted(config.schemes, scale), signals: fitted(config.signals, scale) };
     const schemes = Trace.findSchemes(transactions, config);
     const signals = Trace.findSignals(transactions, config);
     const hits = new Map(),
@@ -1898,11 +2710,11 @@ if (globalThis.Trace?.started) return;
     const scored = transactions.map((tx) =>
       scoreTransaction(tx, hits.get(tx.id) ?? [], signals.get(tx.id) ?? [], config)
     );
-    return { transactions: scored, schemes, roles };
+    return { transactions: scored, schemes, roles, scale };
   };
 
   Trace.analyze = function (transactions, config = Trace.config) {
-    const { transactions: rated, schemes, roles } = Trace.scoreAll(transactions, config);
+    const { transactions: rated, schemes, roles, scale } = Trace.scoreAll(transactions, config);
     const unusual = Trace.isolationForest(transactions);
     const scored = rated.map((tx) => ({ ...tx, unusual: unusual.get(tx.id) }));
     const sent = new Map(),
@@ -1915,7 +2727,7 @@ if (globalThis.Trace?.started) return;
     const accounts = ids.map((id) =>
       scoreAccount(id, roles.get(id) ?? [], sent.get(id) ?? [], received.get(id) ?? [], config)
     );
-    return { transactions: scored, accounts, schemes, total: scored.reduce((a, t) => a + t.amount, 0) };
+    return { transactions: scored, accounts, schemes, scale, total: scored.reduce((a, t) => a + t.amount, 0) };
   };
 
   Trace.resultsCsv = (transactions) =>
@@ -1942,6 +2754,13 @@ if (globalThis.Trace?.started) return;
   const middleAmount = (all) => all.map((tx) => tx.amount).sort((a, b) => a - b)[all.length >> 1];
   const lastRole = (scheme) => scheme.accounts[scheme.accounts.length - 1].id;
 
+  // Первый счёт схемы и всё, что его получатели сделали с деньгами потом.
+  const split = (list) => ({
+    first: list.filter((tx) => tx.from === list[0].from),
+    next: list.filter((tx) => tx.from !== list[0].from)
+  });
+  const hub = (scheme) => scheme.accounts.reduce((a, b) => (b.points > a.points ? b : a)).id;
+
   // Долгая схема и так ждёт днями, поэтому для неё пауза больше.
   const longer = (list, scheme) =>
     scheme.slow
@@ -1965,11 +2784,13 @@ if (globalThis.Trace?.started) return;
       longer(list, scheme),
       ['каждый участник круга оставлял себе половину', scale(list, (i) => 0.5 ** i)]
     ],
-    collector: (list) => {
+    collector: (list, scheme) => {
       const outs = list.filter((tx) => list.some((t) => t.to === tx.from)),
         incoming = list.filter((tx) => !outs.includes(tx));
+      const stayed = ['почти все деньги остались на счёте', scale(outs, () => 0.1)];
+      if (scheme.fresh) return [stayed, ['счёт открыли год назад', edit(outs, (tx) => ({ age: tx.age + 365 }))]];
       return [
-        ['почти все деньги остались на счёте', scale(outs, () => 0.1)],
+        stayed,
         ['эти люди платили сюда и раньше', earlier(incoming, 20, (tx) => tx.amount)]
       ];
     },
@@ -2000,6 +2821,48 @@ if (globalThis.Trace?.started) return;
     spread: (list) => [
       ['отправитель и раньше платил этим людям', earlier(list, 20, (tx) => Math.round(tx.amount / 20))],
       ['каждая сумма была в десять раз меньше', scale(list, () => 0.1)]
+    ],
+    safeAccount: (list) => {
+      const { first, next } = split(list);
+      return [
+        ['отправитель и раньше платил этому получателю', earlier(first.slice(0, 1), 20, (tx) => Math.round(tx.amount / 20))],
+        ['получатель оставил деньги у себя', scale(next, () => 0.1)]
+      ];
+    },
+    drain: (list) => {
+      const { first } = split(list);
+      return [
+        ['переводы шли раз в день', wait(first, 1)],
+        ['владелец и раньше платил этим людям', earlier(first, 20, (tx) => Math.round(tx.amount / 20))]
+      ];
+    },
+    probes: (list) => {
+      const { maxAmount } = Trace.config.schemes.probes;
+      const big = list.filter((tx) => tx.amount > maxAmount),
+        small = list.filter((tx) => !big.includes(tx));
+      return [
+        ['крупная сумма ушла через сутки', edit(big, (tx) => ({ time: tx.time + DAY }))],
+        ['мелкие суммы были обычными покупками', scale(small, () => 10)]
+      ];
+    },
+    relay: (list, scheme) => {
+      const outs = list.filter((tx) => tx.from === hub(scheme));
+      return [
+        ['деньги лежали на счёте по два дня', edit(outs, (tx) => ({ time: tx.time + 2 * DAY }))],
+        ['почти все деньги остались на счёте', scale(outs, () => 0.1)]
+      ];
+    },
+    pyramid: (list, scheme) => {
+      const outs = list.filter((tx) => tx.from === hub(scheme)),
+        put = list.filter((tx) => !outs.includes(tx));
+      return [
+        ['выплаты ушли другим людям, а не вкладчикам', apart(outs)],
+        ['взносы были в десять раз меньше', scale(put, () => 0.1)]
+      ];
+    },
+    pingPong: (list) => [
+      ['переводы шли раз в неделю', wait(list, 7)],
+      ['суммы отличались в несколько раз', scale(list, (i) => (i % 2 ? 0.2 : 1))]
     ],
     network: (list, scheme) => {
       const passed = list.filter((tx) => scheme.columns[2].includes(tx.to));
@@ -2141,6 +3004,83 @@ if (globalThis.Trace?.started) return;
     ],
     honest: 'это могла быть зарплата, расчёт с рабочими или раздел общих денег'
   };
+  // Поле ai: то же самое другими словами для запроса к ИИ. Сервер принимает только слова из своего списка.
+  ADVICE.safeAccount = {
+    about: 'Незнакомому счёту ушла сумма намного больше обычной, и получатель почти сразу отправил деньги дальше.',
+    ai: {
+      title: 'Крупный перевод незнакомцу, деньги сразу ушли дальше',
+      about: 'Крупная сумма ушла незнакомцу, и почти сразу деньги ушли дальше.'
+    },
+    check: [
+      'Срочно связаться с отправителем: не просили ли его по телефону перевести деньги на «безопасный счёт»',
+      'Узнать, остались ли деньги у получателя',
+      'Проверить, приходили ли получателю такие же суммы от других людей'
+    ],
+    honest: 'это могла быть покупка с рук, после которой продавец сразу потратил деньги'
+  };
+  ADVICE.drain = {
+    about: 'За час со счёта уходит несколько крупных сумм людям, которым владелец раньше не платил.',
+    ai: {
+      title: 'Деньги уходят нескольким людям подряд',
+      about: 'Деньги подряд уходят нескольким разным людям, а раньше переводов между счетами не было.'
+    },
+    check: [
+      'Связаться с владельцем и узнать, он ли делал переводы',
+      'Проверить, с какого устройства вошли в приложение',
+      'Узнать, остались ли деньги у получателей'
+    ],
+    honest: 'владелец мог в поездке сам оплатить жильё, машину и другие крупные расходы'
+  };
+  ADVICE.probes = {
+    about: 'Несколько совсем мелких операций подряд, а после них сразу крупная.',
+    ai: {
+      title: 'Несколько переводов подряд, затем крупный',
+      about: 'Несколько операций подряд ниже обычной суммы, затем сразу уходит крупная сумма.'
+    },
+    check: [
+      'Спросить владельца, его ли это мелкие операции',
+      'Проверить, у кого находится карта и не вводили ли её данные на незнакомом сайте'
+    ],
+    honest: 'владелец мог оплатить мелочи, например парковку и кофе, а потом сделать крупную покупку'
+  };
+  ADVICE.relay = {
+    about: 'Счёт раз за разом получает деньги от разных людей и за несколько часов отправляет их дальше.',
+    ai: {
+      title: 'Счёт получает деньги и сразу отправляет дальше',
+      about: 'Несколько раз на счёт пришли деньги других людей, и почти сразу они ушли дальше.'
+    },
+    check: [
+      'Узнать у владельца, чьи это деньги и кто просил их передавать',
+      'Связаться с людьми, которые платили на этот счёт',
+      'Проверить, не один ли человек получает деньги в конце'
+    ],
+    honest: 'это мог быть посредник в покупках, который заказывает товар для других'
+  };
+  ADVICE.pyramid = {
+    about: 'Много людей вносят крупные суммы, а обратно получают понемногу и не все.',
+    ai: {
+      title: 'Деньги почти не возвращаются людям',
+      about: 'Много людей платят на один счёт, но возвращаются деньги только нескольким, и суммы ниже.'
+    },
+    check: [
+      'Спросить у нескольких вкладчиков, что им обещали',
+      'Проверить, из чего платят первым людям: из дохода или из новых взносов',
+      'Узнать, куда ушла большая часть собранных денег'
+    ],
+    honest: 'это могла быть предоплата за товар, часть которой вернули'
+  };
+  ADVICE.pingPong = {
+    about: 'Счета много раз за день переводят друг другу почти одну и ту же сумму.',
+    ai: {
+      title: 'Переводы одной суммы по кругу',
+      about: 'Между счетами подряд проходят переводы почти одной суммы.'
+    },
+    check: [
+      'Узнать у владельцев, зачем нужны эти переводы',
+      'Проверить, не создают ли так видимость оборота: для кредита, бонусов или повышения лимита'
+    ],
+    honest: 'владельцы могли проверять новую карту или переводить деньги между своими счетами'
+  };
   // slow и slowChain: только описания, советы у медленных схем те же, что у быстрых.
   ADVICE.slow = {
     about:
@@ -2153,12 +3093,14 @@ if (globalThis.Trace?.started) return;
   // series и few: второй вид дробления и сбор от трёх-пяти человек. Советы те же, описание своё.
   ADVICE.series = { about: 'Вместо одной крупной суммы идёт много переводов подряд.' };
   ADVICE.few = { about: 'Несколько людей переводят на один счёт, и почти сразу всё уходит дальше.' };
+  ADVICE.fresh = { about: 'Много людей переводят на новый счёт, затем почти всё уходит дальше.' };
   Trace.advice = ADVICE;
   Trace.adviceOf = (scheme) => ({
     ...ADVICE[scheme.type],
     ...(scheme.slow && scheme.type === 'chain' ? ADVICE.slowChain : {}),
     ...(scheme.series ? ADVICE.series : {}),
-    ...(scheme.few ? ADVICE.few : {})
+    ...(scheme.few ? ADVICE.few : {}),
+    ...(scheme.fresh ? ADVICE.fresh : {})
   });
 
   // Много людей прислали одинаковую сумму, а деньги остались на счёте. Так собирают на подарок или поездку.
@@ -2216,9 +3158,15 @@ if (globalThis.Trace?.started) return;
       else checks.push(...advice.check.slice(0, account.schemes.length > 1 ? 1 : 3));
       honest.push(advice.honest);
     }
+    let weak = false;
     if (!facts.length) {
       const top = own.filter((t) => t.from === id).sort((a, b) => b.score - a.score)[0];
-      if (top && top.score >= 20) {
+      if (top && top.score > 0 && top.score < 20) {
+        // Маленькая оценка: пишем, откуда она, но проверять операцию не советуем.
+        weak = true;
+        facts.push({ title: 'Слабый признак', text: top.reasons[0], transactions: [top.id] });
+        honest.push('это обычная операция: слабые признаки сами по себе ничего не доказывают');
+      } else if (top && top.score >= 20) {
         facts.push({ title: 'Необычная операция', text: top.reasons[0], transactions: [top.id] });
         checks.push('Узнать, за что был этот перевод');
         honest.push('это могла быть крупная покупка, например машина, техника или жильё');
@@ -2236,6 +3184,7 @@ if (globalThis.Trace?.started) return;
       flow,
       note: gathering(result, account, config),
       facts,
+      weak, // оценка маленькая, объяснять с ИИ нечего
       checks: [...new Set(checks)].slice(0, 4),
       honest: [...new Set(honest)]
     };
@@ -2782,23 +3731,34 @@ if (globalThis.Trace?.started) return;
       });
       return positions;
     }
-    if (scheme.type === 'chain' || scheme.type === 'stranger') {
+    if (scheme.type === 'chain' || scheme.type === 'stranger' || scheme.type === 'pingPong') {
       ids.forEach((id, i) => {
         positions[id] = vertical ? { x: 0, y: i * 92, side: 'beside' } : { x: i * gapFor(ids.length, 88, 148), y: 0 };
       });
       return positions;
     }
     // Много отправителей слева, сборщик в середине, справа счёт, куда ушли деньги.
-    if (scheme.type === 'collector') {
-      const middle = list[list.length - 1].from,
+    if (['collector', 'relay', 'pyramid'].includes(scheme.type)) {
+      const middle =
+          scheme.type === 'collector'
+            ? list[list.length - 1].from
+            : scheme.accounts.reduce((a, b) => (b.points > a.points ? b : a)).id,
         incoming = list.filter((t, i) => t.from !== middle && list.findIndex((x) => x.from === t.from) === i);
-      const ends = [...new Set(list.filter((t) => t.from === middle).map((t) => t.to))];
+      const paid = (id) => list.reduce((a, t) => (t.from === id && t.to === middle ? a + t.amount : a), 0);
+      const got = (id) => list.reduce((a, t) => (t.from === middle && t.to === id ? a + t.amount : a), 0);
       incoming.forEach((t, i) => {
-        positions[t.from] = { x: 0, y: row(i, incoming.length, 34), side: 'left', note: money(t.amount) };
+        positions[t.from] = { x: 0, y: row(i, incoming.length, 34), side: 'left', note: money(paid(t.from)) };
       });
       positions[middle] = { x: vertical ? 130 : tight ? 190 : 260, y: 0 };
+      const ends = ids.filter((id) => !positions[id]);
       ends.forEach((id, i) => {
-        positions[id] ??= { x: vertical ? 230 : tight ? 340 : 440, y: row(i, ends.length, 78) };
+        positions[id] = {
+          x: vertical ? 230 : tight ? 340 : 440,
+          y: row(i, ends.length, ends.length > 1 ? 52 : 78),
+          // Когда деньги ушли на несколько счетов, суммы на линиях закрыли бы друг друга.
+          // На телефоне линия короткая, поэтому единственную сумму пишем над ней.
+          ...(ends.length > 1 ? { side: 'right', note: money(got(id)) } : { above: vertical })
+        };
       });
       return positions;
     }
@@ -2820,14 +3780,31 @@ if (globalThis.Trace?.started) return;
       return positions;
     }
     // Один счёт слева, получатели столбиком справа.
-    if (['nightBurst', 'cardJump', 'spread'].includes(scheme.type)) {
-      positions[list[0].from] = { x: 0, y: 0 };
-      list.forEach((t, i) => {
-        positions[t.to] = {
-          x: vertical ? 130 : tight ? 190 : 260,
-          y: row(i, list.length, 52),
+    if (['nightBurst', 'cardJump', 'spread', 'drain', 'probes', 'safeAccount'].includes(scheme.type)) {
+      const from = list[0].from,
+        own = list.filter((t) => t.from === from),
+        to = [...new Set(own.map((t) => t.to))],
+        next = ids.filter((id) => id !== from && !to.includes(id));
+      const x = next.length ? (vertical ? [0, 105, 215] : tight ? [0, 150, 320] : [0, 220, 440]) : [0, vertical ? 130 : tight ? 190 : 260];
+      const note = (part) =>
+        part.length > 1
+          ? `${money(part.reduce((a, t) => a + t.amount, 0))}, ${part.length} ${plural(part.length, 'перевод', 'перевода', 'переводов')}`
+          : `${money(part[0].amount)}, ${stamp(part[0].time, scheme.type === 'spread' && manyDays(list))}${scheme.type === 'cardJump' ? `, ${part[0].city}` : ''}`;
+      positions[from] = { x: 0, y: 0 };
+      // Если получатели отправили деньги дальше, справа от них стоит ещё один столбец, и суммы пишем на линиях.
+      to.forEach((id, i) => {
+        positions[id] = {
+          x: x[1],
+          y: row(i, to.length, next.length ? 78 : 52),
+          ...(next.length ? {} : { side: 'right', note: note(own.filter((t) => t.to === id)) })
+        };
+      });
+      next.forEach((id, i) => {
+        positions[id] = {
+          x: x[2],
+          y: row(i, next.length, 52),
           side: 'right',
-          note: `${money(t.amount)}, ${stamp(t.time, scheme.type === 'spread' && manyDays(list))}${scheme.type === 'cardJump' ? `, ${t.city}` : ''}`
+          note: note(list.filter((t) => t.to === id))
         };
       });
       return positions;
@@ -3100,8 +4077,8 @@ if (globalThis.Trace?.started) return;
 // ===== src/graph/path-end.js =====
 // Конец пути денег: что стало с ними на последних счетах схемы до конца файла. На оценку не влияет.
 (function (Trace) {
-  // В круге деньги вернулись, у карты в двух городах это покупки, у одного перевода есть свой путь.
-  const SKIP = ['loop', 'cardJump', 'stranger'];
+  // В круге деньги вернулись, у карты в двух городах и пробных сумм это покупки, у одного перевода есть свой путь.
+  const SKIP = ['loop', 'cardJump', 'stranger', 'pingPong', 'probes'];
 
   Trace.pathEnd = function (transactions, scheme) {
     if (SKIP.includes(scheme.type)) return null;
@@ -3160,6 +4137,7 @@ if (globalThis.Trace?.started) return;
     dayBurst: () => 'серия переводов подряд',
     night: () => 'ночь',
     newReceiver: () => 'новый получатель',
+    bigStranger: () => 'новый получатель',
     youngAccount: () => 'новый счёт и крупная сумма',
     payroll: () => 'похоже на массовые выплаты, например зарплату'
   };
@@ -3170,6 +4148,9 @@ if (globalThis.Trace?.started) return;
   const percent = (part, whole) => Math.round((part / whole) * 100);
   const sum = (list) => list.reduce((a, t) => a + t.amount, 0);
   const count = (n, one, few, many) => `${n} ${plural(n, one, few, many)}`;
+
+  // Название новой схемы сервер не знает, поэтому для запроса у неё есть второе, из знакомых ему слов.
+  const nameFor = (scheme) => Trace.adviceOf(scheme).ai?.title ?? scheme.title;
 
   // Возвращает текст запроса и словари, по которым метки в ответе превращаются обратно в номера.
   Trace.aiFacts = function (result, id, links = [], config = Trace.config) {
@@ -3228,17 +4209,18 @@ if (globalThis.Trace?.started) return;
       // Отправитель в начале схемы мог быть обманут, а при ночной серии и карте в двух городах доступ могли украсть.
       const victim = !out
         ? ''
-        : ['nightBurst', 'cardJump'].includes(s.type)
+        : !into && ['nightBurst', 'cardJump', 'drain', 'probes'].includes(s.type)
           ? 'Возможно, доступ к A1 украли у владельца.'
           : !into && role.points < 60
             ? 'Владелец A1 мог сам пострадать.'
             : '';
+      const ai = Trace.adviceOf(s).ai ?? {};
       const shown = steps
         .filter((t) => operations.has(t.id))
         .sort((a, b) => a.time - b.time)
         .map((t) => operations.get(t.id));
       lines.push(
-        `- ${s.title}. ${Trace.adviceOf(s).about} A1 в этой схеме ${into && out ? 'получает деньги и отправляет дальше' : out ? 'только отправляет' : 'только получает'}, за роль ${role.points} из 100 баллов.${victim ? ` ${victim}` : ''} Всего в схеме ${count(s.accounts.length, 'счёт', 'счёта', 'счетов')}.${shown.length ? ` Операции: ${shown.join(', ')}.` : ''}`
+        `- ${nameFor(s)}. ${ai.about ?? Trace.adviceOf(s).about} A1 в этой схеме ${into && out ? 'получает деньги и отправляет дальше' : out ? 'только отправляет' : 'только получает'}, за роль ${role.points} из 100 баллов.${victim ? ` ${victim}` : ''} Всего в схеме ${count(s.accounts.length, 'счёт', 'счёта', 'счетов')}.${shown.length ? ` Операции: ${shown.join(', ')}.` : ''}`
       );
     }
 
@@ -3266,7 +4248,7 @@ if (globalThis.Trace?.started) return;
         ...new Set(
           t.details.flatMap((d) =>
             d.scheme
-              ? [result.schemes.find((s) => s.id === d.scheme).title.toLowerCase()]
+              ? [nameFor(result.schemes.find((s) => s.id === d.scheme)).toLowerCase()]
               : SIGNALS[d.code]
                 ? [SIGNALS[d.code](d.value)]
                 : []
@@ -3483,6 +4465,60 @@ if (globalThis.Trace?.started) return;
   };
 })((globalThis.Trace ??= {}));
 
+// ===== src/risk/careful.js =====
+// Осторожный мошенник: берём быстрые цепочки файла, растягиваем паузы или увеличиваем долю посредников
+// и считаем риск заново. На оценки в файле это не влияет.
+(function (Trace) {
+  const HOUR = 3600000;
+  const MAX_OPERATIONS = 10000; // в файлах крупнее пересчёт заметно тормозит страницу
+  const ready = new WeakMap();
+
+  function chainsOf(transactions, config) {
+    if (!ready.has(transactions)) {
+      const { schemes } = Trace.scoreAll(transactions, config);
+      ready.set(
+        transactions,
+        schemes
+          .filter((s) => s.type === 'chain' && !s.slow)
+          .map((s) => s.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time))
+      );
+    }
+    return ready.get(transactions);
+  }
+
+  // pause: сколько часов деньги лежат на каждом счёте, fee: какую долю оставляет себе посредник. 0: как в файле.
+  Trace.careful = function (transactions, { pause = 0, fee = 0 } = {}, config = Trace.config) {
+    const empty = { chains: [], levels: { high: 0, medium: 0, low: 0 }, sent: 0, arrived: 0 };
+    if (transactions.length > MAX_OPERATIONS) return empty;
+    const changed = new Map();
+    const lists = chainsOf(transactions, config).map((list) => {
+      let { time, amount } = list[0];
+      return list.map((tx, i) => {
+        if (i) {
+          time = pause ? time + pause * HOUR : tx.time;
+          amount = fee ? Math.round(amount * (1 - fee)) : tx.amount;
+        }
+        changed.set(tx.id, { ...tx, time, amount });
+        return tx.id;
+      });
+    });
+    if (!lists.length) return empty;
+    const scored = new Map();
+    for (const t of Trace.scoreAll(transactions.map((t) => changed.get(t.id) ?? t), config).transactions)
+      if (changed.has(t.id)) scored.set(t.id, t);
+    const result = structuredClone(empty);
+    for (const t of scored.values()) result.levels[t.level]++;
+    result.chains = lists.map((ids) => {
+      const list = ids.map((id) => scored.get(id)),
+        last = list[list.length - 1];
+      result.sent += list[0].amount;
+      result.arrived += last.amount;
+      return { list, sent: list[0].amount, arrived: last.amount, time: last.time - list[0].time };
+    });
+    return result;
+  };
+})((globalThis.Trace ??= {}));
+
 // ===== src/risk/case-check.js =====
 // Самопроверка: программа пересчитывает требования кейса на открытом файле. Каждый пункт может и не пройти.
 (function (Trace) {
@@ -3647,7 +4683,7 @@ if (globalThis.Trace?.started) return;
 
   function describe(step, steps, left, as) {
     const text = left
-      ? `Если считать только по уже прошедшим операциям, высокий риск появился бы на шаге ${step} из ${steps}${as ? ` как «${as}»` : ''}. До последнего перевода оставалось ${Trace.helpers.duration(left)}.`
+      ? `Если считать только по уже прошедшим операциям, высокий риск появился бы на шаге ${step} из ${steps}${as ? ` как «${as}»` : ''}. До последнего перевода оставалось ${Trace.helpers.duration(left).replace(/\.$/, '')}.`
       : 'Если считать только по уже прошедшим операциям, высокий риск появился бы лишь на последнем шаге. Заранее программа эту схему не увидела бы.';
     return { step, steps, left, text };
   }
@@ -4298,6 +5334,35 @@ if (globalThis.Trace?.started) return;
       );
     },
     spread: (scheme) => draw.nightBurst(scheme),
+    drain: (scheme) => draw.nightBurst(scheme),
+    // Крупный перевод, который у получателя сразу делится дальше.
+    safeAccount: () =>
+      `<line x1="8" y1="${M}" x2="60" y2="${M}" stroke-width="10"/>` +
+      [10, H - 10].map((y) => line([[60, M], [76, y], [W - 8, y]])).join('') +
+      station(8, M, true) +
+      station(60, M) +
+      [10, H - 10].map((y) => station(W - 8, y)).join(''),
+    // Три тонкие пробные линии и одна толстая.
+    probes: () =>
+      [6, 16, 26].map((y) => `<line x1="14" y1="${y}" x2="60" y2="${y}" stroke-width="2"/>` + station(60, y)).join('') +
+      `<line x1="14" y1="${H - 8}" x2="${W - 8}" y2="${H - 8}" stroke-width="10"/>` +
+      `<rect class="station" x="4" y="2" width="12" height="${H - 4}" rx="6"/>` +
+      station(W - 8, H - 8),
+    relay: () =>
+      [8, M, H - 8].map((y) => line([[8, y], [30, y], [54, M], [66, M], [90, y], [W - 8, y]])).join('') +
+      [8, M, H - 8].map((y) => station(8, y, true) + station(W - 8, y)).join('') +
+      station(60, M),
+    // Все платят в середину, назад идёт тонкая линия.
+    pyramid: () =>
+      [8, M, H - 8].map((y) => line([[8, y], [60 - Math.abs(M - y), y], [66, M]])).join('') +
+      line([[66, M], [W - 8, M]]) +
+      `<path d="M66 ${M}V4H20" stroke-width="2" stroke-dasharray="2 4"/>` +
+      [8, M, H - 8].map((y) => station(8, y, true)).join('') +
+      station(66, M) +
+      station(W - 8, M),
+    pingPong: () =>
+      [12, 20, 28, 36].map((y) => line([[14, y], [W - 14, y]])).join('') +
+      [4, W - 16].map((x) => `<rect class="station" x="${x}" y="4" width="12" height="${H - 8}" rx="6"/>`).join(''),
     // Один перевод, но очень крупный: линия толще обычной.
     stranger: () =>
       `<line x1="8" y1="${M}" x2="${W - 8}" y2="${M}" stroke-width="10"/>` + station(8, M) + station(W - 8, M),
@@ -4320,10 +5385,14 @@ if (globalThis.Trace?.started) return;
   function columnsOf(scheme, list) {
     if (scheme.type === 'loop' || scheme.type === 'chain')
       return [...new Set(list.flatMap((t) => [t.from, t.to]))].map((id) => [id]);
+    if (scheme.type === 'pingPong') return scheme.accounts.map((a) => [a.id]);
     const column = new Map();
+    // В транзите и пирамиде деньги возвращаются к тем же счетам, поэтому счёт остаётся в первом своём столбце.
+    const first = scheme.fresh || ['relay', 'pyramid', 'safeAccount', 'drain', 'nightBurst'].includes(scheme.type);
     for (const t of list) {
       if (!column.has(t.from)) column.set(t.from, 0);
-      column.set(t.to, Math.max(column.get(t.to) ?? 0, column.get(t.from) + 1));
+      if (!first) column.set(t.to, Math.max(column.get(t.to) ?? 0, column.get(t.from) + 1));
+      else if (!column.has(t.to)) column.set(t.to, column.get(t.from) + 1);
     }
     const columns = [];
     for (const [id, c] of column) (columns[c] ??= []).push(id);
@@ -4829,7 +5898,7 @@ if (globalThis.Trace?.started) return;
     $('verdict-quality').hidden = !q;
     if (q) {
       $('verdict-quality').innerHTML =
-        `По разметке в файле: найдено ${q.found.length} из ${q.found.length + q.missed.length} подозрительных, отмечено зря ${q.falseAlarm.length}. <a href="#method">Подробнее</a>`;
+        `По разметке в файле: найдено ${q.found.length} из ${q.found.length + q.missed.length} подозрительных, отмечено зря ${q.falseAlarm.length}. <a href="#method/check">Подробнее</a>`;
     }
     const [main, ...rest] = firstCases(schemes);
     $('board-cards').innerHTML =
@@ -5028,6 +6097,7 @@ if (globalThis.Trace?.started) return;
     { selector: 'edge.hot', style: { 'line-color': c.high, 'target-arrow-color': c.high } },
     { selector: 'edge.above', style: { 'text-margin-y': -28 } },
     { selector: 'edge.right', style: { 'text-margin-x': 52 } },
+    { selector: 'edge.both-ways', style: { 'text-margin-x': 'data(besideX)', 'text-margin-y': 'data(besideY)' } },
     { selector: 'edge.crypto', style: { width: 3.5, 'line-color': c.muted, 'target-arrow-color': c.muted } },
     { selector: 'edge.guess', style: { 'line-style': 'dashed', 'line-dash-pattern': [7, 5] } },
     { selector: 'node.waiting', style: { opacity: 0.25 } },
@@ -5065,6 +6135,34 @@ if (globalThis.Trace?.started) return;
       return { from: e.source().id(), to: e.target().id(), label };
     });
     Trace.graph.labelSpots(points, lines).forEach((spot, id) => view.getElementById(id).addClass(spot));
+  }
+
+  // Деньги шли в обе стороны: подпись стоит со стороны своей стрелки, иначе две суммы закроют друг друга.
+  function placeSums() {
+    view
+      .edges()
+      .filter((e) => e.data('label') && e.target().edgesTo(e.source()).length)
+      .forEach((e) => {
+        const a = e.source().position(),
+          b = e.target().position(),
+          long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        e.data({ besideX: ((b.y - a.y) / long) * 60, besideY: ((a.x - b.x) / long) * 32 }).addClass('both-ways');
+      });
+  }
+
+  // Подписи на графе нарисованы, а не написаны в странице, поэтому переводим их здесь по частям.
+  function speak(say = Trace.language.say) {
+    view.elements().forEach((el) => {
+      const text = el.data('text');
+      if (text)
+        el.data(
+          'label',
+          text
+            .split(/(\n|, | {3})/)
+            .map((part) => say(part))
+            .join('')
+        );
+    });
   }
 
   function fit() {
@@ -5105,7 +6203,7 @@ if (globalThis.Trace?.started) return;
         ...nodes.map((n) => {
           const p = place[n.id];
           return {
-            data: { id: n.id, label: p?.note ? `${n.id}   ${p.note}` : n.id, depth: n.depth ?? 0 },
+            data: { id: n.id, label: n.id, text: p?.note ? `${n.id}   ${p.note}` : '', depth: n.depth ?? 0 },
             position: p && { x: p.x, y: p.y },
             classes: `${n.id === focus ? 'focus ' : ''}${n.wallet ? 'wallet ' : `${Trace.levelOf(n.score)} `}${p?.side ?? ''}`
           };
@@ -5116,12 +6214,13 @@ if (globalThis.Trace?.started) return;
             source: e.from,
             target: e.to,
             width: e.main ? 8 : e.score < high ? 2.5 : edges.length > 7 ? 4 : 6,
-            label:
+            label: '',
+            text:
               labels && !place[e.from]?.note && !place[e.to]?.note && !place[e.from]?.plain
                 ? `${money(e.amount)}\n${e.count > 1 ? `операций: ${e.count}` : stamp(e.first, dated)}`
                 : ''
           },
-          classes: e.crypto ? `crypto ${e.crypto}` : `${labelAt}${e.score >= high ? ' hot' : ''}`
+          classes: e.crypto ? `crypto ${e.crypto}` : `${place[e.to]?.above ? 'above' : labelAt}${e.score >= high ? ' hot' : ''}`
         }))
       ],
       style: styles(palette()),
@@ -5137,7 +6236,9 @@ if (globalThis.Trace?.started) return;
       maxZoom: 2.5,
       userZoomingEnabled: !positions
     });
+    speak();
     placeLabels(labelAt);
+    placeSums();
     fit();
     enter();
     view.on('tap', 'node', (event) => onSelect(event.target.id()));
@@ -5262,15 +6363,17 @@ if (globalThis.Trace?.started) return;
     steps = list;
   };
   const repaint = () => view?.style(styles(palette()));
-  // Для отчёта граф всегда рисуется светлым.
+  // Для отчёта граф всегда рисуется светлым и на русском, как весь отчёт.
   const image = () => {
     if (!view) return '';
     settle();
     view.style(styles(LIGHT));
+    speak((text) => text);
     const wait = view.elements('.waiting');
     wait.removeClass('waiting');
     const png = view.png({ full: true, scale: 2, bg: '#ffffff' });
     wait.addClass('waiting');
+    speak();
     repaint();
     return png;
   };
@@ -5281,7 +6384,18 @@ if (globalThis.Trace?.started) return;
     }
   }).observe(box);
 
-  Trace.graphView = { loadLibrary, draw, focus, setSteps, showStep, play, stop, repaint, image };
+  Trace.graphView = {
+    loadLibrary,
+    draw,
+    focus,
+    setSteps,
+    showStep,
+    play,
+    stop,
+    repaint,
+    image,
+    speak: () => view && speak()
+  };
 })((globalThis.Trace ??= {}));
 
 // ===== src/ui/ai-view.js =====
@@ -5425,13 +6539,13 @@ if (globalThis.Trace?.started) return;
     renderList();
     const account = state.accounts.get(state.aiAccount),
       brief = Trace.briefing(state.result, account.id);
-    $('ai-main').innerHTML = `<header><h2>Счёт ${esc(account.id)}</h2><a class="button" href="${esc(link.account(account.id))}">Показать на графе</a></header>
+    $('ai-main').innerHTML = `<header><h2><span>Счёт</span> ${esc(account.id)}</h2><a class="button" href="${esc(link.account(account.id))}">Показать на графе</a></header>
       ${scoreLine(account)}
       <p>${brief.flow}</p>
       ${
         !brief.facts.length
           ? '<p class="muted">Заметных признаков риска у этого счёта нет, поэтому ИИ нечего объяснять. Выберите другой счёт.</p>'
-          : `${Trace.aiView.html(account.id)}${Trace.aiView.previewHtml(account.id)}
+          : `${brief.weak ? '<p class="muted">Оценка маленькая, поэтому справка от ИИ не нужна.</p>' : Trace.aiView.html(account.id) + Trace.aiView.previewHtml(account.id)}
             <h3>Что уже нашли правила</h3><ul class="facts">${Trace.investigation.factsHtml(brief)}</ul>`
       }`;
     const box = $('ai-list'),
@@ -5672,7 +6786,7 @@ if (globalThis.Trace?.started) return;
     b.facts
       .map(
         (f) =>
-          `<li><b>${f.scheme ? `<a href="${link.scheme(f.scheme)}">${esc(f.title)}</a>` : esc(f.title)}</b><br>${esc(cap(f.text))}. <span class="sources">Операции: ${f.transactions.slice(0, 4).map(transactionLink).join(', ')}${f.transactions.length > 4 ? ` и ещё ${f.transactions.length - 4}` : ''}</span></li>`
+          `<li><b>${f.scheme ? `<a href="${link.scheme(f.scheme)}">${esc(f.title)}</a>` : esc(f.title)}</b><br>${esc(cap(f.text).replace(/\.$/, ''))}. <span class="sources">Операции: ${f.transactions.slice(0, 4).map(transactionLink).join(', ')}${f.transactions.length > 4 ? ` и ещё ${f.transactions.length - 4}` : ''}</span></li>`
       )
       .join('');
 
@@ -5685,7 +6799,7 @@ if (globalThis.Trace?.started) return;
         ${withGraph ? '' : `<button type="button" class="button" data-action="print" data-id="${esc(id)}">Отчёт в PDF</button>`}<button type="button" class="button" data-action="report" data-id="${esc(id)}">${withGraph ? 'Скачать CSV' : 'В CSV'}</button></div>
       <p>${b.flow}</p>
       ${b.note ? `<p>${esc(b.note.text)}</p>` : ''}
-      ${facts ? Trace.aiView.html(id) : ''}
+      ${facts && !b.weak ? Trace.aiView.html(id) : ''}
       ${facts ? `<h3>Что произошло</h3><ul class="facts">${facts}</ul>` : '<p>Заметных признаков риска нет.</p>'}
       ${Trace.cryptoView.accountHtml(id)}
       ${b.checks.length ? `<h3>Что проверить</h3><ul class="checks">${b.checks.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
@@ -6239,7 +7353,7 @@ if (globalThis.Trace?.started) return;
       crypto = Trace.cryptoView.accountLinks(id);
     print(`<h1>Счёт ${esc(id)}</h1><p><b>Оценка ${b.account.score} из 100, ${LEVELS[b.account.level]}.</b> ${b.flow}${b.note ? ` ${esc(b.note.text)}` : ''}</p>
       <p>Файл: ${esc(state.fileName)}. ${NOTE}</p>
-      ${b.facts.length ? `<h2>Что произошло</h2>${list(b.facts.map((f) => `<b>${esc(f.title)}.</b> ${esc(cap(f.text))}. Операции: ${f.transactions.map(esc).join(', ')}.`))}` : ''}
+      ${b.facts.length ? `<h2>Что произошло</h2>${list(b.facts.map((f) => `<b>${esc(f.title)}.</b> ${esc(cap(f.text).replace(/\.$/, ''))}. Операции: ${f.transactions.map(esc).join(', ')}.`))}` : ''}
       ${crypto.length ? `<h2>Возможная связь с криптой</h2>${list(crypto.map((l) => esc(Trace.cryptoView.describe(l, true))))}<p>Совпали сумма и время, это предположение. На оценку риска оно не влияет.</p>` : ''}
       ${b.checks.length ? `<h2>Что проверить</h2>${list(b.checks.map(esc))}` : ''}
       ${b.honest.length ? `<p>Возможное честное объяснение: ${b.honest.map(esc).join('; ')}.</p>` : ''}
@@ -6528,7 +7642,8 @@ if (globalThis.Trace?.started) return;
   // ИИ объясняет счёт, поэтому из двух счетов операции берём более рискованный.
   function explain(tx) {
     const [top] = [tx.from, tx.to].map((id) => state.accounts.get(id)).sort((a, b) => b.score - a.score);
-    return Trace.briefing(state.result, top.id).facts.length ? Trace.aiView.html(top.id, top.id === tx.from ? 'отправителя' : 'получателя') : '';
+    const { facts, weak } = Trace.briefing(state.result, top.id);
+    return facts.length && !weak ? Trace.aiView.html(top.id, top.id === tx.from ? 'отправителя' : 'получателя') : '';
   }
 
   function renderCard() {
@@ -6547,7 +7662,7 @@ if (globalThis.Trace?.started) return;
       <div class="actions">${tx.schemes.length ? `<a class="button primary" href="${link.scheme(tx.schemes[0], true)}">Показать путь денег</a>` : ''}${single(tx) ? '' : Trace.pathView.button(tx.id, !tx.schemes.length)}${markButton(tx.id)}</div>
       <div class="hop"><i class="${side(tx.from)}"></i>${accountLink(tx.from)}<p><b>${money(tx.amount)}</b> ${when(tx.time)}<br>${esc(cap(channel(tx.channel)))}, ${esc(tx.city)}</p><i class="${side(tx.to)}"></i>${accountLink(tx.to)}</div>
       <h3>Почему такая оценка</h3>${whyList(tx.details)}
-      ${tx.schemes.length && tx.details.length > 1 ? `<p class="muted">К баллам схемы добавляется 30% от одиночных признаков.${tx.score === Trace.config.signals.cap ? ` Совпадение может быть случайным, поэтому оценка не выше ${Trace.config.signals.cap}.` : ''}</p>` : ''}
+      ${tx.schemes.length && tx.details.length > 1 ? `<p class="muted">К баллам схемы добавляется 30% от одиночных признаков. <a href="#method/points">Почему 30%</a>${tx.score === Trace.config.signals.cap ? ` Совпадение может быть случайным, поэтому оценка не выше ${Trace.config.signals.cap}.` : ''}</p>` : ''}
       ${Trace.whatIfView.forOperation(tx)}
       ${explain(tx)}
       ${secondOpinion(tx)}`;
@@ -6556,11 +7671,60 @@ if (globalThis.Trace?.started) return;
   Trace.tables = { renderData, renderRisks, renderCard, select, move };
 })((globalThis.Trace ??= {}));
 
+// ===== src/ui/careful-view.js =====
+// «Попробуйте обмануть программу»: два ползунка, риск цепочек открытого файла пересчитывается сразу.
+(function (Trace) {
+  const { state, $, risk } = Trace.ui;
+  const { money, duration, number } = Trace.helpers;
+  const PAUSES = [0, 0.5, 1, 3, 5.9, 7, 24, 72, 144];
+  const SAME = 'как в файле';
+  const pauseText = (h) => (h ? (h === 5.9 ? 'почти 6 ч' : duration(h * 3600000)) : SAME);
+
+  const slider = (id, label, max) =>
+    `<label class="try" for="${id}"><span>${label}</span><input type="range" id="${id}" min="0" max="${max}" step="1" value="0"><output for="${id}" id="${id}-value">${SAME}</output></label>`;
+
+  function result() {
+    const pause = PAUSES[$('try-pause').value],
+      fee = $('try-fee').value * 0.05;
+    $('try-pause-value').textContent = pauseText(pause);
+    $('try-fee-value').textContent = fee ? `${Math.round(fee * 100)}%` : SAME;
+    $('try-pause').setAttribute('aria-valuetext', $('try-pause-value').textContent);
+    $('try-fee').setAttribute('aria-valuetext', $('try-fee-value').textContent);
+    const { chains, levels, sent, arrived } = Trace.careful(state.result.transactions, { pause, fee });
+    const all = levels.high + levels.medium + levels.low;
+    $('try-result').innerHTML = `<p><b>Высокий риск у ${levels.high} из ${all} операций</b></p>
+      <p>Средний у ${levels.medium}, низкий у ${levels.low}. До последних счетов дошло ${money(arrived)} из ${money(sent)}.</p>
+      <ul class="try-chains">${[...chains]
+        .sort((a, b) => b.sent - a.sent)
+        .slice(0, 5)
+        .map(
+          (c) =>
+            `<li><span>${c.list.map(risk).join('')}</span><small>${money(c.sent)}, путь занял ${duration(c.time)}</small></li>`
+        )
+        .join('')}</ul>${chains.length > 5 ? `<p class="muted">Показаны 5 самых крупных цепочек из ${number.format(chains.length)}.</p>` : ''}`;
+  }
+
+  Trace.carefulView = {
+    html: () => {
+      if (!Trace.careful(state.result.transactions).chains.length) return '';
+      return `<h3>Попробуйте сами</h3><p>Вы мошенник и знаете наши правила. Подвиньте ползунки: программа заново посчитает цепочки открытого файла.</p>
+        ${slider('try-pause', 'Сколько деньги лежат на каждом счёте', PAUSES.length - 1)}${slider('try-fee', 'Какую долю оставляет себе посредник', 10)}
+        <div id="try-result" aria-live="polite"></div>
+        <p class="muted">Каждый кружок это перевод, число рядом это его риск. Оценки самого файла не меняются.</p>`;
+    },
+    start: () => {
+      if (!$('try-pause')) return;
+      ['try-pause', 'try-fee'].forEach((id) => $(id).addEventListener('input', result));
+      result();
+    }
+  };
+})((globalThis.Trace ??= {}));
+
 // ===== src/ui/method.js =====
 // Вкладка «Как считаем»: правила из config.js, проверка точности и ограничения.
 (function (Trace) {
   const { state, $, esc, transactionLink } = Trace.ui;
-  const { number } = Trace.helpers;
+  const { number, money } = Trace.helpers;
   const NAMES = {
     chain: 'Цепочка посредников',
     scatter: 'Раздали и собрали',
@@ -6569,6 +7733,12 @@ if (globalThis.Trace?.started) return;
     splitting: 'Дробление суммы',
     nightBurst: 'Ночная серия',
     cardJump: 'Карта в двух городах',
+    safeAccount: 'Перевод на «безопасный счёт»',
+    drain: 'Счёт опустошают',
+    probes: 'Пробные суммы, потом крупная',
+    relay: 'Счёт-транзит',
+    pyramid: 'Похоже на пирамиду',
+    pingPong: 'Туда и обратно',
     network: 'Переводы через посредников',
     piling: 'Много переводов подряд',
     stranger: 'Крупный перевод незнакомцу',
@@ -6576,11 +7746,41 @@ if (globalThis.Trace?.started) return;
     slow: 'Возможная схема'
   };
 
-  // У двух схем есть второй случай, его описываем в той же строке.
+  // У части схем есть второй случай или исключение, их описываем в той же строке.
   const MORE = {
+    nightBurst: ' Если в файле ночью платят почти так же часто, как днём, риск только средний.',
+    stranger: ' Если таких переводов в файле больше 1%, риск только средний.',
     splitting: ' Второй случай: за сутки одним и тем же людям уходит шесть и больше похожих сумм.',
-    collector: ' Хватит и трёх человек, если деньги ушли за сутки, а других поступлений на счёт почти не было.'
+    collector: ' Хватит и трёх человек, если деньги ушли за сутки, а других поступлений на счёт почти не было.',
+    slow: ' Если через все счета прошло от 500 000 ₸ почти без потерь, риск высокий.'
   };
+
+  // Результаты опытов. Числа первых двух повторяет npm run stability, их сверяют тесты.
+  const SHIFTED = `<p>Мы по очереди сдвинули каждый из 214 порогов на 20% в обе стороны. Список из 102 операций демо-файла не изменился в 421 проверке из 428.</p>
+    <p class="muted">Из остальных семи пять касаются дробления: оно зависит от круглых сумм, чуть ниже которых идут переводы.</p>`;
+
+  const CAREFUL = `<h3>Что показала наша проверка</h3><p>Мы изменили пять цепочек демо-файла, в них 22 операции: замедлили переводы или увеличили долю, которую оставляет себе посредник. В таблице видно, какой риск они получают.</p>
+    <div class="table-wrap"><table class="compare"><thead><tr><th>Что делает мошенник</th><th class="num">Высокий</th><th class="num">Средний</th><th class="num">Низкий</th></tr></thead><tbody>
+      <tr><td>Как в файле</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
+      <tr><td>Ждёт на каждом счёте почти 6 часов</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
+      <tr><td>Ждёт 7 часов</td><td class="num">0</td><td class="num">22</td><td class="num">0</td></tr>
+      <tr><td>Ждёт 6 дней</td><td class="num">0</td><td class="num">22</td><td class="num">0</td></tr>
+      <tr><td>Оставляет на каждом шаге 25%</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
+      <tr><td>Оставляет 35%</td><td class="num">0</td><td class="num">21</td><td class="num">1</td></tr>
+      <tr><td>Оставляет половину</td><td class="num">0</td><td class="num">15</td><td class="num">7</td></tr></tbody></table></div>
+    <p class="muted">Высокий риск можно обойти, если ждать дольше шести часов или оставлять больше 30%. Но почти все операции тогда получают средний риск и остаются в списке: суммы слишком велики для этих счетов.</p>`;
+
+  const FOREIGN = `<p>Свои данные слишком удобны для своих правил. Поэтому мы взяли открытый искусственный набор Aletheon, 397 624 операции. На 10 случаях отмывания настраивали долгие схемы, остальные 15 оставили для проверки.</p>
+    <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">До долгих схем</th><th class="num">Сейчас</th></tr></thead><tbody>
+      <tr><td><b>Найдено в 15 новых случаях</b></td><td class="num">14 из 785</td><td class="num">438 из 785</td></tr>
+      <tr><td>Верных среди всех отмеченных</td><td class="num">2,3%</td><td class="num">61,2%</td></tr></tbody></table></div>
+    <p class="muted">Схемы через заграничные платежи программа не видит: из 152 таких операций нашлась одна, потому что в файле нет страны и назначения платежа.</p>
+    <p>Второй чужой набор: миллион вымышленных операций и 2075 счетов-посредников. По одной половине мы добавили два случая: много похожих сумм за сутки и быстрый сбор от трёх человек. Другую половину оставили для проверки.</p>
+    <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">Было</th><th class="num">Сейчас</th></tr></thead><tbody>
+      <tr><td><b>Найдено посредников</b></td><td class="num">354 из 877</td><td class="num">641 из 877</td></tr>
+      <tr><td>Верных среди всех отмеченных</td><td class="num">91,2%</td><td class="num">97,7%</td></tr></tbody></table></div>
+    <p class="muted">Из 236 пропущенных 210 связаны только общим телефоном, а таких данных в файле нет. Крупные переводы незнакомцам здесь не считали: на этом наборе они почти всегда ложная тревога.</p>
+    <p>Третий чужой набор: 195 422 платежа между фирмами разных стран. Ложных тревог там стало 1456 вместо 38 688, но находят правила только 1,3% подозрительных операций. Для платежей между фирмами нужны другие правила.</p>`;
 
   const share = (v) => (v === null ? 'нет данных' : `${number.format(v)}%`);
   const HEAD =
@@ -6613,8 +7813,8 @@ if (globalThis.Trace?.started) return;
           a.unknown ? `Номеров, которых нет в открытом файле: ${number.format(a.unknown)}.` : ''
         ].filter(Boolean)
       : [];
-    $('method-answers').innerHTML = `<p>Есть файл с правильными ответами? Откройте его, и программа сразу покажет свои пропуски и ложные тревоги. Нужны номер операции и метка: 1 подозрительная, 0 обычная. Подойдёт и простой список подозрительных номеров.</p>
-      <p><button type="button" class="button" data-action="pick-answers">Сверить с файлом ответов</button></p>
+    $('method-answers').innerHTML = `<div class="row"><button type="button" class="button" data-action="new-month">Проверить на новом учебном месяце</button><button type="button" class="button" data-action="pick-answers">Сверить с файлом ответов</button></div>
+      <p class="muted">Первая кнопка создаёт случайный месяц с ответами и открывает его вместо текущего файла. Вторая сверяет открытый файл с вашими ответами: нужны номер операции и метка, 1 подозрительная, 0 обычная. Подойдёт и простой список подозрительных номеров.</p>
       <div aria-live="polite">${a?.error ? `<p><b>${esc(a.name)}:</b> ${esc(a.error)}</p>` : ''}${a?.quality ? `${ownFile(a.quality, `По ответам из файла ${esc(a.name)}`)}${notes.length ? `<p class="muted">${notes.join(' ')}</p>` : ''}` : ''}</div>`;
   }
 
@@ -6637,9 +7837,95 @@ if (globalThis.Trace?.started) return;
     return `<span class="muted">Найдено в этом файле: ${number.format(list.length)}.</span> ${transactionLink(best)}`;
   }
 
+  // Раздел, который раскрывается по нажатию. По адресу #method/id он открывается сразу.
+  const fold = (title, html, id) =>
+    `<details${id ? ` id="method/${id}"` : ''}><summary>${title}</summary>${html}</details>`;
+
+  // Пороги в тенге подстраиваются под файл с мелкими переводами: см. fit в config.js.
+  function scaleNote() {
+    const { scale } = state.result,
+      { usual } = Trace.config.fit;
+    return scale < 1
+      ? `<p><b>Обычная сумма в этом файле ${money(usual * scale)}, поэтому наименьшие суммы в правилах уменьшены в ${number.format(Math.round(10 / scale) / 10)} раза.</b> Они рассчитаны на файлы, где обычная сумма от ${money(usual)}.</p>`
+      : '';
+  }
+
+  // Баллы выбрали мы, поэтому рядом с каждым написано почему. Проверка баллов: npm run stability.
+  function renderPoints() {
+    const { signals: s, calming, levels } = Trace.config,
+      minutes = (ms) => ms / 60000,
+      [often, more, most] = [...s.amount.steps].reverse();
+    const rows = [
+      [
+        'Крупная сумма',
+        `${often[1]}, ${more[1]}, ${most[1]}`,
+        `Больше обычной в ${often[0]}, ${more[0]} или ${most[0]} раз. Самый заметный признак, но крупные покупки бывают у всех`
+      ],
+      [
+        'Деньги сразу ушли дальше',
+        s.transit.points,
+        'Так делают посредники, но люди переводят деньги и между своими счетами'
+      ],
+      [
+        'Незнакомый счёт',
+        s.bigStranger.points,
+        `От ${number.format(s.bigStranger.minAmount)} ₸ и в ${s.bigStranger.times} раз больше обычной. Вместе с крупной суммой даёт средний риск: этого хватает, чтобы позвонить владельцу`
+      ],
+      [
+        'Серия переводов',
+        s.dayBurst.points,
+        `От ${s.dayBurst.minCount} за ${minutes(s.dayBurst.window)} минут. Бывает и при честных выплатах`
+      ],
+      [
+        'Новый счёт',
+        s.youngAccount.points,
+        `Моложе ${s.youngAccount.days} дней, а сумма от ${number.format(s.youngAccount.minAmount)} ₸. Сам по себе новый счёт баллов не даёт`
+      ],
+      ['Ночь', s.night.points, `До ${s.night.untilHour} утра. Ночью переводят многие, поэтому баллов мало`],
+      ['Новый получатель', s.newReceiver.points, 'Самый слабый признак: новые получатели бывают у всех'],
+      [
+        'Похоже на зарплату',
+        `−${Math.abs(calming.payroll.points)}`,
+        'Много выплат в рабочее время со старого счёта. Этот признак снижает оценку'
+      ]
+    ];
+    const share = `${Math.round(s.addToScheme * 100)}%`;
+    $('method-points').innerHTML =
+      `${scaleNote()}<p>Баллы выбрали мы. Чем труднее найти картине честное объяснение, тем их больше. Цепочка посредников получает ${Trace.config.schemes.chain.points}: обычному платежу такой путь не нужен. Крупный перевод незнакомцу получает ${Trace.config.schemes.stranger.points}, потому что это может быть и покупка с рук.</p>
+      <p>Высокий риск начинается с ${levels.high}. Одиночные признаки вместе дают не больше ${s.cap}, поэтому сами до него не доходят. Если операция входит в схему, к её баллам добавляется ${share} от одиночных признаков: так самые странные операции оказываются выше в списке.</p>
+      <p>Мы проверили, не подогнаны ли баллы: дали всем схемам по 70 и меняли долю от 0 до 100%. Каждый раз высокий риск получали те же 102 операции демо-файла. Список изменится, только если дать схеме меньше 70.</p>
+      <div class="folds">${fold(
+        'Баллы одиночных признаков',
+        `<div class="table-wrap"><table class="scheme-table"><thead><tr><th>Признак</th><th>Почему столько</th><th class="num">Баллы</th></tr></thead><tbody>${rows
+          .map(([name, points, why]) => `<tr><td class="nowrap"><b>${name}</b></td><td>${why}.</td><td class="num">${points}</td></tr>`)
+          .join('')}</tbody></table></div>`
+      )}${fold(
+        `Почему доля ${share}`,
+        `<div class="table-wrap"><table class="compare"><thead><tr><th>Доля одиночных признаков</th><th class="num">Высокий риск</th><th class="num">Оценок ровно 100</th></tr></thead><tbody>
+        <tr><td>0%</td><td class="num">102</td><td class="num">0</td></tr>
+        <tr><td>20%</td><td class="num">102</td><td class="num">0</td></tr>
+        <tr><td><b>30%, как сейчас</b></td><td class="num">102</td><td class="num">2</td></tr>
+        <tr><td>40%</td><td class="num">102</td><td class="num">25</td></tr>
+        <tr><td>100%</td><td class="num">102</td><td class="num">58</td></tr></tbody></table></div>
+      <p class="muted">При 40% и больше много операций получают ровно 100, и непонятно, какую проверять первой. Поэтому оставили 30%.</p>`
+      )}</div>`;
+  }
+
+  const schemeBars = (schemes) =>
+    `<ul class="bars">${Object.entries(schemes)
+      .sort((a, b) => b[1].recall - a[1].recall)
+      .map(
+        ([key, s]) =>
+          `<li><span>${NAMES[key]}</span><i><em style="width:${s.recall}%"></em></i><b>${number.format(s.recall)}%</b></li>`
+      )
+      .join('')}</ul>
+    <p class="muted">Крупные переводы незнакомцам дают почти все ложные тревоги, потому что честная покупка с рук выглядит так же.</p>`;
+
   Trace.renderMethod = function () {
-    // Сначала семь схем, которые есть и в учебных данных, потом две долгие, отдельный перевод и две со средним риском.
-    const last = (key) => ['network', 'piling', 'stranger', 'spread', 'slow'].indexOf(key);
+    // Сначала семь схем, которые есть и в учебных данных, потом шесть схем про обман владельца и транзит,
+    // две долгие, отдельный перевод и две со средним риском.
+    const LATER = 'safeAccount drain probes relay pyramid pingPong network piling stranger spread slow'.split(' '),
+      last = (key) => LATER.indexOf(key);
     const schemes = Object.entries(Trace.config.schemes).sort(
       (a, b) => last(a[0]) - last(b[0]) || b[1].points - a[1].points
     );
@@ -6649,7 +7935,9 @@ if (globalThis.Trace?.started) return;
           `<tr><td class="nowrap"><b>${NAMES[key]}</b>${Trace.ownSigns.includes(key) ? '<br><span class="muted">Наш признак</span>' : ''}</td><td>${esc(Trace.advice[key].about + (MORE[key] ?? ''))}<br>${inFile(key)}</td><td class="num">${s.points}</td></tr>`
       )
       .join('');
-    const e = Trace.evaluation;
+    renderPoints();
+    const e = Trace.evaluation,
+      big = e.schemes.stranger;
     renderAnswers();
     $('method-check').innerHTML = `${ownFile(state.quality, `По разметке в файле ${esc(state.fileName)}`)}<h3>На учебных данных</h3>
       <p>Мы создали ${e.months} учебных месяцев, ${number.format(e.operations)} операций, где заранее известно, что подозрительно. Среди них есть зарплаты, сборы на подарок, крупные покупки, помощь родственникам и поездки.</p>
@@ -6659,44 +7947,17 @@ if (globalThis.Trace?.started) return;
         <tr><td>Только модель</td>${cells(e.model)}</tr>
         <tr><td>Самые крупные переводы</td>${cells(e.largest)}</tr></tbody></table></div>
       <p class="muted">Последняя строка показывает способ без программы: проверить столько же операций, но выбрать самые крупные.</p>
-      <p>Маленькую нейросеть мы обучили сами на 80 других учебных месяцах. Она работает прямо в браузере и не знает наших правил. Из ${number.format(e.rules.missed)} операций, которые пропустили правила, она заметила ${number.format(e.net.foundMissed)}.</p>
-      <p class="muted">На оценку нейросеть не влияет: она не объясняет свой ответ, а училась на данных, которые создала та же программа. На настоящих переводах её результат будет хуже.</p>
-      <p><button type="button" class="button" data-action="new-month">Проверить на новом учебном месяце</button></p>
-      <p class="muted">Кнопка создаёт случайный месяц с ответами и открывает его вместо текущего файла. Сайт покажет, что нашёл, что пропустил и что отметил зря.</p>
-      <h3>Сколько операций каждой схемы находят правила</h3>
-      <ul class="bars">${Object.entries(e.schemes)
-        .sort((a, b) => b[1].recall - a[1].recall)
-        .map(
-          ([key, s]) =>
-            `<li><span>${NAMES[key]}</span><i><em style="width:${s.recall}%"></em></i><b>${number.format(s.recall)}%</b></li>`
-        )
-        .join('')}</ul>
-      <p class="muted">Учебные данные создали мы сами, поэтому на настоящих результат будет другим. Хуже всего находятся крупные переводы незнакомцам: если сумма больше обычной не в десять раз, а меньше, программа её пропускает. Они же дают почти все ложные тревоги, потому что честная покупка с рук выглядит так же.</p>
-      <h3>Если сдвинуть пороги</h3>
-      <p>Мы по очереди сдвинули каждый из 125 порогов на 20% в обе стороны. Список из 102 операций демо-файла не изменился в 245 проверках из 250.</p>
-      <p class="muted">Остальные 5 касаются дробления: оно зависит от круглых сумм, чуть ниже которых идут переводы.</p>
-      <h3 id="method/careful">Если мошенник осторожнее</h3>
-      <p>Мы изменили пять цепочек демо-файла, в них 22 операции: замедлили переводы или увеличили долю, которую оставляет себе посредник. В таблице видно, какой риск они получают.</p>
-      <div class="table-wrap"><table class="compare"><thead><tr><th>Что делает мошенник</th><th class="num">Высокий</th><th class="num">Средний</th><th class="num">Низкий</th></tr></thead><tbody>
-        <tr><td>Как в файле</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
-        <tr><td>Ждёт на каждом счёте почти 2 часа</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
-        <tr><td>Ждёт 3 часа</td><td class="num">5</td><td class="num">17</td><td class="num">0</td></tr>
-        <tr><td>Ждёт 6 дней</td><td class="num">5</td><td class="num">17</td><td class="num">0</td></tr>
-        <tr><td>Оставляет на каждом шаге 25%</td><td class="num">22</td><td class="num">0</td><td class="num">0</td></tr>
-        <tr><td>Оставляет 35%</td><td class="num">5</td><td class="num">16</td><td class="num">1</td></tr>
-        <tr><td>Оставляет половину</td><td class="num">5</td><td class="num">10</td><td class="num">7</td></tr></tbody></table></div>
-      <p class="muted">Высокий риск можно обойти, если ждать дольше двух часов или оставлять больше 30%. Но первый перевод каждой цепочки остаётся с высоким риском, а большинство остальных получает средний: суммы слишком велики для этих счетов.</p>
-      <h3>На чужих данных</h3>
-      <p>Свои данные слишком удобны для своих правил. Поэтому мы взяли открытый искусственный набор Aletheon, 397 624 операции. На 10 случаях отмывания настраивали долгие схемы, остальные 15 оставили для проверки.</p>
-      <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">До долгих схем</th><th class="num">Сейчас</th></tr></thead><tbody>
-        <tr><td><b>Найдено в 15 новых случаях</b></td><td class="num">14 из 785</td><td class="num">457 из 785</td></tr>
-        <tr><td>Верных среди всех отмеченных</td><td class="num">2,3%</td><td class="num">61,8%</td></tr></tbody></table></div>
-      <p class="muted">Схемы через заграничные платежи программа не видит: из 152 таких операций нашлась одна, потому что в файле нет страны и назначения платежа.</p>
-      <p>Второй чужой набор: миллион вымышленных операций и 2075 счетов-посредников. По одной половине мы добавили два случая: много похожих сумм за сутки и быстрый сбор от трёх человек. Другую половину оставили для проверки.</p>
-      <div class="table-wrap"><table class="compare"><thead><tr><th></th><th class="num">Было</th><th class="num">Сейчас</th></tr></thead><tbody>
-        <tr><td><b>Найдено посредников</b></td><td class="num">354 из 877</td><td class="num">641 из 877</td></tr>
-        <tr><td>Верных среди всех отмеченных</td><td class="num">91,2%</td><td class="num">98,5%</td></tr></tbody></table></div>
-      <p class="muted">Из 236 пропущенных 210 связаны только общим телефоном, а таких данных в файле нет. Крупные переводы незнакомцам здесь не считали: на этом наборе они почти всегда ложная тревога.</p>`;
+      <p>Хуже всего находятся крупные переводы незнакомцам. Из ${big.total} таких высокий риск получили ${big.found}, ещё ${big.medium} средний, а ${big.total - big.found - big.medium} программа пропустила.</p>
+      <p>Учебные данные создали мы сами, поэтому на настоящих результат будет другим. На чужом наборе верных отметок меньше, 61,2%. <a href="#method/foreign">Посмотреть чужие данные</a></p>`;
+    $('method-net').innerHTML = `<p>Маленькую нейросеть мы обучили сами на 80 других учебных месяцах. Она работает прямо в браузере и не знает наших правил. Из ${number.format(e.rules.missed)} операций, которые пропустили правила, она заметила ${number.format(e.net.foundMissed)}.</p>
+      <p class="muted">На оценку нейросеть не влияет: она не объясняет свой ответ, а училась на данных, которые создала та же программа. На настоящих переводах её результат будет хуже.</p>`;
+    $('method-more').innerHTML = [
+      fold('Сколько операций каждой схемы находят правила', schemeBars(e.schemes)),
+      fold('Если сдвинуть пороги', SHIFTED),
+      fold('Если мошенник осторожнее', Trace.carefulView.html() + CAREFUL, 'careful'),
+      fold('На чужих данных', FOREIGN, 'foreign')
+    ].join('');
+    Trace.carefulView.start();
     $('method-case').innerHTML = `<ul class="case-check">${Trace.caseCheck(state.result)
       .map(
         (x) =>
@@ -6850,7 +8111,7 @@ if (globalThis.Trace?.started) return;
     // Месяцы, единицы и города
     января: 'қаңтар', февраля: 'ақпан', марта: 'наурыз', апреля: 'сәуір', мая: 'мамыр', июня: 'маусым',
     июля: 'шілде', августа: 'тамыз', сентября: 'қыркүйек', октября: 'қазан', ноября: 'қараша', декабря: 'желтоқсан',
-    ч: 'сағ', 'дн.': 'күн', км: 'км', мин: 'мин', млн: 'млн', тыс: 'мың',
+    ч: 'сағ', 'дн.': 'күн', дн: 'күн', км: 'км', мин: 'мин', млн: 'млн', тыс: 'мың',
     Актобе: 'Ақтөбе', Караганда: 'Қарағанды', Уральск: 'Орал', Актау: 'Ақтау', Костанай: 'Қостанай',
     карта: 'карта', приложение: 'қосымша', сайт: 'сайт', банкомат: 'банкомат',
 
@@ -6939,7 +8200,6 @@ if (globalThis.Trace?.started) return;
     'Своя нейросеть': 'Өз нейрожеліміз', 'Обучили сами': 'Өзіміз үйреттік',
     'Работает в браузере без интернета и даёт второе мнение об операции': 'Браузерде интернетсіз жұмыс істейді және операция туралы екінші пікір береді',
     'Можно ли обмануть программу': 'Бағдарламаны алдауға бола ма', 'Посмотреть таблицу': 'Кестені көру',
-    'Проверили и честно показали, какой риск получит осторожный мошенник': 'Тексердік және сақ алаяқ қандай тәуекел алатынын ашық көрсеттік',
     'Программа меняет один факт и считает заново': 'Бағдарлама бір фактіні өзгертіп, қайта есептейді',
     'Видно, на чём держится подозрение': 'Күдік неге сүйенетіні көрінеді',
     'Наш признак': 'Өз белгіміз', 'В этом файле не нашлось': 'Бұл файлда табылмады',
@@ -6960,6 +8220,10 @@ if (globalThis.Trace?.started) return;
     'Если бы суммы были заметно меньше порога': 'Сомалар шектен айтарлықтай аз болса',
 
     // Причины
+    'Слабый признак': 'Әлсіз белгі',
+    'это обычная операция: слабые признаки сами по себе ничего не доказывают':
+      'бұл қалыпты операция: әлсіз белгілердің өзі ештеңені дәлелдемейді',
+    'Оценка маленькая, поэтому справка от ИИ не нужна': 'Баға төмен, сондықтан ЖИ анықтамасы қажет емес',
     'заметных признаков риска нет': 'айқын тәуекел белгілері жоқ', 'новый получатель': 'жаңа алушы',
     'похоже на массовые выплаты, например зарплату: рабочее время, старый счёт, много получателей':
       'жаппай төлемге, мысалы жалақыға ұқсайды: жұмыс уақыты, ескі шот, алушы көп',
@@ -7024,6 +8288,8 @@ if (globalThis.Trace?.started) return;
       'иесі қарыздарын өзі қайтарған немесе басқа уақыт белдеуінде болған шығар',
     'Уточнить у владельца, где находится карта': 'Карта қайда екенін иесінен сұрау',
     'Проверить, была ли вторая оплата с физической картой': 'Екінші төлем картаның өзімен жасалған-жасалмағанын тексеру',
+    'Но сумма обычная, поэтому магазин мог быть просто записан в другом городе':
+      'Бірақ сома әдеттегідей, сондықтан дүкен жай ғана басқа қалада тіркелген болуы мүмкін',
     'картой мог пользоваться родственник, или магазин зарегистрирован в другом городе':
       'картаны туысы пайдаланған немесе дүкен басқа қалада тіркелген болуы мүмкін',
     'Связаться с отправителем и узнать, кому и за что он перевёл деньги':
@@ -7050,6 +8316,41 @@ if (globalThis.Trace?.started) return;
     'Соответствие меток номерам остаётся на этой странице': 'Белгілердің қай нөмірге сай екені осы бетте қалады',
 
     // Как считаем
+    'Откуда берутся баллы': 'Ұпайлар қайдан алынған', Подробнее: 'Толығырақ',
+    'Баллы выбрали мы': 'Ұпайларды өзіміз таңдадық',
+    'Чем труднее найти картине честное объяснение, тем их больше': 'Көріністі адал түсіндіру неғұрлым қиын болса, ұпай соғұрлым көп',
+    'Крупный перевод незнакомцу получает 70, потому что это может быть и покупка с рук':
+      'Бейтанысқа ірі аударым 70 алады, өйткені бұл қолдан сатып алу да болуы мүмкін',
+    'Цепочка посредников получает 80: обычному платежу такой путь не нужен':
+      'Делдалдар тізбегі 80 алады: қалыпты төлемге мұндай жол қажет емес',
+    'Высокий риск начинается с 70': 'Жоғары тәуекел 70-тен басталады',
+    'Одиночные признаки вместе дают не больше 65, поэтому сами до него не доходят':
+      'Жеке белгілер қосылғанда 65-тен аспайды, сондықтан өздігінен оған жетпейді',
+    'Если операция входит в схему, к её баллам добавляется 30% от одиночных признаков: так самые странные операции оказываются выше в списке':
+      'Операция схемаға кірсе, оның ұпайына жеке белгілердің 30%-ы қосылады: осылай ең оғаш операциялар тізімде жоғары тұрады',
+    'Мы проверили, не подогнаны ли баллы: дали всем схемам по 70 и меняли долю от 0 до 100%':
+      'Ұпайлар нәтижеге әдейі икемделмегенін тексердік: барлық схемаға 70-тен бердік және үлесті 0-ден 100%-ға дейін өзгерттік',
+    'Каждый раз высокий риск получали те же 102 операции демо-файла': 'Әр жолы демо-файлдағы сол 102 операция жоғары тәуекел алды',
+    'Список изменится, только если дать схеме меньше 70': 'Схемаға 70-тен аз ұпай берілсе ғана тізім өзгереді',
+    'Почему доля 30%': 'Неге дәл 30%', 'Почему 30%': 'Неге 30%', 'Доля одиночных признаков': 'Жеке белгілердің үлесі', 'Оценок ровно 100': 'Дәл 100 алғаны',
+    '30%, как сейчас': '30%, қазіргідей',
+    'При 40% и больше много операций получают ровно 100, и непонятно, какую проверять первой':
+      '40% және одан көп болса, көп операция дәл 100 алады, сонда қайсысын бірінші тексеру керегі белгісіз',
+    'Поэтому оставили 30%': 'Сондықтан 30%-ды қалдырдық',
+    'Баллы одиночных признаков': 'Жеке белгілердің ұпайы', Признак: 'Белгі', 'Почему столько': 'Неге сонша',
+    'Крупная сумма': 'Ірі сома', 'Самый заметный признак, но крупные покупки бывают у всех': 'Ең айқын белгі, бірақ ірі сатып алу бәрінде болады',
+    'Деньги сразу ушли дальше': 'Ақша бірден әрі қарай кетті',
+    'Так делают посредники, но люди переводят деньги и между своими счетами': 'Делдалдар осылай істейді, бірақ адамдар өз шоттары арасында да аударады',
+    'Незнакомый счёт': 'Бейтаныс шот',
+    'Вместе с крупной суммой даёт средний риск: этого хватает, чтобы позвонить владельцу':
+      'Ірі сомамен бірге орташа тәуекел береді: иесіне қоңырау шалуға осы жеткілікті',
+    'Серия переводов': 'Аударымдар сериясы', 'Бывает и при честных выплатах': 'Адал төлемдерде де болады',
+    'Новый счёт': 'Жаңа шот', 'Сам по себе новый счёт баллов не даёт': 'Жаңа шоттың өзі ұпай бермейді',
+    Ночь: 'Түн', 'Ночью переводят многие, поэтому баллов мало': 'Түнде көп адам аударады, сондықтан ұпай аз',
+    'Самый слабый признак: новые получатели бывают у всех': 'Ең әлсіз белгі: жаңа алушы бәрінде болады',
+    'Похоже на зарплату': 'Жалақыға ұқсайды',
+    'Много выплат в рабочее время со старого счёта': 'Ескі шоттан жұмыс уақытында көп төлем жасалған',
+    'Этот признак снижает оценку': 'Бұл белгі бағаны төмендетеді',
     'Как появляется оценка': 'Баға қалай шығады', Самопроверка: 'Өзін-өзі тексеру', 'Где программа ошибается': 'Бағдарлама қайда қателеседі',
     'Что ищем': 'Нені іздейміз', 'Что в этом подозрительно': 'Мұнда не күдікті', Баллы: 'Ұпай',
     'Путь любого перевода': 'Кез келген аударымның жолы', 'Второе мнение модели': 'Модельдің екінші пікірі',
@@ -7078,10 +8379,6 @@ if (globalThis.Trace?.started) return;
       'Жеке операция бірден үш дерек сәйкес келгенде ғана 70 алады, бұл «Бейтанысқа ірі аударым»',
     'Поэтому город, возраст счёта или канал никогда не становятся единственной причиной высокого риска':
       'Сондықтан қала, шоттың жасы немесе арна ешқашан жоғары тәуекелдің жалғыз себебі болмайды',
-    'В карточке операции есть раздел «Что изменило бы оценку»': 'Операция карточкасында «Бағаны не өзгертер еді» бөлімі бар',
-    'Программа меняет в файле один факт, например время или сумму, и считает заново по тем же правилам':
-      'Бағдарлама файлдағы бір деректі, мысалы уақытты немесе соманы өзгертіп, сол ережелермен қайта есептейді',
-    'Так видно, на чём держится подозрение': 'Осылай күдіктің неге негізделгені көрінеді',
     'У каждой операции есть кнопка пути: откуда пришли деньги и куда ушли потом':
       'Әр операцияда жол батырмасы бар: ақша қайдан келді және кейін қайда кетті',
     'На счёте деньги смешиваются, поэтому программа считает, что первыми уходят те, что пришли последними, не раньше чем за три дня':
@@ -7091,42 +8388,42 @@ if (globalThis.Trace?.started) return;
     'Она не знает наших правил и ищет операции, непохожие на остальные': 'Ол біздің ережелерді білмейді, басқаларға ұқсамайтын операцияларды іздейді',
     'На оценку риска модель не влияет: она подсказывает, где правила могли что-то пропустить':
       'Модель тәуекел бағасына әсер етпейді: ол ережелер нені өткізіп алуы мүмкін екенін көрсетеді',
-    'Есть файл с правильными ответами?': 'Дұрыс жауаптар файлы бар ма?',
-    'Откройте его, и программа сразу покажет свои пропуски и ложные тревоги':
-      'Оны ашыңыз, бағдарлама нені өткізіп алғанын және нені бекер белгілегенін бірден көрсетеді',
-    'Нужны номер операции и метка: 1 подозрительная, 0 обычная': 'Операция нөмірі мен белгі керек: 1 күдікті, 0 қалыпты',
     'Подойдёт и простой список подозрительных номеров': 'Күдікті нөмірлердің жай тізімі де жарайды',
     'Среди них есть зарплаты, сборы на подарок, крупные покупки, помощь родственникам и поездки':
       'Олардың ішінде жалақы, сыйлыққа ақша жинау, ірі сатып алу, туыстарға көмек және сапарлар бар',
-    'Кнопка создаёт случайный месяц с ответами и открывает его вместо текущего файла':
-      'Батырма жауаптары бар кездейсоқ ай құрып, оны қазіргі файлдың орнына ашады',
-    'Сайт покажет, что нашёл, что пропустил и что отметил зря': 'Сайт нені тапқанын, нені өткізіп алғанын және нені бекер белгілегенін көрсетеді',
+    'Первая кнопка создаёт случайный месяц с ответами и открывает его вместо текущего файла':
+      'Бірінші батырма жауаптары бар кездейсоқ ай құрып, оны қазіргі файлдың орнына ашады',
+    'Вторая сверяет открытый файл с вашими ответами: нужны номер операции и метка, 1 подозрительная, 0 обычная':
+      'Екіншісі ашық файлды сіздің жауаптарыңызбен салыстырады: операция нөмірі мен белгі керек, 1 күдікті, 0 қалыпты',
     'Учебные данные создали мы сами, поэтому на настоящих результат будет другим':
       'Оқу деректерін өзіміз жасадық, сондықтан шынайы деректерде нәтиже басқаша болады',
-    'Хуже всего находятся крупные переводы незнакомцам: если сумма больше обычной не в десять раз, а меньше, программа её пропускает':
-      'Ең нашар табылатыны бейтанысқа ірі аударымдар: сома әдеттегіден он есе емес, одан аз артық болса, бағдарлама оны өткізіп алады',
-    'Они же дают почти все ложные тревоги, потому что честная покупка с рук выглядит так же':
-      'Жалған дабылдардың да көбі осыдан, өйткені қолдан адал сатып алу дәл осылай көрінеді',
+    'Хуже всего находятся крупные переводы незнакомцам': 'Ең нашар табылатыны бейтанысқа ірі аударымдар',
+    'На чужом наборе верных отметок меньше, 61,2%': 'Бөтен деректерде дұрыс белгі азырақ, 61,2%',
+    'Посмотреть чужие данные': 'Бөтен деректерді көру',
+    'Крупные переводы незнакомцам дают почти все ложные тревоги, потому что честная покупка с рук выглядит так же':
+      'Жалған дабылдардың бәрі дерлік бейтанысқа ірі аударымдардан, өйткені қолдан адал сатып алу дәл осылай көрінеді',
+    'Кража одним переводом не видна, если сумма для счёта обычная': 'Сома шот үшін қалыпты болса, бір аударыммен жасалған ұрлық көрінбейді',
+    'Если она больше обычной в 5–10 раз, риск только средний': 'Сома әдеттегіден 5–10 есе көп болса, тәуекел тек орташа',
     'Программа сейчас сама пересчитала требования кейса на открытом файле':
       'Бағдарлама қазір кейс талаптарын ашық тұрған файлда өзі қайта есептеді',
     'Ссылка рядом с пунктом открывает нужное место': 'Тармақтың жанындағы сілтеме керекті жерді ашады',
     'Высокий риск даёт только найденная схема или крупный перевод незнакомцу':
       'Жоғары тәуекелді тек табылған схема немесе бейтанысқа ірі аударым береді',
     'Если сдвинуть пороги': 'Шектерді жылжытсақ',
-    'Мы по очереди сдвинули каждый из 125 порогов на 20% в обе стороны': '125 шектің әрқайсысын кезекпен екі жаққа 20%-ға жылжыттық',
-    'Список из 102 операций демо-файла не изменился в 245 проверках из 250': 'Демо-файлдағы 102 операцияның тізімі 250 тексерудің 245-інде өзгерген жоқ',
-    'Остальные 5 касаются дробления: оно зависит от круглых сумм, чуть ниже которых идут переводы':
-      'Қалған 5-еуі соманы бөлшектеуге қатысты: ол аударымдар сәл төмен түсетін дөңгелек сомаларға байланысты',
+    'Мы по очереди сдвинули каждый из 214 порогов на 20% в обе стороны': '214 шектің әрқайсысын кезекпен екі жаққа 20%-ға жылжыттық',
+    'Список из 102 операций демо-файла не изменился в 421 проверке из 428': 'Демо-файлдағы 102 операцияның тізімі 428 тексерудің 421-інде өзгерген жоқ',
+    'Из остальных семи пять касаются дробления: оно зависит от круглых сумм, чуть ниже которых идут переводы':
+      'Қалған жетеуінің бесеуі соманы бөлшектеуге қатысты: ол аударымдар сәл төмен түсетін дөңгелек сомаларға байланысты',
     'Если мошенник осторожнее': 'Алаяқ сақтанса', 'Что делает мошенник': 'Алаяқ не істейді', 'Как в файле': 'Файлдағыдай',
     'Мы изменили пять цепочек демо-файла, в них 22 операции: замедлили переводы или увеличили долю, которую оставляет себе посредник':
       'Демо-файлдағы 22 операциядан тұратын бес тізбекті өзгерттік: аударымдарды баяулаттық немесе делдал өзінде қалдыратын үлесті көбейттік',
     'В таблице видно, какой риск они получают': 'Олардың қандай тәуекел алатыны кестеде көрсетілген',
-    'Ждёт на каждом счёте почти 2 часа': 'Әр шотта 2 сағатқа жуық күтеді', 'Ждёт 3 часа': '3 сағат күтеді', 'Ждёт 6 дней': '6 күн күтеді',
+    'Ждёт на каждом счёте почти 6 часов': 'Әр шотта 6 сағатқа жуық күтеді', 'Ждёт 7 часов': '7 сағат күтеді', 'Ждёт 6 дней': '6 күн күтеді',
     'Оставляет на каждом шаге 25%': 'Әр қадамда 25% қалдырады', 'Оставляет 35%': '35% қалдырады', 'Оставляет половину': 'Жартысын қалдырады',
-    'Высокий риск можно обойти, если ждать дольше двух часов или оставлять больше 30%':
-      'Екі сағаттан артық күтсе немесе 30%-дан көп қалдырса, жоғары тәуекелден жалтаруға болады',
-    'Но первый перевод каждой цепочки остаётся с высоким риском, а большинство остальных получает средний: суммы слишком велики для этих счетов':
-      'Бірақ әр тізбектің бірінші аударымы жоғары тәуекелде қалады, ал қалғандарының көбі орташа тәуекел алады: бұл шоттар үшін сомалар тым үлкен',
+    'Высокий риск можно обойти, если ждать дольше шести часов или оставлять больше 30%':
+      'Алты сағаттан артық күтсе немесе 30%-дан көп қалдырса, жоғары тәуекелден жалтаруға болады',
+    'Но почти все операции тогда получают средний риск и остаются в списке: суммы слишком велики для этих счетов':
+      'Бірақ ол кезде операциялардың бәрі дерлік орташа тәуекел алып, тізімде қалады: бұл шоттар үшін сомалар тым үлкен',
     'Свои данные слишком удобны для своих правил': 'Өз деректеріміз өз ережелерімізге тым ыңғайлы',
     'На 10 случаях отмывания настраивали долгие схемы, остальные 15 оставили для проверки':
       'Ұзақ схемаларды ақша жылыстатудың 10 жағдайында баптадық, қалған 15-ін тексеруге қалдырдық',
@@ -7181,12 +8478,267 @@ if (globalThis.Trace?.started) return;
     'Так видно, что проверить первым': 'Осылай алдымен нені тексеру керегі көрінеді',
     'Аналитик ведёт проверку, пишет заметку, выбирает вывод и сохраняет отчёт в PDF':
       'Аналитик тексеру жүргізіп, ескертпе жазады, қорытынды таңдап, есепті PDF түрінде сақтайды',
-    'Кнопки «заблокировать» здесь нет': 'Мұнда «бұғаттау» батырмасы жоқ'
+    'Кнопки «заблокировать» здесь нет': 'Мұнда «бұғаттау» батырмасы жоқ',
+
+    // Редкие карточки
+    'Получил': 'Алды',
+    'Отправил': 'Жіберді',
+    'кошелёк': 'әмиян',
+    'предположение': 'болжам',
+    'Возможная цепочка': 'Ықтимал тізбек',
+    'Возможная раздача': 'Ықтимал бөлу',
+    'Возможный круг': 'Ықтимал айналым',
+    'Необычная операция': 'Ерекше операция',
+    'Похоже и на обычный сбор: счёт старый': 'Кәдімгі ақша жинауға да ұқсайды: шот ескі',
+    'Похоже и на обычную торговлю: эти люди платили сюда не один раз':
+      'Кәдімгі саудаға да ұқсайды: бұл адамдар мұнда бірнеше рет төлеген',
+    'Похоже и на обычную торговлю: в другие дни сюда платят много других людей':
+      'Кәдімгі саудаға да ұқсайды: басқа күндері мұнда көптеген басқа адам төлейді',
+    'На оценку это не влияет': 'Бұл бағаға әсер етпейді',
+    'Модель не видит ничего особенного': 'Модель ерекше ештеңе көрмейді',
+    'Правила схему не нашли, но операция выделяется': 'Ережелер схема таппады, бірақ операция ерекшеленіп тұр',
+    'На неё стоит взглянуть': 'Оған назар аударған жөн',
+    'Для модели операция не самая необычная, правило сработало на три факта сразу':
+      'Модель үшін бұл ең ерекше операция емес, ереже бірден үш фактіге сүйенді',
+    'Заметных признаков риска у этого счёта нет, поэтому ИИ нечего объяснять':
+      'Бұл шотта айқын тәуекел белгілері жоқ, сондықтан ЖИ түсіндіретін ештеңе жоқ',
+    'Выберите другой счёт': 'Басқа шотты таңдаңыз',
+    'Связаться с владельцем: возможно, его обманули': 'Иесімен байланысу: оны алдаған болуы мүмкін',
+    'Узнать, за что был этот перевод': 'Бұл аударым не үшін жасалғанын білу',
+    'это могла быть крупная покупка, например машина, техника или жильё':
+      'бұл ірі сатып алу болуы мүмкін, мысалы көлік, техника немесе баспана',
+    'Узнать у владельца, кому и за что он раздал деньги': 'Иесінен ақшаны кімге және не үшін таратқанын білу',
+    'Проверить, откуда на счёт пришла эта сумма': 'Бұл сома шотқа қайдан келгенін тексеру',
+    'Посмотреть, ушли ли деньги от получателей дальше': 'Алушылардан ақша әрі қарай кеткенін қарау',
+    'Деньги за несколько дней проходят через счета, где почти нет других переводов':
+      'Ақша бірнеше күнде басқа аударымы жоқ дерлік шоттар арқылы өтеді',
+    'знакомые могли по очереди вернуть друг другу долг':
+      'таныстар бір-біріне қарызын кезекпен қайтарған болуы мүмкін',
+    'это могла быть зарплата, расчёт с рабочими или раздел общих денег':
+      'бұл жалақы, жұмысшылармен есеп айырысу немесе ортақ ақшаны бөлу болуы мүмкін',
+    'Узнать у посредников, кто просил их принимать и передавать деньги':
+      'Делдалдардан ақшаны алып, әрі қарай беруді кім сұрағанын білу',
+    'Связаться с людьми, которые платили посредникам, и узнать, за что':
+      'Делдалдарға төлеген адамдармен байланысып, не үшін төлегенін білу',
+    'Проверить, куда ушли деньги со счёта, где они сошлись': 'Ақша жиналған шоттан қайда кеткенін тексеру',
+    'это могли быть курьеры или продавцы, которые сдают выручку на счёт фирмы':
+      'бұл түскен ақшаны фирма шотына тапсыратын курьерлер немесе сатушылар болуы мүмкін',
+    'Узнать, почему деньги вносили частями и откуда они': 'Ақша неге бөліп салынғанын және қайдан келгенін білу',
+    'Проверить, куда ушла накопленная сумма': 'Жиналған сома қайда кеткенін тексеру',
+    'это могла быть выручка магазина, которую вносят на счёт несколько раз в день':
+      'бұл күніне бірнеше рет шотқа салынатын дүкен түсімі болуы мүмкін',
+    'Вместо одной крупной суммы идёт много переводов подряд': 'Бір ірі соманың орнына қатарынан көп аударым жасалады',
+    'Несколько людей переводят на один счёт, и почти сразу всё уходит дальше':
+      'Бірнеше адам бір шотқа аударады да, бірден дерлік бәрі әрі қарай кетеді',
+    'До конца файла с них ничего не ушло, поэтому деньги ещё могут быть там':
+      'Файлдың соңына дейін олардан ештеңе кетпеді, сондықтан ақша әлі сонда болуы мүмкін',
+    'Один счёт ничего не отправлял': 'Бір шот ештеңе жібермеген',
+    'Если бы вторая оплата была через сутки': 'Екінші төлем бір тәуліктен кейін болса',
+    'Если бы деньги лежали на каждом счёте по неделе': 'Ақша әр шотта бір аптадан тұрса',
+    'Если бы каждая сумма была в десять раз меньше': 'Әр сома он есе аз болса',
+    'Если бы каждый участник круга оставлял себе половину': 'Айналымның әр қатысушысы жартысын өзінде қалдырса',
+    'Если бы отправитель и раньше платил этим людям': 'Жіберуші бұл адамдарға бұрын да төлеген болса',
+    'Если бы отправитель и раньше платил этому получателю': 'Жіберуші бұл алушыға бұрын да төлеген болса',
+    'Если бы переводы шли раз в день': 'Аударымдар күніне бір рет жасалса',
+    'Если бы суммы были разными и заметно меньше порога': 'Сомалар әртүрлі және шектен айтарлықтай аз болса',
+    'Если бы суммы отличались в несколько раз': 'Сомалар бір-бірінен бірнеше есе өзгеше болса',
+    'Если бы это было днём': 'Бұл күндіз болса',
+    'Если бы посредники держали деньги по два дня': 'Делдалдар ақшаны екі күннен ұстаса',
+    'Если бы посредники платили разным людям': 'Делдалдар әртүрлі адамдарға төлесе',
+    'Если бы взносы отличались в несколько раз': 'Салымдар бір-бірінен бірнеше есе өзгеше болса',
+    'перевёл деньги посреднику, возможно, пострадал': 'делдалға ақша аударған, зардап шеккен болуы мүмкін',
+    'получил деньги, собранные через посредников': 'делдалдар арқылы жиналған ақшаны алды',
+    'Попробуйте сами': 'Өзіңіз байқап көріңіз',
+    'Попробовать самим': 'Байқап көру',
+    'Подвиньте два ползунка и посмотрите, какой риск получит осторожный мошенник':
+      'Екі жүгірткіні жылжытып, сақ алаяқ қандай тәуекел алатынын қараңыз',
+    'Вы мошенник и знаете наши правила': 'Сіз алаяқсыз және біздің ережелерді білесіз',
+    'Подвиньте ползунки: программа заново посчитает цепочки открытого файла':
+      'Жүгірткілерді жылжытыңыз: бағдарлама ашық файлдағы тізбектерді қайта есептейді',
+    'Сколько деньги лежат на каждом счёте': 'Ақша әр шотта қанша тұрады',
+    'Какую долю оставляет себе посредник': 'Делдал өзіне қанша бөлігін қалдырады',
+    'почти 6 ч': '6 сағатқа жуық',
+    'Каждый кружок это перевод, число рядом это его риск': 'Әр дөңгелек бір аударым, жанындағы сан оның тәуекелі',
+    'Оценки самого файла не меняются': 'Файлдың өз бағалары өзгермейді',
+    'Что показала наша проверка': 'Біздің тексеру не көрсетті',
+
+    // Схемы про обман владельца, транзит и пирамиду
+    'Перевод на «безопасный счёт»': '«Қауіпсіз шотқа» аударым',
+    'Незнакомому счёту ушла сумма намного больше обычной, и получатель почти сразу отправил деньги дальше':
+      'Бейтаныс шотқа әдеттегіден әлдеқайда көп сома кетті, ал алушы ақшаны бірден дерлік әрі қарай жіберді',
+    'Срочно связаться с отправителем: не просили ли его по телефону перевести деньги на «безопасный счёт»':
+      'Жіберушімен шұғыл байланысу: одан телефон арқылы ақшаны «қауіпсіз шотқа» аударуды сұрамады ма',
+    'Узнать, остались ли деньги у получателя': 'Ақшаның алушыда қалған-қалмағанын білу',
+    'Проверить, приходили ли получателю такие же суммы от других людей':
+      'Алушыға басқа адамдардан да осындай сомалар келген-келмегенін тексеру',
+    'это могла быть покупка с рук, после которой продавец сразу потратил деньги':
+      'бұл қолдан сатып алу болуы мүмкін, кейін сатушы ақшаны бірден жұмсаған',
+    'Если бы получатель оставил деньги у себя': 'Алушы ақшаны өзінде қалдырса',
+    'Счёт опустошают': 'Шот босатылуда',
+    'За час со счёта уходит несколько крупных сумм людям, которым владелец раньше не платил':
+      'Бір сағатта шоттан иесі бұрын төлемеген адамдарға бірнеше ірі сома кетеді',
+    'Узнать, остались ли деньги у получателей': 'Ақшаның алушыларда қалған-қалмағанын білу',
+    'владелец мог в поездке сам оплатить жильё, машину и другие крупные расходы':
+      'иесі сапарда баспана, көлік және басқа ірі шығындарды өзі төлеген болуы мүмкін',
+    'Если бы владелец и раньше платил этим людям': 'Иесі бұл адамдарға бұрын да төлеген болса',
+    'это было ночью': 'бұл түнде болды',
+    'получатели почти сразу отправили деньги дальше': 'алушылар ақшаны бірден дерлік әрі қарай жіберді',
+    'Пробные суммы, потом крупная': 'Сынама сомалар, кейін ірісі',
+    'Несколько совсем мелких операций подряд, а после них сразу крупная':
+      'Қатарынан бірнеше өте ұсақ операция, ал олардан кейін бірден ірісі',
+    'Спросить владельца, его ли это мелкие операции': 'Иесінен ұсақ операцияларды өзі жасаған-жасамағанын сұрау',
+    'Проверить, у кого находится карта и не вводили ли её данные на незнакомом сайте':
+      'Карта кімде екенін және оның деректері бейтаныс сайтқа енгізілген-енгізілмегенін тексеру',
+    'владелец мог оплатить мелочи, например парковку и кофе, а потом сделать крупную покупку':
+      'иесі тұрақ пен кофе сияқты ұсақ-түйекті төлеп, кейін ірі сатып алу жасаған болуы мүмкін',
+    'получил пробные мелкие операции': 'сынама ұсақ операцияларды алды',
+    'Если бы крупная сумма ушла через сутки': 'Ірі сома бір тәуліктен кейін кетсе',
+    'Если бы мелкие суммы были обычными покупками': 'Ұсақ сомалар кәдімгі сатып алулар болса',
+    'Счёт-транзит': 'Транзит шот',
+    'Счёт раз за разом получает деньги от разных людей и за несколько часов отправляет их дальше':
+      'Шот әр жолы әртүрлі адамнан ақша алып, бірнеше сағатта әрі қарай жібереді',
+    'Узнать у владельца, чьи это деньги и кто просил их передавать':
+      'Иесінен бұл кімнің ақшасы екенін және оны беруді кім сұрағанын білу',
+    'Связаться с людьми, которые платили на этот счёт': 'Осы шотқа төлеген адамдармен байланысу',
+    'Проверить, не один ли человек получает деньги в конце': 'Соңында ақшаны бір адам алатын-алмайтынын тексеру',
+    'это мог быть посредник в покупках, который заказывает товар для других':
+      'бұл басқалар үшін тауарға тапсырыс беретін делдал болуы мүмкін',
+    'Если бы деньги лежали на счёте по два дня': 'Ақша шотта екі күннен тұрса',
+    'Похоже на пирамиду': 'Пирамидаға ұқсайды',
+    'Много людей вносят крупные суммы, а обратно получают понемногу и не все':
+      'Көп адам ірі сома салады, ал кері аз-аздан және бәрі емес алады',
+    'Спросить у нескольких вкладчиков, что им обещали': 'Бірнеше салымшыдан оларға не уәде етілгенін сұрау',
+    'Проверить, из чего платят первым людям: из дохода или из новых взносов':
+      'Алғашқы адамдарға неден төленетінін тексеру: табыстан ба, әлде жаңа салымдардан ба',
+    'Узнать, куда ушла большая часть собранных денег': 'Жиналған ақшаның көп бөлігі қайда кеткенін білу',
+    'это могла быть предоплата за товар, часть которой вернули':
+      'бұл тауарға алдын ала төлем болып, бір бөлігі қайтарылған болуы мүмкін',
+    'Если бы выплаты ушли другим людям, а не вкладчикам': 'Төлемдер салымшыларға емес, басқа адамдарға кетсе',
+    'Если бы взносы были в десять раз меньше': 'Салымдар он есе аз болса',
+    'Туда и обратно': 'Ары-бері',
+    'Одни и те же деньги туда и обратно': 'Бір ақша ары-бері',
+    'Счета много раз за день переводят друг другу почти одну и ту же сумму':
+      'Шоттар бір күнде бір-біріне бірдей дерлік соманы көп рет аударады',
+    'Узнать у владельцев, зачем нужны эти переводы': 'Иелерінен бұл аударымдар не үшін керек екенін білу',
+    'Проверить, не создают ли так видимость оборота: для кредита, бонусов или повышения лимита':
+      'Несие, бонус немесе лимитті көтеру үшін жалған айналым жасалып жатқан-жатпағанын тексеру',
+    'владельцы могли проверять новую карту или переводить деньги между своими счетами':
+      'иелері жаңа картаны тексерген немесе ақшаны өз шоттары арасында аударған болуы мүмкін',
+    'Много людей переводят на новый счёт, затем почти всё уходит дальше':
+      'Көп адам жаңа шотқа аударады, кейін бәрі дерлік әрі қарай кетеді',
+    'Если бы счёт открыли год назад': 'Шот бір жыл бұрын ашылған болса',
+    'В этом файле ночью платят почти так же часто, как днём, поэтому риск только средний':
+      'Бұл файлда түнде де күндізгідей дерлік жиі төлейді, сондықтан тәуекел тек орташа',
+    'Если в файле ночью платят почти так же часто, как днём, риск только средний':
+      'Файлда түнде де күндізгідей дерлік жиі төлесе, тәуекел тек орташа',
+    'Если таких переводов в файле больше 1%, риск только средний':
+      'Файлда мұндай аударым 1%-дан көп болса, тәуекел тек орташа',
+    'Если через все счета прошло от 500 000 ₸ почти без потерь, риск высокий':
+      'Барлық шоттан кемінде 500 000 ₸ шығынсыз дерлік өтсе, тәуекел жоғары',
+    'Третий чужой набор: 195 422 платежа между фирмами разных стран':
+      'Үшінші бөтен жиын: әр елдің фирмалары арасындағы 195 422 төлем',
+    'Ложных тревог там стало 1456 вместо 38 688, но находят правила только 1,3% подозрительных операций':
+      'Онда жалған дабыл 38 688 емес, 1456 болды, бірақ ережелер күдікті операциялардың 1,3%-ын ғана табады',
+    'Для платежей между фирмами нужны другие правила': 'Фирмалар арасындағы төлемдерге басқа ережелер керек'
   };
 
   const patterns = [
+    ['операций: #', 'операция: {0}'],
+    ['# перевод*', '{0} аударым'],
+    // Схемы про обман владельца, транзит и пирамиду. Стоят первыми: их фразы длиннее похожих.
+    ['{} отправил # ₸ незнакомому счёту {} за # перевод*, это в # раз* больше обычной для счёта (# ₸)',
+      '{0} бейтаныс {2} шотына {3} аударыммен {1} ₸ жіберді, бұл шот үшін әдеттегіден {4} есе көп ({5} ₸)'],
+    ['{} отправил # ₸ незнакомому счёту {}, это в # раз* больше обычной для счёта (# ₸)',
+      '{0} бейтаныс {2} шотына {1} ₸ жіберді, бұл шот үшін әдеттегіден {3} есе көп ({4} ₸)'],
+    ['Через {} деньги начали уходить дальше: # ₸', '{0} өткен соң ақша әрі қарай кете бастады: {1} ₸'],
+    ['отправил незнакомому счёту сумму в # раз* больше обычной для счёта (# ₸), возможно, владельца обманули',
+      'бейтаныс шотқа әдеттегіден {0} есе көп сома жіберді (әдеттегісі {1} ₸), иесін алдаған болуы мүмкін'],
+    ['получил # ₸ от незнакомого счёта и почти сразу отправил дальше',
+      'бейтаныс шоттан {0} ₸ алып, бірден дерлік әрі қарай жіберді'],
+    ['получил # ₸, которые прошли через {}', '{1} арқылы өткен {0} ₸ алды'],
+    ['перевод # из # незнакомому счёту, вместе # ₸, в # раз* больше обычной для счёта (# ₸), и получатель почти сразу отправил деньги дальше',
+      'бейтаныс шотқа жасалған {1} аударымның бірі (№{0}), барлығы {2} ₸, шот үшін әдеттегіден {3} есе көп ({4} ₸), ал алушы ақшаны бірден дерлік әрі қарай жіберді'],
+    ['перевод незнакомому счёту, в # раз* больше обычной для счёта (# ₸), и получатель почти сразу отправил деньги дальше',
+      'бейтаныс шотқа аударым, шот үшін әдеттегіден {0} есе көп ({1} ₸), ал алушы ақшаны бірден дерлік әрі қарай жіберді'],
+    ['#% денег, которые {} отправил незнакомому счёту, ушли дальше через {}',
+      '{1} бейтаныс шотқа жіберген ақшаның {0}%-ы {2} өткен соң әрі қарай кетті'],
+    ['{} за {} отправил # ₸ за # перевод* тем, кому раньше не платил: {}',
+      '{0} {1} ішінде бұрын төлемеген адамдарға {3} аударыммен {2} ₸ жіберді: {4}'],
+    ['за {} со счёта ушло # ₸ незнакомым людям, возможно, доступ украден',
+      '{0} ішінде шоттан бейтаныс адамдарға {1} ₸ кетті, шотқа қолжетімділік ұрланған болуы мүмкін'],
+    ['получил # ₸ с опустошённого счёта и сразу отправил дальше',
+      'босатылған шоттан {0} ₸ алып, бірден әрі қарай жіберді'],
+    ['получил # ₸ с опустошённого счёта', 'босатылған шоттан {0} ₸ алды'],
+    ['получил деньги с опустошённого счёта: # ₸', 'босатылған шоттың ақшасын алды: {0} ₸'],
+    ['крупный перевод # из # за {} тем, кому раньше не платили: {}',
+      'бұрын төлемеген адамдарға {2} ішінде жасалған {1} ірі аударымның бірі (№{0}): {3}'],
+    ['{} получил деньги с опустошённого счёта и через {} отправил их дальше',
+      '{0} босатылған шоттан ақша алып, {1} өткен соң әрі қарай жіберді'],
+    ['это было ночью, {}', 'бұл түнде болды, {0}'],
+    ['это было в городе {}, а владелец в то же время платил в городе {}, {}',
+      'бұл {0} қаласында болды, ал иесі сол уақытта {1} қаласында төледі, {2}'],
+    ['это было в городе {}, а владелец в то же время платил в городе {}',
+      'бұл {0} қаласында болды, ал иесі сол уақытта {1} қаласында төледі'],
+    ['это было в городе {}, где владелец обычно не бывает, {}', 'бұл иесі әдетте болмайтын {0} қаласында болды, {1}'],
+    ['это было в городе {}, где владелец обычно не бывает', 'бұл иесі әдетте болмайтын {0} қаласында болды'],
+    ['до этого счёт {} молчал, а потом сразу раздал полученные деньги, {}',
+      'бұған дейін шотта {0} бойы қозғалыс болмады, кейін алған ақшаны бірден таратты, {1}'],
+    ['до этого счёт {} молчал, а потом сразу раздал полученные деньги',
+      'бұған дейін шотта {0} бойы қозғалыс болмады, кейін алған ақшаны бірден таратты'],
+    ['{} сделал # мелк* операц* до # ₸, а через {} после первой отправил # ₸',
+      '{0} {2} ₸-ге дейін {1} ұсақ операция жасап, біріншісінен {3} өткен соң {4} ₸ жіберді'],
+    ['# пробн* операц* и сразу крупная сумма, возможно, данные карты украдены',
+      '{0} сынама операция және бірден ірі сома, карта деректері ұрланған болуы мүмкін'],
+    ['получил # ₸ сразу после пробных операций', 'сынама операциялардан кейін бірден {0} ₸ алды'],
+    ['одна из # пробных операций, после них ушло # ₸', '{0} сынама операцияның бірі, олардан кейін {1} ₸ кетті'],
+    ['крупная сумма сразу после # пробных операций до # ₸',
+      '{1} ₸-ге дейінгі {0} сынама операциядан кейін бірден ірі сома'],
+    ['{} # раз* получил деньги от разных людей, всего # ₸, и каждый раз отправил почти всё дальше не позже чем через {}',
+      '{0} әртүрлі адамнан {1} рет ақша алды, барлығы {2} ₸, әр жолы бәрін дерлік {3} ішінде әрі қарай жіберді'],
+    ['перевёл деньги на счёт-транзит {}, возможно, пострадал',
+      '{0} транзит шотына ақша аударған, зардап шеккен болуы мүмкін'],
+    ['# раз* получил деньги от разных людей и сразу отправил их дальше',
+      'әртүрлі адамнан {0} рет ақша алып, бірден әрі қарай жіберді'],
+    ['получил деньги, которые прошли через {}', '{0} арқылы өткен ақшаны алды'],
+    ['деньги пришли на {}, который # раз* быстро отправлял чужие деньги дальше',
+      'ақша {0} шотына келді, ол бөтен ақшаны {1} рет тез әрі қарай жіберген'],
+    ['{} отправил дальше только что полученные деньги, так было # раз*',
+      '{0} жаңа ғана алған ақшаны әрі қарай жіберді, бұл {1} рет болды'],
+    ['{} собрал # ₸ от # человек, а # из них вернул по небольшой части, всего # ₸',
+      '{0} {2} адамнан {1} ₸ жинап, оның {3} адамына аз-аздан қайтарды, барлығы {4} ₸'],
+    ['собрал # ₸ от # человек и вернул лишь часть, похоже на пирамиду',
+      '{1} адамнан {0} ₸ жинап, бір бөлігін ғана қайтарды, пирамидаға ұқсайды'],
+    ['внёс деньги на {}, возможно, обманут обещанием выплат',
+      '{0} шотына ақша салды, төлем уәдесімен алданған болуы мүмкін'],
+    ['получил вывод собранных денег: # ₸', 'жиналған ақшаның шығарылған бөлігін алды: {0} ₸'],
+    ['взнос на {}, который собирает деньги и # людям уже вернул по небольшой части',
+      '{0} шотына салым, ол ақша жинап, {1} адамға аз-аздан қайтарып та қойған'],
+    ['небольшая выплата тому, кто раньше внёс деньги на {}', 'бұрын {0} шотына ақша салған адамға шағын төлем'],
+    ['вывод # ₸ из денег, собранных с # человек', '{1} адамнан жиналған ақшадан {0} ₸ шығару'],
+    ['{} за {} # раз* перевели друг другу почти одинаковую сумму, около # ₸',
+      '{0} {1} ішінде бір-біріне {2} рет бірдей дерлік сома аударды, шамамен {3} ₸'],
+    ['за {} много раз отправлял и получал почти одну и ту же сумму',
+      '{0} ішінде бірдей дерлік соманы көп рет жіберіп, көп рет алды'],
+    ['перевод # из # за {}: # сч* гоняют друг другу почти одну и ту же сумму',
+      '{2} ішіндегі {1} аударымның бірі (№{0}): {3} шот бірдей дерлік соманы бір-біріне ары-бері аударады'],
+    ['новый счёт {} собрал # ₸ от # разных людей и за # перевод* отправил # ₸ на {}',
+      'жаңа {0} шоты {2} түрлі адамнан {1} ₸ жинап, {3} аударыммен {5} шотына {4} ₸ жіберді'],
+    ['перевёл деньги на новый счёт {}, возможно, пострадал',
+      'жаңа {0} шотына ақша аударған, зардап шеккен болуы мүмкін'],
+    ['счёту # дн., собрал # ₸ от # людей и по частям вывел',
+      'шоттың ашылғанына {0} күн, {2} адамнан {1} ₸ жинап, бөліп шығарды'],
+    ['один из переводов от # разных людей на новый счёт {}, деньги с него по частям уходят дальше',
+      '{0} түрлі адамнан жаңа {1} шотына келген аударымдардың бірі, ақша одан бөлініп әрі қарай кетеді'],
+    ['вывод денег, которые новый счёт собрал от # разных людей', 'жаңа шот {0} түрлі адамнан жинаған ақшаны шығару'],
+    ['В этом файле таких переводов много, #, поэтому риск только средний',
+      'Бұл файлда мұндай аударым көп, {0}, сондықтан тәуекел тек орташа'],
+
+    ['На # сч* пришло # ₸', '{0} шотқа {1} ₸ келді'],
+    ['Объяснить счёт получателя {} с ИИ', 'Алушы {0} шотын ЖИ-мен түсіндіру'],
+    ['По разметке в файле: найдено # из # подозрительных, отмечено зря #',
+      'Файлдағы белгілер бойынша: күдікті {1}, оның ішінде табылғаны {0}, бекер белгіленгені {2}'],
+    ['По разметке в файле {}', '{0} файлындағы белгілер бойынша'],
     ['Пример: {}', 'Мысал: {0}'],
-    ['T#: {}', 'T{0}: {1}'],
     ['# операц* из # стоит проверить', '{1} операцияның ішінен {0} операцияны тексерген жөн'],
     ['Из них # в # схемах и # крупных переводов незнакомцам. # счет*, {}, {}',
       'Оның {0} операциясы {1} схемада, {2} операциясы бейтанысқа ірі аударым. {3} шот, {4}, {5}'],
@@ -7206,6 +8758,15 @@ if (globalThis.Trace?.started) return;
       '{0} {2} шотына {1} ₸ жіберді. Бұл файлдағы әдеттегі сомадан {3} есе көп ({4} ₸), бұрын бұл шоттар бір-біріне аудармаған'],
 
     ['серия переводов: не меньше # за # мин', 'аударымдар сериясы: {1} минутта кемінде {0}'],
+    ['крупная сумма ушла на незнакомый счёт, которому всего платил* # счёт*', 'ірі сома бейтаныс шотқа кетті, оған барлығы {0} шот төлеген'],
+    ['крупная сумма ушла на незнакомый счёт, которому всего платил* # счет*', 'ірі сома бейтаныс шотқа кетті, оған барлығы {0} шот төлеген'],
+    ['Больше обычной в #, # или # раз', 'Әдеттегіден {0}, {1} немесе {2} есе көп'],
+    ['От # ₸ и в # раз больше обычной', '{0} ₸-ден бастап және әдеттегіден {1} есе көп'],
+    ['От # за # минут', '{1} минут ішінде кемінде {0}'],
+    ['Моложе # дней, а сумма от # ₸', 'Ашылғанына {0} күн болмаған, ал сома {1} ₸-ден басталады'],
+    ['До # утра', 'Таңғы сағат {0}-ға дейін'],
+    ['Из # таких высокий риск получили #, ещё # средний, а # программа пропустила',
+      'Осындай {0} аударымның ішінде жоғары тәуекел алғаны {1}, орташа алғаны {2}, өткізіп алынғаны {3}'],
     ['операция в # ночи', 'түнгі {0} кезіндегі операция'],
     ['сумма в # раз* выше обычной для счёта (# ₸)', 'сома шот үшін әдеттегіден {0} есе көп ({1} ₸)'],
     ['сумма в # раз* выше обычной по файлу (# ₸), а своей истории у счёта почти нет',
@@ -7222,18 +8783,17 @@ if (globalThis.Trace?.started) return;
     ['посредник: получил # ₸ и передал # ₸', 'делдал: {0} ₸ алып, {1} ₸ берді'],
     ['перевод # из # за день чуть ниже # ₸', 'бір күндегі {1} аударымның бірі (№{0}), {2} ₸ шегінен сәл төмен'],
     ['перевод в # ночи, # из # за # мин разным людям', 'түнгі {0} кезіндегі аударым, {3} минутта әртүрлі адамға жасалған {2} аударымның бірі (№{1})'],
+    ['{} получил деньги из ночной серии и через {} отправил их дальше',
+      '{0} түнгі сериядан ақша алып, {1} өткен соң оны әрі қарай жіберді'],
+    ['получил деньги из ночной серии: # ₸', 'түнгі сериядан ақша алды: {0} ₸'],
+    ['получил ночной перевод из серии от {} и сразу отправил деньги дальше',
+      '{0} шотының түнгі сериясынан аударым алып, ақшаны бірден әрі қарай жіберді'],
     ['получил ночной перевод из серии от {}', '{0} шотының түнгі сериясынан аударым алды'],
     ['получил # ₸ от счёта, с которым раньше не было переводов', 'бұрын аударым болмаған шоттан {0} ₸ алды'],
     ['отправил незнакомому счёту сумму в # раз* больше обычной для счёта, возможно, владельца обманули',
       'бейтаныс шотқа әдеттегіден {0} есе көп сома жіберді, иесін алдаған болуы мүмкін'],
     ['отправил незнакомому счёту сумму в # раз* больше обычной суммы по файлу, возможно, владельца обманули',
       'бейтаныс шотқа файлдағы әдеттегі сомадан {0} есе көп жіберді, иесін алдаған болуы мүмкін'],
-    ['сумма в # раз* больше обычной для счёта (# ₸), раньше эти счета не переводили друг другу, получателю за всё время платили # счет*',
-      'сома шот үшін әдеттегіден {0} есе көп ({1} ₸), бұрын бұл шоттар бір-біріне аудармаған, алушыға барлық уақытта {2} шот төлеген'],
-    ['сумма в # раз* больше обычной для счёта (# ₸), раньше эти счета не переводили друг другу, получателю за всё время платили # счёт*',
-      'сома шот үшін әдеттегіден {0} есе көп ({1} ₸), бұрын бұл шоттар бір-біріне аудармаған, алушыға барлық уақытта {2} шот төлеген'],
-    ['сумма в # раз* больше обычной суммы по файлу (# ₸), раньше эти счета не переводили друг другу, получателю за всё время платили # счет*',
-      'сома файлдағы әдеттегі сомадан {0} есе көп ({1} ₸), бұрын бұл шоттар бір-біріне аудармаған, алушыға барлық уақытта {2} шот төлеген'],
     ['карта сработала в двух городах за # мин, возможно, её данные украдены',
       'карта {0} минут ішінде екі қалада қолданылды, деректері ұрланған болуы мүмкін'],
     ['через # мин той же картой заплатили в другом городе: {}', '{0} минуттан кейін сол картамен басқа қалада төледі: {1}'],
@@ -7255,6 +8815,7 @@ if (globalThis.Trace?.started) return;
     ['{}, высокий риск остался бы у # операц* из #', '{0}, жоғары тәуекел {2} операцияның ішінде {1} операцияда қалар еді'],
     ['{}, высокого риска не осталось бы', '{0}, жоғары тәуекел қалмас еді'],
     ['Возможно, {}', 'Мүмкін, {0}'],
+    ['Или {}', 'Немесе {0}'],
     ['К баллам схемы добавляется #% от одиночных признаков', 'Схема ұпайына жеке белгілердің {0}%-ы қосылады'],
     ['Нейросеть тоже видит сходство со схемой: # из 100', 'Нейрожелі де схемаға ұқсастықты көреді: 100-ден {0}'],
     ['Нейросеть видит сходство со схемой: # из 100', 'Нейрожелі схемаға ұқсастықты көреді: 100-ден {0}'],
@@ -7283,7 +8844,6 @@ if (globalThis.Trace?.started) return;
     ['# счёт*, # схем* и # крупн* перевод*', '{0} шот, {1} схема және {2} ірі аударым'],
     ['Откуда у {} эти деньги, по файлу не видно', '{0} шотындағы бұл ақша қайдан келгені файлдан көрінбейді'],
     ['Потом с {} ушло # ₸, больше всего осталось на {}: # ₸', 'Кейін {0} шотынан {1} ₸ кетті, ең көбі {2} шотында қалды: {3} ₸'],
-    ['# перевод* с мелкой частью суммы не показан*', 'Соманың аз бөлігі бар {0} аударым көрсетілмеген'],
     ['Проверено # из #', '{1} ішінен {0} тексерілді'],
     ['Отмечено: #', 'Белгіленді: {0}'],
     ['Путь перевода {}', '{0} аударымының жолы'],
@@ -7329,23 +8889,143 @@ if (globalThis.Trace?.started) return;
     ['В этом файле сработало разных признаков: #', 'Бұл файлда іске қосылған түрлі белгілер: {0}'],
     ['Пересчитали уровень у всех операций и счетов (#)', 'Барлық операция мен шоттың деңгейі қайта есептелді ({0})'],
     ['Расхождений: #', 'Айырмашылық: {0}'],
-    ['С высоким риском # операц* и # счет*', 'Жоғары тәуекел {0} операцияда және {1} шотта'],
+    ['С высоким риском # операц* и # сч*', 'Жоғары тәуекел {0} операцияда және {1} шотта'],
     ['Без причины: #', 'Себепсіз: {0}'],
     ['Операций без них: #', 'Оларсыз операция: {0}'],
     ['Оценка от # до # и уровень', '{0}–{1} аралығындағы баға және деңгей'],
     ['Граф на # шага и цепочка', '{0} қадамдық граф және тізбек'],
     ['Собрали файл и сравнили', 'Файлды жинап, салыстырдық'],
+    ['# операц*, счетов #, общая сумма # ₸', '{0} операция, {1} шот, жалпы сома {2} ₸'],
     ['Строк: #, отличий от экрана: #', 'Жол саны: {0}, экраннан айырмашылығы: {1}'],
     ['Собрали запросы по самым рискованным счетам (#), но не отправили', 'Тәуекелі ең жоғары шоттар бойынша сұрауларды жинадық ({0}), бірақ жібермедік'],
     ['С номером или городом: #', 'Нөмірі немесе қаласы бар: {0}'],
     ['Соседей у {}: за 1 шаг #, за 2 шага #', '{0} шотының көршілері: 1 қадамда {1}, 2 қадамда {2}'],
     ['Цепочек посредников найдено: #', 'Табылған делдалдар тізбегі: {0}'],
     ['У операции {} оценка #', '{0} операциясының бағасы {1}'],
-    ['Шаг # из #', '{1} қадамның {0}-қадамы']
+    ['Шаг # из #', '{1} қадамның {0}-қадамы'],
+
+    // Редкие карточки: время здесь любое, «40 мин», «3 ч» или «5 дн.»
+    ['Обычная сумма в этом файле # ₸, поэтому наименьшие суммы в правилах уменьшены в # раз*',
+      'Бұл файлдағы әдеттегі сома {0} ₸, сондықтан ережелердегі ең аз сомалар {1} есе кішірейтілді'],
+    ['Они рассчитаны на файлы, где обычная сумма от # ₸',
+      'Олар әдеттегі сомасы {0} ₸-ден басталатын файлдарға есептелген'],
+    ['Высокий риск у # из # операц*', '{1} операцияның ішінде {0} операцияда тәуекел жоғары'],
+    ['Средний у #, низкий у #', '{0} операцияда орташа, {1} операцияда төмен'],
+    ['До последних счетов дошло # ₸ из # ₸', 'Соңғы шоттарға {1} ₸-ден {0} ₸ жетті'],
+    ['# ₸, путь занял {}', '{0} ₸, жолы {1} созылды'],
+    ['Показаны # самых крупных цепочек из #', '{1} тізбектің ішінен ең ірі {0} тізбек көрсетілген'],
+    ['Счёт не участвует в схемах, поэтому берётся #% оценки самой рискованной операции, которую он отправил',
+      'Шот схемаларға қатыспайды, сондықтан ол жіберген ең тәуекелді операция бағасының {0}%-ы алынады'],
+    ['Если бы сумма была обычной для этого файла, # ₸', 'Сома осы файл үшін әдеттегідей, {0} ₸ болса'],
+    ['Риск остался бы высоким, потому что сработает «{}»',
+      'Тәуекел жоғары болып қалар еді, өйткені «{0}» белгісі іске қосылады'],
+    ['# ₸ прошли через # сч* за {}: {}', '{0} ₸ {2} ішінде {1} шоттан өтті: {3}'],
+    ['# ₸ прошли через # сч* за {}', '{0} ₸ {2} ішінде {1} шоттан өтті'],
+    ['# ₸ за {} прошли круг и вернулись на {} (#% суммы)',
+      '{0} ₸ {1} ішінде айналып, {2} шотына қайтты (соманың {3}%-ы)'],
+    ['{} собрал # ₸ от # разных людей, затем за # перевод* отправил # ₸ на {}',
+      '{0} {2} түрлі адамнан {1} ₸ жинап, кейін {5} шотына {3} аударыммен {4} ₸ жіберді'],
+    ['Картой {} заплатили в городе {}, а через {} в городе {}, между ними # км',
+      '{0} картасымен {1} қаласында, ал {2} өткен соң {3} қаласында төледі, екі қаланың арасы {4} км'],
+    ['Картой {} заплатили в городе {}, а через {} в городе {}, расстояние между ними неизвестно',
+      '{0} картасымен {1} қаласында, ал {2} өткен соң {3} қаласында төледі, екі қаланың арасы белгісіз'],
+    ['{} ночью, с #, отправил # ₸ на # разных сч* за {}',
+      '{0} түнде (басталуы {1}) {4} ішінде {3} түрлі шотқа {2} ₸ жіберді'],
+    ['{} отправил # ₸ на {}', '{0} {2} шотына {1} ₸ жіберді'],
+    ['Это в # раз* больше обычной для счёта (# ₸), и раньше эти счета не переводили друг другу',
+      'Бұл шот үшін әдеттегіден {0} есе көп ({1} ₸), бұрын бұл шоттар бір-біріне аудармаған'],
+    ['Это в # раз* больше обычной суммы по файлу (# ₸), и раньше эти счета не переводили друг другу',
+      'Бұл файлдағы әдеттегі сомадан {0} есе көп ({1} ₸), бұрын бұл шоттар бір-біріне аудармаған'],
+    ['Перед этим {} получил эти деньги от # сч*', 'Бұған дейін {0} бұл ақшаны {1} шоттан алды'],
+    ['Перед этим {} получил эти деньги от {}', 'Бұған дейін {0} бұл ақшаны {1} шотынан алды'],
+    ['Перед этим {} получил # ₸ из них от # сч*', 'Бұған дейін {0} оның {1} ₸ бөлігін {2} шоттан алды'],
+    ['Перед этим {} получил # ₸ из них от {}', 'Бұған дейін {0} оның {1} ₸ бөлігін {2} шотынан алды'],
+    ['За {} после перевода {} не отправил дальше ни одной крупной части этих денег',
+      'Аударымнан кейінгі {0} ішінде {1} бұл ақшаның бірде-бір ірі бөлігін әрі қарай жібермеді'],
+    ['# перевод* с мелк* част* суммы не показан*', 'Соманың аз бөлігі бар {0} аударым көрсетілмеген'],
+    ['шаг # из # в цепочке: деньги пришли и через {} ушли дальше',
+      'тізбектің {1} қадамының {0}-қадамы: ақша келіп, {2} өткен соң әрі қарай кетті'],
+    ['начало цепочки посредников: деньги ушли дальше через {}',
+      'делдалдар тізбегінің басы: ақша {0} өткен соң әрі қарай кетті'],
+    ['шаг # из # в круге: деньги вернулись на {} через {}',
+      'айналымның {1} қадамының {0}-қадамы: ақша {3} өткен соң {2} шотына қайтты'],
+    ['деньги пришли и через {} были разделены между счетами', 'ақша келіп, {0} өткен соң шоттарға бөлінді'],
+    ['посредник: получил # ₸ и через {} отправил # ₸', 'делдал: {0} ₸ алып, {1} өткен соң {2} ₸ жіберді'],
+    ['деньги пришли от {} и через {} почти полностью ушли дальше',
+      'ақша {0} шотынан келіп, {1} өткен соң бәрі дерлік әрі қарай кетті'],
+    ['через {} той же картой заплатили в другом городе: {}', '{0} өткен соң сол картамен басқа қалада төледі: {1}'],
+    ['за {} до этого той же картой заплатили в другом городе: {}', 'осыдан {0} бұрын сол картамен басқа қалада төледі: {1}'],
+    ['карта сработала в городе {}, а через {} уже в городе {}, между ними # км',
+      'карта {0} қаласында қолданылды, {1} өткен соң {2} қаласында, арасы {3} км'],
+    ['карта сработала в городе {}, а через {} уже в городе {}, расстояние между ними неизвестно',
+      'карта {0} қаласында қолданылды, {1} өткен соң {2} қаласында, арақашықтық белгісіз'],
+    ['ещё один крупный перевод из города {}, пока карта была в другом городе',
+      '{0} қаласынан тағы бір ірі аударым, ол кезде карта басқа қалада еді'],
+    ['карта «переместилась»: {} → {} за {}, между ними # км',
+      'карта {2} ішінде «көшіп кетті»: {0} → {1}, арасы {3} км'],
+    ['карта «переместилась»: {} → {} за {}, расстояние между ними неизвестно',
+      'карта {2} ішінде «көшіп кетті»: {0} → {1}, арақашықтық белгісіз'],
+    ['карта сработала в двух городах за {}, возможно, её данные украдены',
+      'карта {0} ішінде екі қалада қолданылды, деректері ұрланған болуы мүмкін'],
+    ['перевод в # ночи, # из # за {} разным людям',
+      'түнгі {0} кезіндегі аударым, {3} ішінде әртүрлі адамға жасалған {2} аударымның бірі (№{1})'],
+    ['# ночн* перевод* за {}, возможно, доступ к счёту украден',
+      '{1} ішінде {0} түнгі аударым, шотқа қолжетімділік ұрланған болуы мүмкін'],
+    ['серия переводов: не меньше # за {}', 'аударымдар сериясы: {1} ішінде кемінде {0}'],
+    ['сумма в # раз* больше обычной для счёта (# ₸), раньше эти счета не переводили друг другу, получателю за всё время платил* # сч*',
+      'сома шот үшін әдеттегіден {0} есе көп ({1} ₸), бұрын бұл шоттар бір-біріне аудармаған, алушыға барлық уақытта {2} шот төлеген'],
+    ['сумма в # раз* больше обычной суммы по файлу (# ₸), раньше эти счета не переводили друг другу, получателю за всё время платил* # сч*',
+      'сома файлдағы әдеттегі сомадан {0} есе көп ({1} ₸), бұрын бұл шоттар бір-біріне аудармаған, алушыға барлық уақытта {2} шот төлеген'],
+    ['вывод всех денег, собранных от # разных людей', '{0} түрлі адамнан жиналған ақшаның бәрін шығару'],
+    ['{} за {} отправил # ₸ # нов* получател*: {}', '{0} {1} ішінде {3} жаңа алушыға {2} ₸ жіберді: {4}'],
+    ['перевод # из # новым получателям за {}, {}',
+      '{2} ішінде жаңа алушыларға жасалған {1} аударымның бірі (№{0}), {3}'],
+    ['за {} раздал # ₸ # нов* получател*', '{0} ішінде {2} жаңа алушыға {1} ₸ таратты'],
+    ['получил # ₸ при раздаче денег с {}', '{1} шотынан ақша таратылғанда {0} ₸ алды'],
+    ['каждая сумма хотя бы в # раз* больше обычной для счёта (# ₸)',
+      'әр сома шот үшін әдеттегіден кемінде {0} есе көп ({1} ₸)'],
+    ['это #% денег, которые счёт сам только что получил', 'бұл шоттың өзі жаңа ғана алған ақшаның {0}%-ы'],
+    ['{} за {} отправил # похож* перевод* от # ₸ до # ₸ на одни и те же # сч*, всего # ₸',
+      '{0} {1} ішінде сол бір {5} шотқа {3} ₸-ден {4} ₸-ге дейін {2} ұқсас аударым жіберді, барлығы {6} ₸'],
+    ['{} за {} отправил # похож* перевод* от # ₸ до # ₸ на {}, всего # ₸',
+      '{0} {1} ішінде {5} шотына {3} ₸-ден {4} ₸-ге дейін {2} ұқсас аударым жіберді, барлығы {6} ₸'],
+    ['перевод # из # за {}: похожие суммы от # ₸ до # ₸ на одни и те же # сч*',
+      '{2} ішіндегі {1} аударымның бірі (№{0}): сол бір {5} шотқа {3} ₸-ден {4} ₸-ге дейінгі ұқсас сомалар'],
+    ['перевод # из # за {}: похожие суммы от # ₸ до # ₸ на {}',
+      '{2} ішіндегі {1} аударымның бірі (№{0}): {5} шотына {3} ₸-ден {4} ₸-ге дейінгі ұқсас сомалар'],
+    ['разбил # ₸ на # похож* част*', '{0} ₸ соманы {1} ұқсас бөлікке бөлді'],
+    ['получил похожими частями # ₸', 'ұқсас бөліктермен {0} ₸ алды'],
+    ['# посредник* за {} получил* # ₸ от разных людей и каждый раз быстро передавали деньги на {}',
+      '{0} делдал {1} ішінде әртүрлі адамнан {2} ₸ алып, әр жолы ақшаны {3} шотына тез аударды'],
+    ['деньги пришли посреднику и через {} ушли на {}', 'ақша делдалға келіп, {0} өткен соң {1} шотына кетті'],
+    ['посредник передал деньги через {} после получения, так на {} платят # посредник*',
+      'делдал ақшаны алғаннан кейін {0} өткен соң аударды, {1} шотына осылай {2} делдал төлейді'],
+    ['вывод денег, которые пришли на {} через посредников', '{0} шотына делдалдар арқылы келген ақшаны шығару'],
+    ['собрал # ₸ от посредников', 'делдалдардан {0} ₸ жинады'],
+    ['посредник: # раз* получил деньги и быстро передал дальше, всего # ₸',
+      'делдал: {0} рет ақша алып, әрі қарай тез берді, барлығы {1} ₸'],
+    ['{} за {} получил # похож* перевод* от {}, всего # ₸, затем вместе с прошлым остатком отправил # ₸ на {}',
+      '{0} {1} ішінде {3} шотынан {2} ұқсас аударым алды, барлығы {4} ₸, кейін бұрынғы қалдықпен бірге {6} шотына {5} ₸ жіберді'],
+    ['{} за {} получил # похож* перевод* от {}, всего # ₸, затем отправил # ₸ на {}',
+      '{0} {1} ішінде {3} шотынан {2} ұқсас аударым алды, барлығы {4} ₸, кейін {6} шотына {5} ₸ жіберді'],
+    ['перевод # из # за {}: похожие суммы по несколько раз в день, затем деньги вывели',
+      '{2} ішіндегі {1} аударымның бірі (№{0}): күніне бірнеше рет ұқсас сомалар, кейін ақша шығарылды'],
+    ['вывод денег, которые пришли на {} # похож* перевод*', '{0} шотына {1} ұқсас аударыммен келген ақшаны шығару'],
+    ['накопил # ₸ за # похож* перевод* и вывел', '{1} ұқсас аударыммен {0} ₸ жинап, шығарды'],
+    ['отправил # похож* перевод* вместо одного крупного', 'бір ірі аударымның орнына {0} ұқсас аударым жіберді'],
+    ['получил накопленные деньги: # ₸', 'жиналған ақшаны алды: {0} ₸'],
+    ['Только отправлял: # операц* на # ₸', 'Тек жіберген: {0} операция, {1} ₸'],
+    ['Только получал: # операц* на # ₸', 'Тек алған: {0} операция, {1} ₸'],
+    ['Похоже на обычный сбор: # человек* прислал* по # ₸ за {}, и почти все деньги остались на счёте',
+      'Кәдімгі ақша жинауға ұқсайды: {2} ішінде {0} адам {1} ₸-ден жіберді, ақшаның бәрі дерлік шотта қалды'],
+    ['Потом до конца файла с них ушло # ₸', 'Кейін файлдың соңына дейін олардан {0} ₸ кетті'],
+    ['# сч* ничего не отправлял*', '{0} шот ештеңе жібермеген'],
+    ['Ещё причины: #', 'Тағы себептер: {0}'],
+    ['# операц* за # дн.', '{1} күнде {0} операция']
   ];
 
   // Слова, которые можно заменить внутри даты или числа: «28 ноября, 19:38», «3 ч».
-  const units = /(?<![а-яё])(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря|ч|дн\.|тыс)(?![а-яё])/g;
+  const units = /(?<![а-яё])(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря|ч|дн\.?|тыс)(?![а-яё])/g;
 
   Trace.kazakh = { words, patterns, units };
 })((globalThis.Trace ??= {}));
@@ -7366,7 +9046,8 @@ if (globalThis.Trace?.started) return;
     exact,
     patterns;
 
-  const firstLow = (s) => (/^[A-ZА-ЯЁ]{2}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)),
+  // Номера вроде P1103 и сокращения вроде CSV остаются с большой буквы.
+  const firstLow = (s) => (/^(?:[A-Z]|[А-ЯЁ]{2}|[А-ЯЁ]\d)/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)),
     firstUp = (s) => s.charAt(0).toUpperCase() + s.slice(1),
     likeSource = (source, s) => (/^[А-ЯЁ]/.test(source) ? firstUp(s) : /^[а-яё]/.test(source) ? firstLow(s) : s);
 
@@ -7391,13 +9072,19 @@ if (globalThis.Trace?.started) return;
     const key = firstLow(text),
       ready = exact.get(key.replace(/\s/g, ' '));
     if (ready !== undefined) return likeSource(text, ready);
-    const end = text.match(/^(.+)([.:,])$/),
+    const end = !/\sдн\.$/.test(text) && text.match(/^(.+)([.:,])$/),
       short = end && phrase(end[1]);
     if (short) return short + end[2];
+    // Причина с номером операции впереди: «T000755: сумма в 12 раз выше…».
+    const named = text.match(/^([^\sа-яё]*\d[^\sа-яё]*:\s)(.+)$/i),
+      reason = named && phrase(named[2]);
+    if (reason) return named[1] + reason;
     for (const [regex, kk] of patterns) {
       const found = key.match(regex);
       if (found) {
         const parts = found.slice(1).map((part) => phrase(part) ?? part);
+        // Внутри остались русские слова: образец не подошёл, смешивать языки не будем.
+        if (parts.some((part, i) => part === found[i + 1] && /(?:^|\s)(?!мин|млн)[а-яё]{3,}/.test(part))) continue;
         return likeSource(text, kk.replace(/\{(\d)\}/g, (_, i) => parts[i]));
       }
     }
@@ -7496,6 +9183,7 @@ if (globalThis.Trace?.started) return;
       });
     } else each(document.body, backText, backAttributes);
     slide();
+    Trace.graphView.speak();
     try {
       localStorage.setItem('trace-language', current);
     } catch {
@@ -7532,7 +9220,10 @@ if (globalThis.Trace?.started) return;
     back.forEach((a) => a.cancel());
   }
 
-  Trace.language = { start, set, translate, toggle };
+  // Перевод для надписей, которых нет в странице: на графе они нарисованы.
+  const say = (text) => (current === 'kk' ? translate(text) : text);
+
+  Trace.language = { start, set, say, translate, toggle };
 })((globalThis.Trace ??= {}));
 
 // ===== src/ui/app.js =====
@@ -7817,7 +9508,10 @@ if (globalThis.Trace?.started) return;
     }
     if (view === 'method') {
       Trace.renderMethod();
-      if (a) document.getElementById(`method/${a}`)?.scrollIntoView({ block: 'start' });
+      const place = a && document.getElementById(`method/${a}`);
+      if (place?.matches('details')) place.open = true;
+      if (place) place.scrollIntoView({ block: 'start' });
+      else if (!changed) scrollTo({ top: 0 });
     }
     Trace.motion.slideMenu();
   }
@@ -7935,6 +9629,9 @@ if (globalThis.Trace?.started) return;
   };
 
   document.addEventListener('click', (event) => {
+    // Раздел, который уже стоит в адресе, событие hashchange не вызовет, поэтому открываем его сами.
+    const same = event.target.closest('a[href^="#method/"]');
+    if (same?.getAttribute('href') === location.hash) route();
     const button = event.target.closest('button');
     if (button?.dataset.action) {
       actions[button.dataset.action](button);

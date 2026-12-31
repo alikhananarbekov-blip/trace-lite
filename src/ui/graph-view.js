@@ -142,6 +142,7 @@
     { selector: 'edge.hot', style: { 'line-color': c.high, 'target-arrow-color': c.high } },
     { selector: 'edge.above', style: { 'text-margin-y': -28 } },
     { selector: 'edge.right', style: { 'text-margin-x': 52 } },
+    { selector: 'edge.both-ways', style: { 'text-margin-x': 'data(besideX)', 'text-margin-y': 'data(besideY)' } },
     { selector: 'edge.crypto', style: { width: 3.5, 'line-color': c.muted, 'target-arrow-color': c.muted } },
     { selector: 'edge.guess', style: { 'line-style': 'dashed', 'line-dash-pattern': [7, 5] } },
     { selector: 'node.waiting', style: { opacity: 0.25 } },
@@ -179,6 +180,34 @@
       return { from: e.source().id(), to: e.target().id(), label };
     });
     Trace.graph.labelSpots(points, lines).forEach((spot, id) => view.getElementById(id).addClass(spot));
+  }
+
+  // Деньги шли в обе стороны: подпись стоит со стороны своей стрелки, иначе две суммы закроют друг друга.
+  function placeSums() {
+    view
+      .edges()
+      .filter((e) => e.data('label') && e.target().edgesTo(e.source()).length)
+      .forEach((e) => {
+        const a = e.source().position(),
+          b = e.target().position(),
+          long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        e.data({ besideX: ((b.y - a.y) / long) * 60, besideY: ((a.x - b.x) / long) * 32 }).addClass('both-ways');
+      });
+  }
+
+  // Подписи на графе нарисованы, а не написаны в странице, поэтому переводим их здесь по частям.
+  function speak(say = Trace.language.say) {
+    view.elements().forEach((el) => {
+      const text = el.data('text');
+      if (text)
+        el.data(
+          'label',
+          text
+            .split(/(\n|, | {3})/)
+            .map((part) => say(part))
+            .join('')
+        );
+    });
   }
 
   function fit() {
@@ -219,7 +248,7 @@
         ...nodes.map((n) => {
           const p = place[n.id];
           return {
-            data: { id: n.id, label: p?.note ? `${n.id}   ${p.note}` : n.id, depth: n.depth ?? 0 },
+            data: { id: n.id, label: n.id, text: p?.note ? `${n.id}   ${p.note}` : '', depth: n.depth ?? 0 },
             position: p && { x: p.x, y: p.y },
             classes: `${n.id === focus ? 'focus ' : ''}${n.wallet ? 'wallet ' : `${Trace.levelOf(n.score)} `}${p?.side ?? ''}`
           };
@@ -230,12 +259,13 @@
             source: e.from,
             target: e.to,
             width: e.main ? 8 : e.score < high ? 2.5 : edges.length > 7 ? 4 : 6,
-            label:
+            label: '',
+            text:
               labels && !place[e.from]?.note && !place[e.to]?.note && !place[e.from]?.plain
                 ? `${money(e.amount)}\n${e.count > 1 ? `операций: ${e.count}` : stamp(e.first, dated)}`
                 : ''
           },
-          classes: e.crypto ? `crypto ${e.crypto}` : `${labelAt}${e.score >= high ? ' hot' : ''}`
+          classes: e.crypto ? `crypto ${e.crypto}` : `${place[e.to]?.above ? 'above' : labelAt}${e.score >= high ? ' hot' : ''}`
         }))
       ],
       style: styles(palette()),
@@ -251,7 +281,9 @@
       maxZoom: 2.5,
       userZoomingEnabled: !positions
     });
+    speak();
     placeLabels(labelAt);
+    placeSums();
     fit();
     enter();
     view.on('tap', 'node', (event) => onSelect(event.target.id()));
@@ -376,15 +408,17 @@
     steps = list;
   };
   const repaint = () => view?.style(styles(palette()));
-  // Для отчёта граф всегда рисуется светлым.
+  // Для отчёта граф всегда рисуется светлым и на русском, как весь отчёт.
   const image = () => {
     if (!view) return '';
     settle();
     view.style(styles(LIGHT));
+    speak((text) => text);
     const wait = view.elements('.waiting');
     wait.removeClass('waiting');
     const png = view.png({ full: true, scale: 2, bg: '#ffffff' });
     wait.addClass('waiting');
+    speak();
     repaint();
     return png;
   };
@@ -395,5 +429,16 @@
     }
   }).observe(box);
 
-  Trace.graphView = { loadLibrary, draw, focus, setSteps, showStep, play, stop, repaint, image };
+  Trace.graphView = {
+    loadLibrary,
+    draw,
+    focus,
+    setSteps,
+    showStep,
+    play,
+    stop,
+    repaint,
+    image,
+    speak: () => view && speak()
+  };
 })((globalThis.Trace ??= {}));

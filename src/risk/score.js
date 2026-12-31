@@ -8,12 +8,30 @@
   Trace.levelOf = (score, config = Trace.config) =>
     score >= config.levels.high ? 'high' : score >= config.levels.medium ? 'medium' : 'low';
 
+  // Во сколько раз уменьшить пороги в тенге, чтобы они подходили к суммам этого файла. 1: ничего не менять.
+  Trace.fitScale = function (transactions, { usual, minOperations } = Trace.config.fit) {
+    if (transactions.length < minOperations) return 1;
+    const amounts = transactions.map((t) => t.amount).sort((a, b) => a - b);
+    return Math.min(1, amounts[amounts.length >> 1] / usual);
+  };
+
+  // Меняются только наименьшие суммы. Круглые пороги дробления, проценты, часы и баллы остаются прежними.
+  const MONEY = ['min', 'minAmount', 'minTotal'];
+  function fitted(node, scale) {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return node;
+    return Object.fromEntries(
+      Object.entries(node).map(([k, v]) => [k, MONEY.includes(k) ? v * scale : fitted(v, scale)])
+    );
+  }
+
   function scoreTransaction(tx, hits, allSignals, config) {
     // Цепочка, раздача и круг уже учитывают быстрый транзит, второй раз его не считаем.
     // Крупная сумма и новый получатель уже входят в «Крупный перевод незнакомцу».
     const counted = [
       ...(hits.some((h) => ['chain', 'scatter', 'loop'].includes(h.type)) ? ['transit'] : []),
-      ...(hits.some((h) => h.type === 'stranger') ? ['amount', 'noHistory', 'newReceiver'] : [])
+      ...(hits.some((h) => h.type === 'stranger') ? ['amount', 'noHistory', 'newReceiver'] : []),
+      // Перевод незнакомцу считаем только вне схем, и тогда нового получателя второй раз не добавляем.
+      ...(hits.length ? ['bigStranger'] : allSignals.some((s) => s.code === 'bigStranger') ? ['newReceiver'] : [])
     ];
     const signals = allSignals.filter((s) => !counted.includes(s.code));
     const single = signals.reduce((a, s) => a + s.points, 0);
@@ -44,11 +62,10 @@
     const top = roles.every((r) => r.medium) ? config.signals.cap : 100;
     const score = clamp(Math.min(top, Math.max(best + Math.max(0, extra) * config.account.nextScheme, own)));
     const details = [...roles].sort(byPoints).map((r) => ({ points: r.points, text: r.role, scheme: r.scheme }));
-    if (worst && worst.score >= 20) {
-      worst.details
-        .filter((d) => d.points > 0)
-        .slice(0, 2)
-        .forEach((d) => details.push({ points: d.points, text: `${worst.id}: ${d.text}` }));
+    // Причина нужна у любой оценки больше нуля. Показываем все слагаемые, чтобы сумма сходилась с оценкой.
+    // У участника схемы слабые признаки других операций только мешают.
+    if (worst && worst.score >= (roles.length ? 20 : 1)) {
+      worst.details.forEach((d) => details.push({ points: d.points, text: `${worst.id}: ${d.text}` }));
     }
     if (!details.length) details.push({ points: 0, text: NOTHING });
     const total = (list) => list.reduce((a, t) => a + t.amount, 0);
@@ -68,6 +85,8 @@
 
   // Только правила, без второго мнения модели. Этого хватает, чтобы пересчитать оценку в whatif.js.
   Trace.scoreAll = function (transactions, config = Trace.config) {
+    const scale = Trace.fitScale(transactions, config.fit);
+    if (scale < 1) config = { ...config, schemes: fitted(config.schemes, scale), signals: fitted(config.signals, scale) };
     const schemes = Trace.findSchemes(transactions, config);
     const signals = Trace.findSignals(transactions, config);
     const hits = new Map(),
@@ -89,11 +108,11 @@
     const scored = transactions.map((tx) =>
       scoreTransaction(tx, hits.get(tx.id) ?? [], signals.get(tx.id) ?? [], config)
     );
-    return { transactions: scored, schemes, roles };
+    return { transactions: scored, schemes, roles, scale };
   };
 
   Trace.analyze = function (transactions, config = Trace.config) {
-    const { transactions: rated, schemes, roles } = Trace.scoreAll(transactions, config);
+    const { transactions: rated, schemes, roles, scale } = Trace.scoreAll(transactions, config);
     const unusual = Trace.isolationForest(transactions);
     const scored = rated.map((tx) => ({ ...tx, unusual: unusual.get(tx.id) }));
     const sent = new Map(),
@@ -106,7 +125,7 @@
     const accounts = ids.map((id) =>
       scoreAccount(id, roles.get(id) ?? [], sent.get(id) ?? [], received.get(id) ?? [], config)
     );
-    return { transactions: scored, accounts, schemes, total: scored.reduce((a, t) => a + t.amount, 0) };
+    return { transactions: scored, accounts, schemes, scale, total: scored.reduce((a, t) => a + t.amount, 0) };
   };
 
   Trace.resultsCsv = (transactions) =>

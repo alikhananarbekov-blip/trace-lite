@@ -30,6 +30,8 @@
     return hours < 48 ? `${hours} ч` : `${Math.round(hours / 24)} дн.`;
   }
 
+  const FIRM = 100;
+
   function buildIndex(transactions) {
     const sorted = [...transactions].sort((a, b) => a.time - b.time);
     const out = new Map(),
@@ -52,8 +54,42 @@
       for (let i = lo; i < list.length && list[i].time <= end; i++) found.push(list[i]);
       return found;
     };
+    // Когда счёт a впервые перевёл счёту b, и сколько разных людей платили счёту. Считаем один раз и только если спросят.
+    let firsts = null;
+    const payers = new Map();
+    function met(a, b, time) {
+      if (!firsts) {
+        firsts = new Map();
+        for (const t of sorted) {
+          if (!firsts.has(t.from)) firsts.set(t.from, new Map());
+          if (!firsts.get(t.from).has(t.to)) firsts.get(t.from).set(t.to, t.time);
+        }
+      }
+      return (firsts.get(a)?.get(b) ?? Infinity) < time;
+    }
+    const payersOf = (id) =>
+      payers.get(id) ?? payers.set(id, new Set((into.get(id) ?? []).map((t) => t.from)).size).get(id);
+    // Больше ста разных получателей бывает у фирмы, а не у человека. Правила про украденный доступ к ней не относятся.
+    const firms = new Map();
+    const isFirm = (id) =>
+      firms.get(id) ??
+      firms.set(id, (out.get(id)?.length ?? 0) > FIRM && new Set(out.get(id).map((t) => t.to)).size > FIRM).get(id);
+    // Если ночью в файле платят почти так же часто, как днём, ночь здесь обычное время и подозрений не добавляет.
+    let nightly = null;
+    function nightIsUsual(cfg) {
+      if (nightly === null) {
+        const night = sorted.filter((t) => hour(t.time) >= cfg.fromHour || hour(t.time) < cfg.untilHour);
+        nightly =
+          night.length >= sorted.length * cfg.usual.share && new Set(night.map((t) => t.from)).size >= cfg.usual.minPeople;
+      }
+      return nightly;
+    }
     return {
       sorted,
+      met,
+      payersOf,
+      isFirm,
+      nightIsUsual,
       allBetween: (a, b) => between(sorted, a, b),
       senders: [...out.keys()],
       receivers: [...into.keys()],
@@ -64,5 +100,20 @@
     };
   }
 
-  Trace.helpers = { number, money, clock, manyDays, stamp, hour, plural, duration, buildIndex, csvCell };
+  // Переводы, которыми счёт id отправил дальше почти все полученные деньги. Если деньги остались, список пустой.
+  function passedOn(index, id, got, { hold, keep, parts = 3 }) {
+    const total = got.reduce((a, t) => a + t.amount, 0),
+      senders = new Set(got.map((t) => t.from)),
+      list = [];
+    let away = 0;
+    for (const t of index.sentBetween(id, got[0].time, got[got.length - 1].time + hold)) {
+      if (t.time <= got[0].time || senders.has(t.to) || t.to === id || away + t.amount > total * 1.05) continue;
+      list.push(t);
+      away += t.amount;
+      if (away >= total * keep || list.length >= parts) break;
+    }
+    return away >= total * keep ? list : [];
+  }
+
+  Trace.helpers = { number, money, clock, manyDays, stamp, hour, plural, duration, buildIndex, passedOn, csvCell };
 })((globalThis.Trace ??= {}));

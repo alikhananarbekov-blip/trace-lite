@@ -12,6 +12,7 @@
     dayBurst: () => 'серия переводов подряд',
     night: () => 'ночь',
     newReceiver: () => 'новый получатель',
+    bigStranger: () => 'новый получатель',
     youngAccount: () => 'новый счёт и крупная сумма',
     payroll: () => 'похоже на массовые выплаты, например зарплату'
   };
@@ -22,6 +23,9 @@
   const percent = (part, whole) => Math.round((part / whole) * 100);
   const sum = (list) => list.reduce((a, t) => a + t.amount, 0);
   const count = (n, one, few, many) => `${n} ${plural(n, one, few, many)}`;
+
+  // Название новой схемы сервер не знает, поэтому для запроса у неё есть второе, из знакомых ему слов.
+  const nameFor = (scheme) => Trace.adviceOf(scheme).ai?.title ?? scheme.title;
 
   // Возвращает текст запроса и словари, по которым метки в ответе превращаются обратно в номера.
   Trace.aiFacts = function (result, id, links = [], config = Trace.config) {
@@ -80,17 +84,18 @@
       // Отправитель в начале схемы мог быть обманут, а при ночной серии и карте в двух городах доступ могли украсть.
       const victim = !out
         ? ''
-        : ['nightBurst', 'cardJump'].includes(s.type)
+        : !into && ['nightBurst', 'cardJump', 'drain', 'probes'].includes(s.type)
           ? 'Возможно, доступ к A1 украли у владельца.'
           : !into && role.points < 60
             ? 'Владелец A1 мог сам пострадать.'
             : '';
+      const ai = Trace.adviceOf(s).ai ?? {};
       const shown = steps
         .filter((t) => operations.has(t.id))
         .sort((a, b) => a.time - b.time)
         .map((t) => operations.get(t.id));
       lines.push(
-        `- ${s.title}. ${Trace.adviceOf(s).about} A1 в этой схеме ${into && out ? 'получает деньги и отправляет дальше' : out ? 'только отправляет' : 'только получает'}, за роль ${role.points} из 100 баллов.${victim ? ` ${victim}` : ''} Всего в схеме ${count(s.accounts.length, 'счёт', 'счёта', 'счетов')}.${shown.length ? ` Операции: ${shown.join(', ')}.` : ''}`
+        `- ${nameFor(s)}. ${ai.about ?? Trace.adviceOf(s).about} A1 в этой схеме ${into && out ? 'получает деньги и отправляет дальше' : out ? 'только отправляет' : 'только получает'}, за роль ${role.points} из 100 баллов.${victim ? ` ${victim}` : ''} Всего в схеме ${count(s.accounts.length, 'счёт', 'счёта', 'счетов')}.${shown.length ? ` Операции: ${shown.join(', ')}.` : ''}`
       );
     }
 
@@ -118,7 +123,7 @@
         ...new Set(
           t.details.flatMap((d) =>
             d.scheme
-              ? [result.schemes.find((s) => s.id === d.scheme).title.toLowerCase()]
+              ? [nameFor(result.schemes.find((s) => s.id === d.scheme)).toLowerCase()]
               : SIGNALS[d.code]
                 ? [SIGNALS[d.code](d.value)]
                 : []

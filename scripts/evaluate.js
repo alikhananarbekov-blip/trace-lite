@@ -45,9 +45,10 @@ for (let month = 1; month <= MONTHS; month++) {
     count(net, byNet, t.scheme !== null);
     if (byNet && t.scheme && t.level !== 'high') netFoundMissed++;
     if (t.scheme) {
-      const s = (byScheme[t.scheme] ??= { total: 0, found: 0 });
+      const s = (byScheme[t.scheme] ??= { total: 0, found: 0, medium: 0 });
       s.total++;
       if (t.level === 'high') s.found++;
+      else if (t.level === 'medium') s.medium++;
     }
   }
   // Крипто-модуль: сколько спрятанных связей счёта с кошельком нашлось.

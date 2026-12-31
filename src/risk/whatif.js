@@ -16,6 +16,13 @@
   const middleAmount = (all) => all.map((tx) => tx.amount).sort((a, b) => a - b)[all.length >> 1];
   const lastRole = (scheme) => scheme.accounts[scheme.accounts.length - 1].id;
 
+  // Первый счёт схемы и всё, что его получатели сделали с деньгами потом.
+  const split = (list) => ({
+    first: list.filter((tx) => tx.from === list[0].from),
+    next: list.filter((tx) => tx.from !== list[0].from)
+  });
+  const hub = (scheme) => scheme.accounts.reduce((a, b) => (b.points > a.points ? b : a)).id;
+
   // Долгая схема и так ждёт днями, поэтому для неё пауза больше.
   const longer = (list, scheme) =>
     scheme.slow
@@ -39,11 +46,13 @@
       longer(list, scheme),
       ['каждый участник круга оставлял себе половину', scale(list, (i) => 0.5 ** i)]
     ],
-    collector: (list) => {
+    collector: (list, scheme) => {
       const outs = list.filter((tx) => list.some((t) => t.to === tx.from)),
         incoming = list.filter((tx) => !outs.includes(tx));
+      const stayed = ['почти все деньги остались на счёте', scale(outs, () => 0.1)];
+      if (scheme.fresh) return [stayed, ['счёт открыли год назад', edit(outs, (tx) => ({ age: tx.age + 365 }))]];
       return [
-        ['почти все деньги остались на счёте', scale(outs, () => 0.1)],
+        stayed,
         ['эти люди платили сюда и раньше', earlier(incoming, 20, (tx) => tx.amount)]
       ];
     },
@@ -74,6 +83,48 @@
     spread: (list) => [
       ['отправитель и раньше платил этим людям', earlier(list, 20, (tx) => Math.round(tx.amount / 20))],
       ['каждая сумма была в десять раз меньше', scale(list, () => 0.1)]
+    ],
+    safeAccount: (list) => {
+      const { first, next } = split(list);
+      return [
+        ['отправитель и раньше платил этому получателю', earlier(first.slice(0, 1), 20, (tx) => Math.round(tx.amount / 20))],
+        ['получатель оставил деньги у себя', scale(next, () => 0.1)]
+      ];
+    },
+    drain: (list) => {
+      const { first } = split(list);
+      return [
+        ['переводы шли раз в день', wait(first, 1)],
+        ['владелец и раньше платил этим людям', earlier(first, 20, (tx) => Math.round(tx.amount / 20))]
+      ];
+    },
+    probes: (list) => {
+      const { maxAmount } = Trace.config.schemes.probes;
+      const big = list.filter((tx) => tx.amount > maxAmount),
+        small = list.filter((tx) => !big.includes(tx));
+      return [
+        ['крупная сумма ушла через сутки', edit(big, (tx) => ({ time: tx.time + DAY }))],
+        ['мелкие суммы были обычными покупками', scale(small, () => 10)]
+      ];
+    },
+    relay: (list, scheme) => {
+      const outs = list.filter((tx) => tx.from === hub(scheme));
+      return [
+        ['деньги лежали на счёте по два дня', edit(outs, (tx) => ({ time: tx.time + 2 * DAY }))],
+        ['почти все деньги остались на счёте', scale(outs, () => 0.1)]
+      ];
+    },
+    pyramid: (list, scheme) => {
+      const outs = list.filter((tx) => tx.from === hub(scheme)),
+        put = list.filter((tx) => !outs.includes(tx));
+      return [
+        ['выплаты ушли другим людям, а не вкладчикам', apart(outs)],
+        ['взносы были в десять раз меньше', scale(put, () => 0.1)]
+      ];
+    },
+    pingPong: (list) => [
+      ['переводы шли раз в неделю', wait(list, 7)],
+      ['суммы отличались в несколько раз', scale(list, (i) => (i % 2 ? 0.2 : 1))]
     ],
     network: (list, scheme) => {
       const passed = list.filter((tx) => scheme.columns[2].includes(tx.to));
