@@ -57,6 +57,13 @@
           .map((x) => `<div>Строка ${x.row}: ${esc(x.text)}</div>`)
           .join('')}${p.length > 20 ? `<div>И ещё ${p.length - 20}</div>` : ''}</details>`
       : '';
+    // В коротком файле долгие схемы обрезаны. Насколько это мешает, посчитано в npm run evaluate.
+    const times = transactions.map((t) => t.time),
+      days = (times.reduce((a, x) => Math.max(a, x), 0) - times.reduce((a, x) => Math.min(a, x), Infinity)) / 86400000;
+    $('short-file').innerHTML =
+      transactions.length && days < 6.5
+        ? 'В файле меньше недели. Долгие схемы, например сбор денег, видно не целиком, и часть подозрительных переводов программа пропустит. Если можно, загрузите файл хотя бы за неделю. <a href="#method/short">Насколько это мешает</a>'
+        : '';
     const found = matcher($('data-search').value);
     const list = transactions
       .filter((t) => found(`${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`, t.amount))
@@ -214,7 +221,7 @@
     const tx = state.transactions.get(state.selected),
       side = (id) => state.accounts.get(id).level;
     $('risk-card').innerHTML = `${closeButton}<h2>${esc(tx.id)}</h2>${scoreLine(tx)}
-      <div class="actions">${tx.schemes.length ? `<a class="button primary" href="${link.scheme(tx.schemes[0], true)}">Показать путь денег</a>` : ''}${single(tx) ? '' : Trace.pathView.button(tx.id, !tx.schemes.length)}${markButton(tx.id)}</div>
+      <div class="actions">${tx.schemes.length ? `<a class="button primary" href="${link.scheme(tx.schemes[0], true)}">Показать путь денег</a>` : ''}${single(tx) ? '' : Trace.pathView.button(tx.id, !tx.schemes.length)}${Trace.refundView.has(tx.id) ? `<a class="button" href="${esc(link.refund(tx.id))}">Что ещё можно вернуть</a>` : ''}${markButton(tx.id)}</div>
       <div class="hop"><i class="${side(tx.from)}"></i>${accountLink(tx.from)}<p><b>${money(tx.amount)}</b> ${when(tx.time)}<br>${esc(cap(channel(tx.channel)))}, ${esc(tx.city)}</p><i class="${side(tx.to)}"></i>${accountLink(tx.to)}</div>
       <h3>Почему такая оценка</h3>${whyList(tx.details)}
       ${tx.schemes.length && tx.details.length > 1 ? `<p class="muted">К баллам схемы добавляется 30% от одиночных признаков. <a href="#method/points">Почему 30%</a>${tx.score === Trace.config.signals.cap ? ` Совпадение может быть случайным, поэтому оценка не выше ${Trace.config.signals.cap}.` : ''}</p>` : ''}

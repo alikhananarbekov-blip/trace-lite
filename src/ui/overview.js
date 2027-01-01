@@ -114,6 +114,7 @@
       totalsHtml() +
       daysHtml() +
       levelsHtml() +
+      Trace.refundView.cardHtml() +
       (!main
         ? ''
         : `
@@ -122,7 +123,8 @@
         <div id="lead-route"></div>
       </article>
       ${rest.map((s) => `<a class="box next-case" href="${link.scheme(s.id)}">${Trace.glyph(s)}<h2>${esc(s.title)}</h2><p>${esc(Trace.adviceOf(s).about)}</p><p><span>${day(s.transactions[0].tx.time)}</span><strong>${money(s.amount)}</strong></p></a>`).join('')}
-      <a class="box next-case add" href="#graph/crypto">${icon('plus')}<h2>Связь с криптой</h2><p>Добавьте файл с крипто-переводами, чтобы увидеть, на какие кошельки могли уйти деньги.</p></a>`);
+      <a class="box next-case add" href="#graph/crypto">${icon('plus')}<h2>Связь с криптой</h2><p>Добавьте файл с крипто-переводами, чтобы увидеть, на какие кошельки могли уйти деньги.</p></a>`) +
+      Trace.effectView.cardHtml();
     if (main) Trace.routeMap($('lead-route'), main);
   }
 

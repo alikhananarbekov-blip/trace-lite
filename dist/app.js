@@ -52,6 +52,41 @@ if (globalThis.Trace?.started) return;
     "missed": 129,
     "falseAlarm": 22
   },
+  "refund": {
+    "precision": 96.5,
+    "recall": 97.6,
+    "found": 2022,
+    "missed": 49,
+    "falseAlarm": 73,
+    "cases": 551,
+    "same": 536
+  },
+  "short": {
+    "1": {
+      "precision": 98.5,
+      "recall": 64.6,
+      "found": 2726,
+      "missed": 1494,
+      "falseAlarm": 41,
+      "files": 1200
+    },
+    "3": {
+      "precision": 97.2,
+      "recall": 82.3,
+      "found": 3471,
+      "missed": 749,
+      "falseAlarm": 99,
+      "files": 400
+    },
+    "7": {
+      "precision": 96.4,
+      "recall": 91.2,
+      "found": 3848,
+      "missed": 373,
+      "falseAlarm": 142,
+      "files": 200
+    }
+  },
   "schemes": {
     "nightBurst": {
       "total": 605,
@@ -404,6 +439,10 @@ if (globalThis.Trace?.started) return;
     // Путь любого перевода: сколько часов деньги считаются теми же, сколько шагов показывать и какую долю суммы
     // уже не показывать. На оценку риска путь не влияет.
     trace: { window: 72 * HOUR, steps: 5, minShare: 0.05, perStep: 12 },
+
+    // Возврат. popular: получатель, которому платят столько разных людей, похож на магазин, деньги там уже потрачены.
+    // share: счёт отправил дальше такую долю чужих денег, значит он их передал и пострадавшим не считается.
+    refund: { popular: 10, share: 0.6 },
 
     // Справка от ИИ по кнопке. Модель и цены: https://platform.claude.com/docs/en/about-claude/pricing
     // server: адрес после публикации папки server. Пустая строка убирает кнопку с сайта.
@@ -4122,6 +4161,402 @@ if (globalThis.Trace?.started) return;
   };
 })((globalThis.Trace ??= {}));
 
+// ===== src/graph/refund.js =====
+// Возврат: кто мог пострадать, где его деньги в каждую минуту и сколько из них ещё можно вернуть. На оценку не влияет.
+// Баланса счёта в файле нет, поэтому это предположение. Считаем двумя способами: последние деньги уходят первыми
+// (last) или каждый перевод забирает поровну от всех пришедших денег (share).
+(function (Trace) {
+  const sum = (list) => list.reduce((a, t) => a + t.amount, 0);
+
+  // Чьи деньги попали в схему. В круге деньги вернулись, покупку картой в другом городе догонять негде,
+  // а при дроблении владелец чаще всего отправляет деньги сам.
+  const PAID = {
+    chain: (list) => [list[0]],
+    scatter: (list) => list.filter((t) => t.from === list[0].from),
+    stranger: (list) => list,
+    safeAccount: (list) => list.filter((t) => t.from === list[0].from),
+    drain: (list) => list.filter((t) => t.from === list[0].from),
+    nightBurst: (list) => list.filter((t) => t.from === list[0].from),
+    collector: paidIn,
+    relay: paidIn,
+    pyramid: paidIn,
+    piling: paidIn,
+    network: paidIn
+  };
+  // Деньги внесли те, кому в этой схеме никто не платил.
+  function paidIn(list) {
+    const got = new Set(list.map((t) => t.to));
+    return list.filter((t) => !got.has(t.from));
+  }
+
+  // Переводы возможных пострадавших.
+  function paidBy(scheme) {
+    const list = scheme.transactions.map((h) => h.tx).sort((a, b) => a.time - b.time);
+    return [...(PAID[scheme.type]?.(list) ?? [])];
+  }
+
+  const known = new WeakMap();
+  const all = (result) => known.get(result) ?? known.set(result, cases(result)).get(result);
+
+  // Дела, где есть кому возвращать. Берём только схемы с высоким риском: сбор на подарок с обманом не путаем. Один перевод попадает только в одно дело. Если разные люди заплатили на один
+  // и тот же счёт, это общее дело: они могут не знать друг о друге.
+  function cases(result) {
+    // Счёт, который в другой схеме передаёт чужие деньги, своих там не терял.
+    const middlemen = new Map(),
+      high = new Set(result.transactions.filter((t) => t.level === 'high').map((t) => t.id)),
+      schemes = result.schemes.filter((s) => s.transactions.some((h) => high.has(h.tx.id)));
+    for (const s of schemes) {
+      const paid = new Set(paidBy(s).map((t) => t.id));
+      if (!paid.size) continue;
+      for (const { tx } of s.transactions) if (!paid.has(tx.id) && !middlemen.has(tx.from)) middlemen.set(tx.from, tx.time);
+    }
+    const taken = new Set(),
+      found = [],
+      byAccount = new Map();
+    for (const s of [...schemes].sort((a, b) => b.transactions.length - a.transactions.length)) {
+      const paid = paidBy(s).filter((t) => !taken.has(t.id) && !(middlemen.get(t.from) <= t.time));
+      if (!paid.length) continue;
+      paid.forEach((t) => taken.add(t.id));
+      const one = { schemes: [s], paid };
+      for (const id of new Set(paid.map((t) => t.to))) {
+        const known = byAccount.get(id);
+        if (known && known !== one) {
+          one.schemes.push(...known.schemes);
+          one.paid.push(...known.paid);
+          for (const [k, v] of byAccount) if (v === known) byAccount.set(k, one);
+          found.splice(found.indexOf(known), 1);
+        }
+        byAccount.set(id, one);
+      }
+      found.push(one);
+    }
+    return own(result, found.map((x) => build(result, x))).sort((a, b) => b.total - a.total);
+  }
+
+  // Отправитель получил деньги из другого дела и отдал дальше почти их все: он их передал, а не потерял.
+  // Такой перевод остаётся только в том деле, откуда деньги пришли.
+  function own(result, list) {
+    const passed = new Set(),
+      { share } = Trace.config.refund;
+    for (const c of [...list].sort((a, b) => a.start - b.start)) {
+      if (c.paid.every((t) => passed.has(t.id))) continue;
+      const got = new Map();
+      for (const e of c.flow) {
+        if (!e.paid && e.amount >= e.tx.amount * share && e.amount >= got.get(e.tx.from) * share) passed.add(e.tx.id);
+        got.set(e.tx.to, (got.get(e.tx.to) ?? 0) + e.amount);
+      }
+    }
+    return list
+      .map((c) => {
+        const paid = c.paid.filter((t) => !passed.has(t.id));
+        return paid.length === c.paid.length ? c : paid.length ? build(result, { schemes: c.schemes, paid }) : null;
+      })
+      .filter(Boolean);
+  }
+
+  // Итог по всему файлу считаем одним проходом, чтобы одни и те же деньги не попали в сумму дважды.
+  const totals = new WeakMap();
+  function overall(result) {
+    if (totals.has(result)) return totals.get(result);
+    const list = all(result),
+      paid = list.flatMap((c) => c.paid).sort((a, b) => a.time - b.time),
+      last = paid.length ? follow(result, paid).at(-1) : null,
+      reach = last ? [...last.held.values()].reduce((a, v) => a + v, 0) : 0,
+      lost = last ? last.cash + last.spent : 0;
+    const total = {
+      cases: list.length,
+      people: new Set(paid.map((t) => t.from)).size,
+      total: Math.round(reach + lost),
+      reach: Math.round(reach),
+      accounts: last?.held.size ?? 0
+    };
+    totals.set(result, total);
+    return total;
+  }
+
+  function build(result, { schemes, paid }) {
+    const people = new Map();
+    paid.sort((a, b) => a.time - b.time);
+    for (const t of paid) people.set(t.from, (people.get(t.from) ?? 0) + t.amount);
+    return {
+      id: paid[0].id,
+      schemes,
+      paid,
+      people: [...people].map(([id, amount]) => ({ id, amount })).sort((a, b) => b.amount - a.amount),
+      total: sum(paid),
+      start: paid[0].time,
+      flow: follow(result, paid)
+    };
+  }
+
+  // Человек может пожаловаться на любой перевод, даже если программа в нём ничего не заметила.
+  // Если этим переводом чужие деньги увели дальше, открываем дело, с которого они начались.
+  function forTransfer(result, id) {
+    const list = all(result),
+      one = list.find((c) => c.paid.some((t) => t.id === id));
+    if (one) return one;
+    const tx = result.transactions.find((t) => t.id === id);
+    if (!tx) return null;
+    const schemes = result.schemes.filter((s) => s.transactions.some((h) => h.tx.id === id)),
+      least = tx.amount * Trace.config.refund.share,
+      passedOn = (c) => c.flow.some((e) => e.tx.id === id && e.amount >= least);
+    return (schemes.length && list.find(passedOn)) || build(result, { schemes, paid: [tx] });
+  }
+
+  // Ведёт деньги переводов paid по файлу. Каждое событие хранит, сколько этих денег лежит на каждом счёте после него.
+  const indexes = new WeakMap();
+  function shops(result) {
+    if (!indexes.has(result)) {
+      const index = Trace.helpers.buildIndex(result.transactions);
+      indexes.set(result, { sorted: index.sorted, shop: (id) => index.payersOf(id) >= Trace.config.refund.popular });
+    }
+    return indexes.get(result);
+  }
+
+  function follow(result, paid, method = 'last') {
+    // Если отправитель один и деньги пришли к нему обратно, они вернулись. Если людей несколько, это могут быть чужие деньги.
+    const payer = paid.every((t) => t.from === paid[0].from) ? paid[0].from : null;
+    const { sorted, shop } = shops(result),
+      seeds = new Set(paid.map((t) => t.id)),
+      ends = new Set(paid.map((t) => t.to)),
+      back = new Map(),
+      purse = new Map(),
+      events = [];
+    let cash = 0,
+      spent = 0;
+    const held = (id) => (purse.get(id) ?? []).reduce((a, lot) => a + (lot.ours ? lot.left : 0), back.get(id) ?? 0);
+    let from = 0,
+      to = sorted.length;
+    while (from < to) {
+      const mid = (from + to) >> 1;
+      if (sorted[mid].time < paid[0].time) from = mid + 1;
+      else to = mid;
+    }
+    for (let i = from; i < sorted.length; i++) {
+      const tx = sorted[i],
+        ours = seeds.has(tx.id);
+      let moved = purse.has(tx.from) ? take(purse.get(tx.from), tx.amount, method) : 0;
+      if (ours) moved = tx.amount;
+      if (moved < 1 && !purse.has(tx.to)) continue;
+      const atm = tx.channel === 'atm',
+        // Сам сборщик тоже получает деньги от многих, но это не магазин.
+        bought = !atm && !ends.has(tx.to) && shop(tx.to),
+        // Дальше это траты самого отправителя, за ними не следим.
+        returned = !atm && !ours && moved >= 1 && tx.to === payer;
+      if (returned) {
+        back.set(tx.to, (back.get(tx.to) ?? 0) + moved);
+        if (!purse.has(tx.to)) purse.set(tx.to, []);
+        purse.get(tx.to).push({ left: tx.amount, ours: false });
+      } else if (moved >= 1 && atm) cash += moved;
+      else if (moved >= 1 && bought) spent += moved;
+      else {
+        if (!purse.has(tx.to)) purse.set(tx.to, []);
+        if (moved >= 1) purse.get(tx.to).push({ left: moved, ours: true });
+        if (tx.amount - moved >= 1) purse.get(tx.to).push({ left: tx.amount - moved, ours: false });
+      }
+      if (moved < 1) continue;
+      events.push({
+        tx,
+        time: tx.time,
+        amount: moved,
+        paid: ours,
+        kind: returned ? 'back' : atm ? 'cash' : bought ? 'spent' : 'moved',
+        held: new Map([...purse.keys()].map((id) => [id, held(id)]).filter(([, v]) => v >= 1)),
+        cash,
+        spent
+      });
+    }
+    return events;
+  }
+
+  // Сколько денег этого пути уходит с переводом. Меняет остатки.
+  function take(lots, amount, method) {
+    let need = amount,
+      ours = 0;
+    if (method === 'share') {
+      const all = lots.reduce((a, l) => a + l.left, 0),
+        part = all ? Math.min(1, amount / all) : 0;
+      for (const l of lots) {
+        if (l.ours) ours += l.left * part;
+        l.left -= l.left * part;
+      }
+      return ours;
+    }
+    while (lots.length && need > 0) {
+      const lot = lots[lots.length - 1],
+        part = Math.min(need, lot.left);
+      if (lot.ours) ours += part;
+      lot.left -= part;
+      need -= part;
+      if (lot.left < 1) lots.pop();
+    }
+    return ours;
+  }
+
+  // Через сколько минут после первого перевода банк узнал о нём. Последний момент это конец файла.
+  const MINUTES = [5, 15, 30, 45, 60, 90, 120, 180, 360, 720, 1440, 4320, 10080];
+  function moments(result, one) {
+    const { sorted } = shops(result),
+      end = sorted[sorted.length - 1].time;
+    const list = MINUTES.map((m) => ({ minutes: m, time: one.start + m * 60000 })).filter((m) => m.time < end);
+    return [...list, { minutes: null, time: end }];
+  }
+
+  // Что видно в момент time: где лежат деньги, сколько уже не догнать и что по файлу случится дальше.
+  function at(one, time) {
+    const { flow } = one,
+      later = flow.filter((e) => e.time > time && !e.paid),
+      now = flow.filter((e) => e.time <= time).at(-1);
+    const sent = one.paid.filter((t) => t.time <= time),
+      unpaid = one.paid.filter((t) => t.time > time);
+    const where = [...(now?.held ?? [])]
+      .map(([id, amount]) => ({ id, amount: Math.round(amount), next: later.find((e) => e.tx.from === id) ?? null }))
+      .sort((a, b) => b.amount - a.amount);
+    return {
+      time,
+      sent: sum(sent),
+      where,
+      reach: sum(where),
+      cash: Math.round(now?.cash ?? 0),
+      spent: Math.round(now?.spent ?? 0),
+      // Первая заметная потеря: наличные или покупки хотя бы на двадцатую часть денег.
+      loss: later.find((e) => (e.kind === 'cash' || e.kind === 'spent') && e.amount >= one.total * 0.05) ?? null,
+      later: { people: new Set(unpaid.map((t) => t.from)).size, amount: sum(unpaid) }
+    };
+  }
+
+  // Делим то, что осталось, поровну по доле: каждый теряет одинаковый процент, кто бы ни заплатил первым.
+  function split(people, left) {
+    const total = people.reduce((a, p) => a + p.amount, 0);
+    let rest = left;
+    return people.map((p, i) => {
+      const back = i === people.length - 1 ? rest : Math.round((left * p.amount) / total);
+      rest -= back;
+      return { ...p, back };
+    });
+  }
+
+  // Какая доля отправленных денег ещё на счетах через столько минут после первого перевода. По всем делам сразу.
+  function curve(list, minutes) {
+    return minutes.map((m) => {
+      const seen = list.map((c) => at(c, c.start + m * 60000)),
+        sent = seen.reduce((a, x) => a + x.sent, 0);
+      return { minutes: m, share: sent ? seen.reduce((a, x) => a + x.reach, 0) / sent : 0 };
+    });
+  }
+
+  // Совпадает ли главный счёт, если считать другим способом.
+  function agrees(result, one) {
+    const top = (events) => [...(events.at(-1)?.held ?? [])].sort((a, b) => b[1] - a[1])[0];
+    return top(one.flow)?.[0] === top(follow(result, one.paid, 'share'))?.[0];
+  }
+
+  Trace.refund = { all, overall, forTransfer, follow, moments, at, split, curve, agrees, paidBy };
+})((globalThis.Trace ??= {}));
+
+// ===== src/graph/refund-letter.js =====
+// Черновик запроса в банк, где сейчас могут лежать деньги пострадавших. Собирает программа, без ИИ, на двух языках.
+// Никуда не отправляется: сотрудник банка читает его, правит и решает сам.
+// О проверке владельцам счетов не сообщаем: это запрещает закон РК № 191-IV, статья 11, пункт 5.
+(function (Trace) {
+  const LIMIT = 6;
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = (time) => {
+    const d = new Date(time);
+    return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  };
+
+  const TEXT = {
+    ru: {
+      title: 'Запрос о переводах (черновик)',
+      about: 'Человек мог перевести деньги мошенникам. Просим проверить счета, на которых они могут лежать.',
+      paid: 'Переводы возможных пострадавших:',
+      where: (time) => `Где могут быть деньги на ${time}:`,
+      none: (time) => `На ${time} денег на счетах по расчёту не осталось.`,
+      back: 'Деньги вернулись отправителю, искать их на других счетах не нужно.',
+      by: 'последний перевод',
+      more: (n, sum) => `и ещё переводов: ${n}, вместе ${sum}`,
+      rest: (n, sum) => `и ещё счетов с мелкими суммами: ${n}, вместе ${sum}`,
+      ask: 'Просим проверить, остались ли эти деньги на счетах, и ответить нам. Владельцам счетов о проверке просим не сообщать.',
+      note: 'Расчёт предположительный: остатков на счетах в файле нет. Он не доказывает вину владельцев счетов.'
+    },
+    kk: {
+      title: 'Аударымдар туралы сұрау (жоба)',
+      about: 'Адам ақшасын алаяқтарға аударған болуы мүмкін. Сол ақша жатқан болуы мүмкін шоттарды тексеруді сұраймыз.',
+      paid: 'Зардап шеккен болуы мүмкін адамдардың аударымдары:',
+      where: (time) => `${time} кезінде ақша қайда болуы мүмкін:`,
+      none: (time) => `Есеп бойынша ${time} кезінде шоттарда ақша қалмаған.`,
+      back: 'Ақша жіберушіге қайтты, оны басқа шоттардан іздеудің қажеті жоқ.',
+      by: 'соңғы аударым',
+      more: (n, sum) => `тағы ${n} аударым, барлығы ${sum}`,
+      rest: (n, sum) => `тағы ${n} шотта ұсақ сомалар бар, барлығы ${sum}`,
+      ask: 'Осы ақша шоттарда қалған-қалмағанын тексеріп, бізге жауап беруіңізді сұраймыз. Шот иелеріне тексеру туралы айтпауыңызды сұраймыз.',
+      note: 'Бұл болжамды есеп: файлда шоттардың қалдығы жоқ. Ол шот иелерінің кінәсін дәлелдемейді.'
+    }
+  };
+
+  Trace.refundLetter = function (one, seen, lang) {
+    const { money } = Trace.helpers,
+      t = TEXT[lang];
+    const sum = (list) => list.reduce((a, x) => a + x.amount, 0);
+    // Счёт самого пострадавшего проверять не просим.
+    const where = seen.where.filter((w) => one.people.length > 1 || w.id !== one.people[0].id),
+      sent = one.paid.filter((x) => x.time <= seen.time),
+      came = (id) => one.flow.filter((e) => e.time <= seen.time && e.tx.to === id).at(-1).tx;
+    const list = (all, line, more) => [
+      ...all.slice(0, LIMIT).map((x, i) => `${i + 1}. ${line(x)}`),
+      ...(all.length > LIMIT ? [more(all.length - LIMIT, money(sum(all.slice(LIMIT))))] : [])
+    ];
+    return [
+      t.title,
+      '',
+      t.about,
+      '',
+      t.paid,
+      ...list(sent, (x) => `${x.id}, ${stamp(x.time)}, ${x.from} → ${x.to}, ${money(x.amount)}`, t.more),
+      '',
+      ...(where.length
+        ? [
+            t.where(stamp(seen.time)),
+            ...list(
+              where,
+              (w) => `${w.id}: ${money(w.amount)}, ${t.by} ${came(w.id).id} ${stamp(came(w.id).time)}`,
+              t.rest
+            ),
+            '',
+            t.ask
+          ]
+        : [seen.where.length ? t.back : t.none(stamp(seen.time))]),
+      '',
+      t.note
+    ].join('\n');
+  };
+})((globalThis.Trace ??= {}));
+
+// ===== src/graph/effect.js =====
+// Что программа даёт банку на этом файле: сколько дел вместо отдельных операций и сколько денег уходит, пока банк ждёт.
+(function (Trace) {
+  const HOUR = 60;
+
+  Trace.effect = function (result) {
+    const high = result.transactions.filter((t) => t.level === 'high'),
+      ids = new Set(high.map((t) => t.id)),
+      cases = result.schemes.filter((s) => s.transactions.some((h) => ids.has(h.tx.id))),
+      inCases = new Set(cases.flatMap((s) => s.transactions.map((h) => h.tx.id)));
+    // Сколько денег пострадавших сняли или потратили за столько минут после первого перевода.
+    const gone = (minutes) =>
+      Trace.refund.all(result).reduce((a, c) => {
+        const seen = Trace.refund.at(c, c.start + minutes * 60000);
+        return a + seen.cash + seen.spent;
+      }, 0);
+    return {
+      rows: high.length,
+      cases: cases.length + high.filter((t) => !inCases.has(t.id)).length,
+      lostWhileWaiting: gone(3 * HOUR) - gone(HOUR)
+    };
+  };
+})((globalThis.Trace ??= {}));
+
 // ===== src/ai/explain.js =====
 // Справка от ИИ: собирает обезличенный запрос, отправляет его на сервер проекта и проверяет ответ.
 // Ключ Claude API лежит только на сервере (папка server), на сайте его нет.
@@ -4956,6 +5391,7 @@ if (globalThis.Trace?.started) return;
     group: (id) => `#graph/group/${id}`,
     wallet: (id) => `#graph/crypto/${encodeURIComponent(id)}`,
     path: (id) => `#graph/path/${encodeURIComponent(id)}`,
+    refund: (id) => `#refund/${encodeURIComponent(id)}`,
     risk: (id) => `#risks/${encodeURIComponent(id)}`,
     ai: (id) => `#ai/${encodeURIComponent(id)}`
   };
@@ -5905,6 +6341,7 @@ if (globalThis.Trace?.started) return;
       totalsHtml() +
       daysHtml() +
       levelsHtml() +
+      Trace.refundView.cardHtml() +
       (!main
         ? ''
         : `
@@ -5913,7 +6350,8 @@ if (globalThis.Trace?.started) return;
         <div id="lead-route"></div>
       </article>
       ${rest.map((s) => `<a class="box next-case" href="${link.scheme(s.id)}">${Trace.glyph(s)}<h2>${esc(s.title)}</h2><p>${esc(Trace.adviceOf(s).about)}</p><p><span>${day(s.transactions[0].tx.time)}</span><strong>${money(s.amount)}</strong></p></a>`).join('')}
-      <a class="box next-case add" href="#graph/crypto">${icon('plus')}<h2>Связь с криптой</h2><p>Добавьте файл с крипто-переводами, чтобы увидеть, на какие кошельки могли уйти деньги.</p></a>`);
+      <a class="box next-case add" href="#graph/crypto">${icon('plus')}<h2>Связь с криптой</h2><p>Добавьте файл с крипто-переводами, чтобы увидеть, на какие кошельки могли уйти деньги.</p></a>`) +
+      Trace.effectView.cardHtml();
     if (main) Trace.routeMap($('lead-route'), main);
   }
 
@@ -6960,7 +7398,10 @@ if (globalThis.Trace?.started) return;
     setHeading(s.title, `${day(steps[0].time)}. ${s.summary}`);
     const now = Trace.pathEnd(state.result.transactions, s);
     $('money-now').hidden = !now;
-    $('money-now').innerHTML = now ? `<b>Конец пути.</b> ${esc(now.text)}` : '';
+    const paid = s.transactions.find((h) => Trace.refundView.has(h.tx.id));
+    $('money-now').innerHTML = now
+      ? `<b>Конец пути.</b> ${esc(now.text)}${paid ? ` <a href="${esc(link.refund(paid.tx.id))}">Что ещё можно вернуть</a>` : ''}`
+      : '';
     Trace.graphView.draw({
       nodes: Object.keys(positions).map(nodeOf),
       edges: Trace.graph.mergeEdges(steps),
@@ -7285,6 +7726,302 @@ if (globalThis.Trace?.started) return;
   Trace.pathView = { draw, button };
 })((globalThis.Trace ??= {}));
 
+// ===== src/ui/refund-view.js =====
+// Вкладка «Возврат»: человек пожаловался на перевод. Где его деньги, сколько ещё можно вернуть и кто ещё пострадал.
+(function (Trace) {
+  const { state, $, esc, when, link, accountLink, narrow } = Trace.ui;
+  const { money, number, plural, duration } = Trace.helpers;
+  const { refund } = Trace;
+  const START = 30, // с какой минуты открывается страница
+    SMALL = 0.02, // счета, где меньше двух сотых всех денег, показываем одной строкой
+    ROWS = 5;
+  const WORDS = { moved: 'уйдут дальше', cash: 'снимут наличными', spent: 'потратят', back: 'вернутся отправителю' };
+  let one = null,
+    moments = [],
+    at = 0,
+    exact = null; // точное время жалобы, если его ввели вместо ползунка
+
+  const short = (m) =>
+    m.minutes === null
+      ? 'конец'
+      : m.minutes < 60
+        ? `${m.minutes} мин`
+        : m.minutes < 1440
+          ? `${number.format(m.minutes / 60)} ч`
+          : `${m.minutes / 1440} дн.`;
+  const after = (m) => (m.minutes === null ? 'к концу файла' : `через ${m.exact ? duration(m.time - one.start) : short(m)}`);
+  const now = () => exact ?? moments[at];
+  // Время в файле без часового пояса, поэтому и в поле пишем его как есть.
+  const forInput = (time) => new Date(time).toISOString().slice(0, 16);
+  const people = (n) => `${number.format(n)} ${plural(n, 'человек', 'человека', 'человек')}`;
+  const nameOf = (c) =>
+    c.schemes.length ? c.schemes[0].title : 'Перевод из жалобы';
+
+  // Открываем самое крупное дело, где часть денег успели снять или потратить: там видно, сколько было времени.
+  const main = (list) => list.find((c) => c.flow.some((e) => (e.kind === 'cash' || e.kind === 'spent') && e.amount >= c.total * 0.5)) ?? list[0];
+
+  // ---------- Список слева ----------
+  function listHtml() {
+    const list = refund.all(state.result);
+    if (!list.length)
+      return '<p class="muted">Переводов, похожих на обман, в файле нет. Можно проверить любую операцию по номеру.</p>';
+    const all = refund.overall(state.result);
+    return `<p class="progress">${people(all.people)}, возможно, потеряли ${money(all.total)}. К концу файла на счетах ещё ${money(all.reach)}.</p>${list
+      .map(
+        (c) =>
+          `<a class="case" href="${esc(link.refund(c.id))}" aria-current="${c.id === one?.id}"><span>${when(c.start)}</span><b>${money(c.total)}</b><small>${esc(nameOf(c))}${c.people.length > 1 ? `, ${people(c.people.length)}` : ''}</small></a>`
+      )
+      .join('')}`;
+  }
+
+  // ---------- Лента времени ----------
+  function barsHtml() {
+    const part = (v) => `style="height:${(Math.max(0, v) / one.total) * 100}%"`;
+    return `<ol class="time-bars" aria-hidden="true" style="--n:${moments.length}">${moments
+      .map((m, i) => {
+        const s = refund.at(one, m.time);
+        return `<li data-moment="${i}"><div><i class="wait" ${part(s.later.amount)}></i><i class="gone" ${part(s.cash + s.spent)}></i><i class="here" ${part(s.reach)}></i></div><span>${short(m)}</span></li>`;
+      })
+      .join('')}</ol>
+      <input type="range" id="refund-time" min="0" max="${moments.length - 1}" step="1" value="${at}" style="--n:${moments.length}" aria-label="Когда банк узнал о переводе">`;
+  }
+
+  // ---------- Что видно в выбранный момент ----------
+  function verdict(s) {
+    const part = s.sent ? Math.round((s.reach / s.sent) * 100) : 0;
+    const { loss } = s;
+    const gone = [
+      [s.cash, 'сняли наличными'],
+      [s.spent, 'потратили']
+    ]
+      .filter(([x]) => x >= one.total * SMALL)
+      .map(([x, name]) => `${money(x)} уже ${name}. `)
+      .join('');
+    const next = loss
+      ? `Ещё ${duration(loss.time - s.time)}, и ${money(Math.round(loss.amount))} ${WORDS[loss.kind]}.`
+      : s.reach
+        ? now().minutes === null
+          ? 'Что было потом, по файлу не видно.'
+          : gone ? '' : 'До конца файла крупных потерь нет.'
+        : '';
+    const late = s.later.people
+      ? ` Если предупредить людей сейчас, ещё ${people(s.later.people)} не ${plural(s.later.people, 'потеряет', 'потеряют', 'потеряют')} ${money(s.later.amount)}.`
+      : '';
+    return `<p class="refund-sum"><b>${money(s.reach)}</b><span>ещё на счетах, это ${part}% от ${money(s.sent)}</span></p>
+      <p>${gone}${next}${late}</p>`;
+  }
+
+  function whereHtml(s) {
+    const big = s.where.filter((w) => w.amount >= one.total * SMALL).slice(0, ROWS),
+      small = s.where.length - big.length,
+      rest = s.reach - big.reduce((a, w) => a + w.amount, 0);
+    const lost = [
+      [s.cash, 'Сняли наличными'],
+      [s.spent, 'Потратили в магазинах']
+    ].filter(([v]) => v);
+    const plan = ({ id, next }) =>
+      one.people.length === 1 && id === one.people[0].id
+        ? 'деньги вернулись отправителю'
+        : next
+        ? `через ${duration(next.time - s.time)} ${money(Math.round(next.amount))} ${WORDS[next.kind]}`
+        : 'до конца файла эти деньги не тронули';
+    const line = (title, amount, small, cls = '') =>
+      `<li class="${cls}"><span>${title}</span><b>${money(amount)}</b><i style="width:${(amount / one.total) * 100}%"></i>${small ? `<small>${small}</small>` : ''}</li>`;
+    const marked = big.length && big.every((w) => state.marks.has(w.id));
+    return `<h3>Кого проверить первым</h3>
+      ${big.length ? '' : '<p class="muted">На счетах этих денег уже нет.</p>'}
+      <ul class="money-rows">${big.map((w) => line(accountLink(w.id), w.amount, plan(w))).join('')}${
+        small ? line(`Ещё ${number.format(small)} ${plural(small, 'счёт', 'счёта', 'счетов')}`, rest, '') : ''
+      }${lost.map(([v, name]) => line(name, v, '', 'lost')).join('')}</ul>
+      ${big.length ? `<button type="button" class="button mark" data-action="mark-where" aria-pressed="${marked}">${marked ? 'Отмечено для проверки' : 'Отметить эти счета для проверки'}</button>` : ''}`;
+  }
+
+  function peopleHtml(s) {
+    const sentBy = new Map();
+    for (const t of one.paid) if (t.time <= s.time) sentBy.set(t.from, (sentBy.get(t.from) ?? 0) + t.amount);
+    const paid = one.people.filter((p) => sentBy.has(p.id)).map((p) => ({ id: p.id, amount: sentBy.get(p.id) })),
+      rows = refund.split(paid, s.reach).map(
+        (p) => `<tr><td>${accountLink(p.id)}</td><td class="num">${money(p.amount)}</td><td class="num">${money(p.back)}</td></tr>`
+      );
+    const table = (list) =>
+      `<table><thead><tr><th>Счёт</th><th class="num">Отправлено</th><th class="num">Можно вернуть</th></tr></thead><tbody>${list.join('')}</tbody></table>`;
+    return `<h3>Кому вернуть</h3>${table(rows.slice(0, ROWS))}${
+      rows.length > ROWS
+        ? `<details class="more"><summary>Остальные: ${rows.length - ROWS}</summary>${table(rows.slice(ROWS))}</details>`
+        : ''
+    }
+      <p class="muted">${paid.length > 1 ? 'Остаток делим честно: каждый получает одинаковую долю своего перевода, кто бы ни заплатил первым.' : 'Это предположение. Сначала нужно спросить самого человека.'}</p>`;
+  }
+
+  function update() {
+    const m = now(),
+      s = refund.at(one, m.time);
+    state.refundSeen = s;
+    $('refund-when').textContent = after(m);
+    if (document.activeElement !== $('refund-exact')) $('refund-exact').value = forInput(m.time);
+    $('refund-time').setAttribute('aria-valuetext', `${after(m)}, на счетах ${money(s.reach)}`);
+    $('refund-chart')
+      .querySelectorAll('li')
+      .forEach((li, i) => li.classList.toggle('now', i === at));
+    $('refund-verdict').innerHTML = verdict(s);
+    $('refund-where').innerHTML = whereHtml(s);
+    $('refund-people').innerHTML = peopleHtml(s);
+    for (const lang of ['ru', 'kk']) $(`letter-${lang}`).textContent = Trace.refundLetter(one, s, lang);
+    $('letter-copy').textContent = 'Скопировать';
+  }
+
+  // ---------- Страница ----------
+  function render(id) {
+    const list = refund.all(state.result),
+      next = (id && refund.forTransfer(state.result, id)) || main(list) || null,
+      same = one && next && one.id === next.id && one.paid === next.paid;
+    one = next;
+    $('refund-note').textContent = '';
+    $('refund-list').innerHTML = listHtml();
+    $('refund-main').hidden = !one;
+    if (!one) return;
+    if (id && id !== one.id) history.replaceState(history.state, '', link.refund(one.id));
+    moments = refund.moments(state.result, one);
+    if (!same) {
+      at = Math.max(0, moments.findIndex((m) => m.minutes === START));
+      exact = null;
+    }
+    const [first] = one.paid,
+      many = one.paid.length > 1,
+      moved = id && !one.paid.some((t) => t.id === id),
+      scheme = one.schemes[0];
+    $('refund-title').textContent = many && one.people.length === 1
+      ? `Со счёта ${first.from} ушло ${money(one.total)}`
+      : many
+      ? `${people(one.people.length)} ${plural(one.people.length, 'отправил', 'отправили', 'отправили')} ${money(one.total)}`
+      : `Перевод на ${money(one.total)}`;
+    $('refund-about').innerHTML =
+      `${when(first.time)}, ${esc(first.from)} → ${esc(first.to)}${many ? ` и ещё ${number.format(one.paid.length - 1)} ${plural(one.paid.length - 1, 'перевод', 'перевода', 'переводов')}` : ''}. ${
+        scheme
+          ? `<a href="${link.scheme(scheme.id)}">${esc(scheme.title)}</a>`
+          : `Программа не видит здесь схемы. <a href="${esc(link.path(first.id))}">Путь этого перевода</a>`
+      }${moved ? `<br>Переводом ${esc(id)} эти деньги увели дальше. Открыли дело, с которого они начались.` : ''}`;
+    $('refund-chart').innerHTML = barsHtml();
+    $('refund-time').addEventListener('input', (e) => pick(Number(e.target.value)));
+    $('refund-exact').min = forInput(one.start);
+    $('refund-exact').max = forInput(moments.at(-1).time);
+    update();
+    const current = $('refund-list').querySelector('[aria-current=true]'),
+      box = $('refund-list');
+    if (current)
+      box.scrollTop += current.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2;
+  }
+
+  function pick(moment) {
+    at = moment;
+    exact = null;
+    $('refund-time').value = at;
+    update();
+  }
+
+  // Жалоба пришла в точное время. Ползунок встаёт на ближайший момент до него.
+  function pickTime(value) {
+    const typed = Date.parse(`${value}Z`);
+    if (Number.isNaN(typed)) return;
+    const end = moments.at(-1).time,
+      time = Math.min(end, Math.max(one.start, typed));
+    at = Math.max(0, moments.findLastIndex((m) => m.time <= time));
+    exact = time === end ? null : { exact: true, minutes: (time - one.start) / 60000, time };
+    $('refund-time').value = at;
+    update();
+  }
+
+  // Номер операции из жалобы. Если ввели счёт, открываем дело, где этот счёт платил.
+  function find(typed) {
+    const ids = Trace.search.findIds(typed, state.transactions.keys());
+    if (ids.length === 1) return ids[0];
+    const payers = refund.all(state.result).filter((c) => Trace.search.findIds(typed, c.people.map((p) => p.id)).length);
+    if (payers.length) return payers[0].id;
+    $('refund-note').textContent = ids.length
+      ? 'Подходят несколько операций. Введите номер целиком.'
+      : 'Такой операции в файле нет. Проверьте номер.';
+    return null;
+  }
+
+  async function copy() {
+    const text = $(`letter-${document.documentElement.lang === 'kk' ? 'kk' : 'ru'}`);
+    try {
+      await navigator.clipboard.writeText(text.textContent);
+      $('letter-copy').textContent = 'Скопировано';
+    } catch {
+      getSelection().selectAllChildren(text);
+      $('letter-copy').textContent = 'Текст выделен, скопируйте его';
+    }
+  }
+
+  // ---------- Карточка на Обзоре ----------
+  function cardHtml() {
+    const list = refund.all(state.result);
+    if (!list.length) return '';
+    const all = refund.overall(state.result),
+      steps = refund.curve(list, [15, 30, 60, 90, 180, 1440]),
+      hour = Math.round(steps[2].share * 100),
+      later = Math.round(steps[4].share * 100);
+    return `<section class="box refund-card"><div><h2>Что ещё можно вернуть</h2><p>${people(all.people)}, возможно, потеряли ${money(all.total)}. К концу файла на счетах ещё лежит ${money(all.reach)}.</p>
+      <p>${later < hour ? `Если банк узнал за час, на счетах ${hour}% денег. Через 3 часа уже ${later}%.` : `Через 3 часа после перевода на счетах ${later}% денег.`}</p>
+      <a class="button primary" href="${esc(link.refund(main(list).id))}">Открыть возврат</a></div>
+      <ol class="time-bars small" style="--n:${steps.length}">${steps.map((x) => `<li><div><i class="gone" style="height:${(1 - x.share) * 100}%"></i><i class="here" style="height:${x.share * 100}%"></i></div><b>${Math.round(x.share * 100)}%</b><span>${short(x)}</span></li>`).join('')}</ol></section>`;
+  }
+
+  const has = (id) => refund.all(state.result).some((c) => c.paid.some((t) => t.id === id));
+  const bringUp = () => {
+    if (narrow.matches) $('refund-main').scrollIntoView({ block: 'start', behavior: 'instant' });
+  };
+  const where = () => state.refundSeen.where.filter((w) => w.amount >= one.total * SMALL).slice(0, ROWS).map((w) => w.id);
+
+  Trace.refundView = { render, pick, pickTime, find, copy, cardHtml, has, bringUp, where, update };
+})((globalThis.Trace ??= {}));
+
+// ===== src/ui/effect-view.js =====
+// «Обзор», последний блок: сколько времени и денег сбережёт банк. Минуты вписывает сам аналитик.
+(function (Trace) {
+  const { state, $ } = Trace.ui;
+  const { number, money, plural } = Trace.helpers;
+  // Сколько минут уходит на одну операцию и на одно дело. Это предположение, его можно поменять на странице.
+  const minutes = { row: 5, case: 10 };
+
+  const time = (m) => (m < 60 ? `${number.format(m)} мин` : `${number.format(Math.round(m / 6) / 10)} ч`);
+
+  function timeHtml() {
+    const { rows, cases } = Trace.effect(state.result),
+      before = rows * minutes.row,
+      after = cases * minutes.case,
+      most = Math.max(before, after);
+    const line = (name, m) => `<li><span>${name}</span><b>${time(m)}</b><i style="width:${(m / most) * 100}%"></i></li>`;
+    return `<ul class="money-rows">${line('Разбирать по одной операции', before)}${line('Разбирать по делам', after)}</ul>
+      <p>${before > after ? `Аналитик сэкономит ${time(before - after)} на этом файле.` : 'С такими числами выигрыша во времени нет.'}</p>`;
+  }
+
+  function cardHtml() {
+    const { rows, cases, lostWhileWaiting } = Trace.effect(state.result);
+    if (!rows) return '';
+    const field = (name, label) =>
+      `<label>${label} <input type="number" inputmode="numeric" min="1" max="999" id="effect-${name}" data-effect="${name}" value="${minutes[name]}"></label>`;
+    return `<section class="box effect-card"><div><h2>Что это даёт банку</h2>
+      <p>${number.format(rows)} ${plural(rows, 'операция собрана', 'операции собраны', 'операций собраны')} в ${number.format(cases)} ${plural(cases, 'дело', 'дела', 'дел')}.</p>
+      <div class="effect-minutes">${field('row', 'Минут на одну операцию')}${field('case', 'Минут на одно дело')}</div>
+      ${lostWhileWaiting > 0 ? `<p>Если банк узнаёт о переводе за час, а не через 3 часа, со счетов не успевают уйти ${money(lostWhileWaiting)}.</p>` : ''}
+      <p class="muted">Минуты это предположение, впишите свои.${lostWhileWaiting > 0 ? ' Деньги посчитаны по этому файлу.' : ''}</p></div>
+      <div id="effect-time" aria-live="polite">${timeHtml()}</div></section>`;
+  }
+
+  // Пустое поле, ноль или буквы не считаем: остаётся прошлое число.
+  function change(input) {
+    const typed = Math.round(Number(input.value));
+    if (!(typed >= 1 && typed <= 999)) return;
+    minutes[input.dataset.effect] = typed;
+    $('effect-time').innerHTML = timeHtml();
+  }
+  const settle = (input) => (input.value = minutes[input.dataset.effect]);
+
+  Trace.effectView = { cardHtml, change, settle };
+})((globalThis.Trace ??= {}));
+
 // ===== src/ui/report.js =====
 // Отчёты: по счёту (PDF и CSV), по одной схеме и по всему файлу. PDF сохраняет сам браузер через окно печати.
 (function (Trace) {
@@ -7502,6 +8239,13 @@ if (globalThis.Trace?.started) return;
           .map((x) => `<div>Строка ${x.row}: ${esc(x.text)}</div>`)
           .join('')}${p.length > 20 ? `<div>И ещё ${p.length - 20}</div>` : ''}</details>`
       : '';
+    // В коротком файле долгие схемы обрезаны. Насколько это мешает, посчитано в npm run evaluate.
+    const times = transactions.map((t) => t.time),
+      days = (times.reduce((a, x) => Math.max(a, x), 0) - times.reduce((a, x) => Math.min(a, x), Infinity)) / 86400000;
+    $('short-file').innerHTML =
+      transactions.length && days < 6.5
+        ? 'В файле меньше недели. Долгие схемы, например сбор денег, видно не целиком, и часть подозрительных переводов программа пропустит. Если можно, загрузите файл хотя бы за неделю. <a href="#method/short">Насколько это мешает</a>'
+        : '';
     const found = matcher($('data-search').value);
     const list = transactions
       .filter((t) => found(`${t.id} ${t.from} ${t.to} ${t.city} ${channel(t.channel)}`, t.amount))
@@ -7659,7 +8403,7 @@ if (globalThis.Trace?.started) return;
     const tx = state.transactions.get(state.selected),
       side = (id) => state.accounts.get(id).level;
     $('risk-card').innerHTML = `${closeButton}<h2>${esc(tx.id)}</h2>${scoreLine(tx)}
-      <div class="actions">${tx.schemes.length ? `<a class="button primary" href="${link.scheme(tx.schemes[0], true)}">Показать путь денег</a>` : ''}${single(tx) ? '' : Trace.pathView.button(tx.id, !tx.schemes.length)}${markButton(tx.id)}</div>
+      <div class="actions">${tx.schemes.length ? `<a class="button primary" href="${link.scheme(tx.schemes[0], true)}">Показать путь денег</a>` : ''}${single(tx) ? '' : Trace.pathView.button(tx.id, !tx.schemes.length)}${Trace.refundView.has(tx.id) ? `<a class="button" href="${esc(link.refund(tx.id))}">Что ещё можно вернуть</a>` : ''}${markButton(tx.id)}</div>
       <div class="hop"><i class="${side(tx.from)}"></i>${accountLink(tx.from)}<p><b>${money(tx.amount)}</b> ${when(tx.time)}<br>${esc(cap(channel(tx.channel)))}, ${esc(tx.city)}</p><i class="${side(tx.to)}"></i>${accountLink(tx.to)}</div>
       <h3>Почему такая оценка</h3>${whyList(tx.details)}
       ${tx.schemes.length && tx.details.length > 1 ? `<p class="muted">К баллам схемы добавляется 30% от одиночных признаков. <a href="#method/points">Почему 30%</a>${tx.score === Trace.config.signals.cap ? ` Совпадение может быть случайным, поэтому оценка не выше ${Trace.config.signals.cap}.` : ''}</p>` : ''}
@@ -7841,6 +8585,15 @@ if (globalThis.Trace?.started) return;
   const fold = (title, html, id) =>
     `<details${id ? ` id="method/${id}"` : ''}><summary>${title}</summary>${html}</details>`;
 
+  // Те же учебные месяцы, разрезанные на короткие файлы.
+  const shortFile = (e) => `<p>Мы разрезали те же ${e.months} учебных месяцев на короткие файлы и проверили каждый отдельно.</p>
+      <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody>
+        <tr><td>Файл за 1 день</td>${cells(e.short[1])}</tr>
+        <tr><td>Файл за 3 дня</td>${cells(e.short[3])}</tr>
+        <tr><td>Файл за неделю</td>${cells(e.short[7])}</tr>
+        <tr><td><b>Файл за месяц</b></td>${cells(e.rules)}</tr></tbody></table></div>
+      <p>Отметкам можно верить почти так же, но пропусков больше: сбор денег или круг тянутся несколько дней, и в коротком файле видна только их часть.</p>`;
+
   // Пороги в тенге подстраиваются под файл с мелкими переводами: см. fit в config.js.
   function scaleNote() {
     const { scale } = state.result,
@@ -7954,6 +8707,7 @@ if (globalThis.Trace?.started) return;
     $('method-more').innerHTML = [
       fold('Сколько операций каждой схемы находят правила', schemeBars(e.schemes)),
       fold('Если сдвинуть пороги', SHIFTED),
+      fold('Если файл короткий', shortFile(e), 'short'),
       fold('Если мошенник осторожнее', Trace.carefulView.html() + CAREFUL, 'careful'),
       fold('На чужих данных', FOREIGN, 'foreign')
     ].join('');
@@ -7965,6 +8719,9 @@ if (globalThis.Trace?.started) return;
       )
       .join('')}</ul>`;
     const c = Trace.config.crypto;
+    const r = e.refund;
+    $('method-refund').innerHTML =
+      `<p>На ${e.months} учебных месяцах программа нашла ${number.format(r.found)} из ${number.format(r.found + r.missed)} переводов, где люди потеряли деньги. Лишних было ${number.format(r.falseAlarm)}. Два способа назвали один и тот же главный счёт в ${number.format(r.same)} делах из ${number.format(r.cases)}.</p>`;
     $('method-crypto').innerHTML =
       `<p>Номера счёта в крипто-файле нет, поэтому программа ищет совпадение: на счёт пришли деньги, и не позже чем через ${c.window / 3600000} часа на кошельке появилось от ${number.format(c.keep * 100)}% этой суммы. Связь показывается, если случайно она нашлась бы не чаще чем в ${number.format(c.maxChance * 100)}% случаев. На оценку риска она не влияет.</p>
       <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Связи с кошельками</b></td>${cells(e.crypto)}</tr></tbody></table></div>
@@ -7973,7 +8730,7 @@ if (globalThis.Trace?.started) return;
 })((globalThis.Trace ??= {}));
 
 // ===== src/ui/tour.js =====
-// Короткий показ: шесть остановок по открытому файлу, от находки до решения человека. Ничего в файле не меняет.
+// Короткий показ: семь остановок по открытому файлу, от находки до возврата денег и решения человека. Ничего в файле не меняет.
 (function (Trace) {
   const { state, $, link, bySize, narrow } = Trace.ui;
   const { number, plural } = Trace.helpers;
@@ -8007,7 +8764,8 @@ if (globalThis.Trace?.started) return;
       text: 'Точность проверена на данных с известными ответами. Здесь же показано, что она пропускает и что отмечает зря.'
     };
     if (!scheme) return [found, honest];
-    const page = link.scheme(scheme.id),
+    const paid = scheme.transactions.find((h) => Trace.refundView.has(h.tx.id)),
+      page = link.scheme(scheme.id),
       top = scheme.transactions.map((h) => state.transactions.get(h.tx.id)).sort((a, b) => b.score - a.score)[0];
     return [
       found,
@@ -8023,6 +8781,16 @@ if (globalThis.Trace?.started) return;
         title: 'Куда ушли деньги',
         text: 'Счета стоят по ходу денег, стрелка это перевод. Под графом каждый шаг: когда, сколько и кому.'
       },
+      ...(paid
+        ? [
+            {
+              hash: link.refund(paid.tx.id),
+              spot: '#refund-main .box',
+              title: 'Что ещё можно вернуть',
+              text: 'Подвиньте ползунок: видно, сколько денег ещё на счетах, если банк узнал раньше или позже.'
+            }
+          ]
+        : []),
       {
         hash: page,
         spot: '#what-if',
@@ -8115,6 +8883,55 @@ if (globalThis.Trace?.started) return;
     Актобе: 'Ақтөбе', Караганда: 'Қарағанды', Уральск: 'Орал', Актау: 'Ақтау', Костанай: 'Қостанай',
     карта: 'карта', приложение: 'қосымша', сайт: 'сайт', банкомат: 'банкомат',
 
+    // Возврат
+    Возврат: 'Қайтару', 'На какой перевод жалуются?': 'Қай аударымға шағымданды?',
+    'Операция или счёт': 'Операция не шот', 'Точное время': 'Нақты уақыты',
+    'деньги вернулись отправителю': 'ақша жіберушіге қайтты',
+    'Открыли дело, с которого они начались': 'Бұл ақша басталған істі аштық',
+    'Переводов, похожих на обман, в файле нет': 'Файлда алдауға ұқсайтын аударым жоқ',
+    'Можно проверить любую операцию по номеру': 'Кез келген операцияны нөмірі бойынша тексеруге болады',
+    'Банк узнал о переводе': 'Банк аударым туралы білген уақыт:', 'Когда банк узнал о переводе': 'Банк аударым туралы қашан білді',
+    'к концу файла': 'файл соңында', конец: 'соңы', 'ещё на счетах': 'әлі шоттарда', 'уже не догнать': 'енді қуып жете алмаймыз',
+    'ещё не отправили': 'әлі жіберілмеген', 'Что было потом, по файлу не видно': 'Кейін не болғаны файлдан көрінбейді',
+    'До конца файла крупных потерь нет': 'Файл соңына дейін ірі шығын жоқ',
+    'Кого проверить первым': 'Алдымен кімді тексеру керек', 'На счетах этих денег уже нет': 'Бұл ақша шоттарда қалмаған',
+    'до конца файла эти деньги не тронули': 'файл соңына дейін бұл ақшаға ешкім тиіспеген',
+    'Сняли наличными': 'Қолма-қол алынған', 'Потратили в магазинах': 'Дүкендерде жұмсалған',
+    'Отметить эти счета для проверки': 'Осы шоттарды тексеруге белгілеу', 'Кому вернуть': 'Кімге қайтару керек',
+    Отправлено: 'Жіберілген', 'Можно вернуть': 'Қайтаруға болады', 'Это предположение': 'Бұл болжам',
+    'Сначала нужно спросить самого человека': 'Алдымен адамның өзінен сұрау керек',
+    'Остаток делим честно: каждый получает одинаковую долю своего перевода, кто бы ни заплатил первым':
+      'Қалған ақшаны әділ бөлеміз: кім бірінші төлегеніне қарамай, әркім өз аударымының бірдей үлесін алады',
+    'Черновик запроса в банк получателя': 'Алушы банкке сұрау жобасы', 'Программа ничего не отправляет': 'Бағдарлама ештеңе жібермейді',
+    'Прочитайте текст и исправьте, если нужно': 'Мәтінді оқып, қажет болса түзетіңіз',
+    Скопировать: 'Көшіру', Скопировано: 'Көшірілді', 'Текст выделен, скопируйте его': 'Мәтін белгіленді, көшіріп алыңыз',
+    'Остатков на счетах в файле нет, поэтому это предположение: первыми считаем потраченными деньги, которые пришли последними':
+      'Файлда шоттардың қалдығы жоқ, сондықтан бұл болжам: соңғы келген ақша бірінші жұмсалды деп есептейміз',
+    'На оценку риска возврат не влияет': 'Қайтару тәуекел бағасына әсер етпейді',
+    'Подходят несколько операций': 'Бірнеше операция сәйкес келеді', 'Введите номер целиком': 'Нөмірді толық жазыңыз',
+    'Такой операции в файле нет': 'Файлда мұндай операция жоқ', 'Проверьте номер': 'Нөмірді тексеріңіз',
+    'Что это даёт банку': 'Бұл банкке не береді',
+    'Минут на одну операцию': 'Бір операцияға неше минут', 'Минут на одно дело': 'Бір іске неше минут',
+    'Разбирать по одной операции': 'Операцияларды бір-бірлеп тексеру', 'Разбирать по делам': 'Істер бойынша тексеру',
+    'С такими числами выигрыша во времени нет': 'Мұндай сандармен уақыт үнемделмейді',
+    'Минуты это предположение, впишите свои': 'Минуттар болжам, өз сандарыңызды жазыңыз',
+    'Деньги посчитаны по этому файлу': 'Ақша осы файл бойынша есептелді',
+    'Что ещё можно вернуть': 'Тағы нені қайтаруға болады', 'Открыть возврат': 'Қайтаруды ашу',
+    'Программа не видит здесь схемы': 'Бағдарлама мұнда схема көрмейді',
+    'Возврат денег': 'Ақшаны қайтару', 'Человек пожаловался на перевод': 'Адам аударымға шағымданды',
+    'Видно, где его деньги сейчас, сколько ещё можно вернуть и кто ещё пострадал':
+      'Оның ақшасы қазір қайда, қаншасын қайтаруға болатыны және тағы кім зардап шеккені көрінеді',
+    'Возврат: где деньги пострадавшего': 'Қайтару: зардап шеккен адамның ақшасы қайда',
+    'Программа берёт первый перевод схемы и ведёт эти деньги по файлу до конца':
+      'Бағдарлама схеманың бірінші аударымын алып, осы ақшаны файлдың соңына дейін қадағалайды',
+    'Снятые наличными и потраченные в магазинах деньги она считает потерянными, остальные ещё можно найти на счетах':
+      'Қолма-қол алынған және дүкендерде жұмсалған ақшаны жоғалған деп санайды, қалғанын шоттардан әлі табуға болады',
+    'Остатков на счетах в файле нет, поэтому считаем двумя способами': 'Файлда шоттардың қалдығы жоқ, сондықтан екі тәсілмен есептейміз',
+    'Первый: сначала уходят деньги, которые пришли последними': 'Біріншісі: алдымен соңғы келген ақша кетеді',
+    'Второй: каждый перевод забирает поровну от всех денег на счёте': 'Екіншісі: әр аударым шоттағы барлық ақшадан бірдей үлес алады',
+    'Подвиньте ползунок: видно, сколько денег ещё на счетах, если банк узнал раньше или позже':
+      'Жүгірткіні жылжытыңыз: банк ертерек не кешірек білсе, шоттарда қанша ақша қалатыны көрінеді',
+
     // Меню и начальная страница
     Обзор: 'Шолу', Риски: 'Тәуекелдер', Граф: 'Граф', Справка: 'Анықтама', ИИ: 'ЖИ', Данные: 'Деректер',
     'Справка ИИ': 'ЖИ анықтамасы', 'Как считаем': 'Қалай есептейміз', 'Другой файл': 'Басқа файл',
@@ -8132,6 +8949,7 @@ if (globalThis.Trace?.started) return;
     'Оценка риска не доказывает вину': 'Тәуекел бағасы кінәні дәлелдемейді',
     'Решение принимает аналитик': 'Шешімді аналитик қабылдайды',
     Видео: 'Бейне', 'Документация в PDF': 'PDF құжаттама', 'Код на GitHub': 'GitHub-тағы код',
+    'План запуска в банке': 'Банкте іске қосу жоспары',
 
     // Обзор
     'Отчёт в PDF': 'PDF есеп', Операции: 'Операциялар', всего: 'барлығы', 'общая сумма': 'жалпы сома',
@@ -8409,7 +9227,15 @@ if (globalThis.Trace?.started) return;
     'Ссылка рядом с пунктом открывает нужное место': 'Тармақтың жанындағы сілтеме керекті жерді ашады',
     'Высокий риск даёт только найденная схема или крупный перевод незнакомцу':
       'Жоғары тәуекелді тек табылған схема немесе бейтанысқа ірі аударым береді',
-    'Если сдвинуть пороги': 'Шектерді жылжытсақ',
+    'Если сдвинуть пороги': 'Шектерді жылжытсақ', 'Если файл короткий': 'Файл қысқа болса',
+    'Файл за 1 день': '1 күндік файл', 'Файл за 3 дня': '3 күндік файл', 'Файл за неделю': 'Апталық файл', 'Файл за месяц': 'Айлық файл',
+    'Отметкам можно верить почти так же, но пропусков больше: сбор денег или круг тянутся несколько дней, и в коротком файле видна только их часть':
+      'Белгілерге дерлік бірдей сенуге болады, бірақ өткізіп алу көбірек: ақша жинау немесе айналым бірнеше күнге созылады, қысқа файлда оның бір бөлігі ғана көрінеді',
+    'В файле меньше недели': 'Файлда бір аптадан аз уақыт бар',
+    'Долгие схемы, например сбор денег, видно не целиком, и часть подозрительных переводов программа пропустит':
+      'Ұзақ схемалар, мысалы ақша жинау, толық көрінбейді, сондықтан бағдарлама күдікті аударымдардың бір бөлігін өткізіп алады',
+    'Если можно, загрузите файл хотя бы за неделю': 'Мүмкін болса, кемінде бір апталық файл жүктеңіз',
+    'Насколько это мешает': 'Бұл қаншалықты кедергі',
     'Мы по очереди сдвинули каждый из 214 порогов на 20% в обе стороны': '214 шектің әрқайсысын кезекпен екі жаққа 20%-ға жылжыттық',
     'Список из 102 операций демо-файла не изменился в 421 проверке из 428': 'Демо-файлдағы 102 операцияның тізімі 428 тексерудің 421-інде өзгерген жоқ',
     'Из остальных семи пять касаются дробления: оно зависит от круглых сумм, чуть ниже которых идут переводы':
@@ -8643,6 +9469,45 @@ if (globalThis.Trace?.started) return;
   };
 
   const patterns = [
+    // Что это даёт банку
+    ['# операц* собран* в # дел*', '{0} операция {1} іске жиналды'],
+    ['Аналитик сэкономит # ч на этом файле', 'Аналитик бұл файлда {0} сағат үнемдейді'],
+    ['Аналитик сэкономит # мин на этом файле', 'Аналитик бұл файлда {0} минут үнемдейді'],
+    ['Если банк узнаёт о переводе за час, а не через 3 часа, со счетов не успевают уйти # ₸', 'Банк аударымды 3 сағаттан кейін емес, бір сағатта білсе, {0} ₸ шоттардан кетіп үлгермейді'],
+    // Возврат
+    ['# человек*, возможно, потеряли # ₸', '{0} адам {1} ₸ жоғалтқан болуы мүмкін'],
+    ['К концу файла на счетах ещё # ₸', 'Файл соңында шоттарда әлі {0} ₸ бар'],
+    ['К концу файла на счетах ещё лежит # ₸', 'Файл соңында шоттарда әлі {0} ₸ жатыр'],
+    ['Если банк узнал за час, на счетах #% денег', 'Банк бір сағат ішінде білсе, ақшаның {0}%-ы шоттарда'],
+    ['Через 3 часа уже #%', '3 сағаттан кейін тек {0}%-ы қалады'],
+    ['Через 3 часа после перевода на счетах #% денег', 'Аударымнан 3 сағат өткенде ақшаның {0}%-ы шоттарда'],
+    ['Крупный перевод незнакомцу, # человек*', 'Бейтанысқа ірі аударым, {0} адам'],
+    ['{}, # человек*', '{0}, {1} адам'],
+    ['# человек* отправил* # ₸', '{0} адам {1} ₸ жіберді'],
+    ['Перевод на # ₸', '{0} ₸ аударым'],
+    ['Со счёта {} ушло # ₸', '{0} шотынан {1} ₸ кетті'],
+    ['ещё на счетах, это #% от # ₸', 'әлі шоттарда, бұл {1} ₸ сомасының {0}%-ы'],
+    ['# ₸ уже сняли наличными', '{0} ₸ қолма-қол алынып қойған'],
+    ['# ₸ уже потратили', '{0} ₸ жұмсалып қойған'],
+    ['Ещё {}, и # ₸ снимут наличными', 'Тағы {0} өтсе, {1} ₸ қолма-қол алынады'],
+    ['Ещё {}, и # ₸ потратят', 'Тағы {0} өтсе, {1} ₸ жұмсалады'],
+    ['Если предупредить людей сейчас, ещё # человек* не потеря* # ₸', 'Адамдарға қазір ескертсе, тағы {0} адам {1} ₸ жоғалтпайды'],
+    ['через {} # ₸ уйдут дальше', '{0} өткен соң {1} ₸ әрі қарай кетеді'],
+    ['через {} # ₸ снимут наличными', '{0} өткен соң {1} ₸ қолма-қол алынады'],
+    ['через {} # ₸ потратят', '{0} өткен соң {1} ₸ жұмсалады'],
+    ['через {} # ₸ вернутся отправителю', '{0} өткен соң {1} ₸ жіберушіге қайтады'],
+    ['{}, на счетах # ₸', '{0}, шоттарда {1} ₸'],
+    ['через # мин', '{0} минуттан кейін'],
+    ['Переводом {} эти деньги увели дальше', '{0} аударымымен бұл ақша әрі қарай кетіп қалған'],
+    ['Мы разрезали те же # учебн* месяц* на короткие файлы и проверили каждый отдельно', 'Сол {0} оқу айын қысқа файлдарға бөліп, әрқайсысын бөлек тексердік'],
+    ['через # ч', '{0} сағаттан кейін'],
+    ['через # дн.', '{0} күннен кейін'],
+    ['Ещё # счёт*', 'Тағы {0} шот'],
+    ['Остальные: #', 'Қалғандары: {0}'],
+    ['{}, {} и ещё # перевод*', '{0}, {1} және тағы {2} аударым'],
+    ['На # учебных месяцах программа нашла # из # переводов, где люди потеряли деньги', '{0} оқу айында бағдарлама адамдар ақша жоғалтқан {2} аударымның {1}-ін тапты'],
+    ['Лишних было #', 'Артық белгіленгені: {0}'],
+    ['Два способа назвали один и тот же главный счёт в # делах из #', 'Екі тәсіл {1} істің {0}-інде бір негізгі шотты атады'],
     ['операций: #', 'операция: {0}'],
     ['# перевод*', '{0} аударым'],
     // Схемы про обман владельца, транзит и пирамиду. Стоят первыми: их фразы длиннее похожих.
@@ -9231,7 +10096,7 @@ if (globalThis.Trace?.started) return;
 (function (Trace) {
   const { state, $, esc, download, nextSort, sheet, narrow, link } = Trace.ui;
   const { tables, overview, investigation } = Trace;
-  const VIEWS = ['overview', 'risks', 'graph', 'ai', 'data', 'method'];
+  const VIEWS = ['overview', 'risks', 'graph', 'refund', 'ai', 'data', 'method'];
   const { number } = Trace.helpers;
 
   // ---------- Файл ----------
@@ -9309,7 +10174,7 @@ if (globalThis.Trace?.started) return;
     state.marks = loadMarks();
     Trace.work.load(marksKey().replace('trace-marks', 'trace-work'));
     Trace.aiView.reset();
-    for (const id of ['data-search', 'risk-search', 'account-input', 'ai-search']) $(id).value = '';
+    for (const id of ['data-search', 'risk-search', 'account-input', 'ai-search', 'refund-input']) $(id).value = '';
     $('file-name').textContent = name;
     $('tabs').hidden = false;
     document.querySelector('[data-tab=ai]').hidden = !Trace.config.ai.server;
@@ -9368,17 +10233,29 @@ if (globalThis.Trace?.started) return;
     $('marked').hidden = !state.marks.size;
     $('marked').textContent = `Отмечено: ${number.format(state.marks.size)}`;
   }
-  function toggleMark(id) {
-    if (!state.marks.delete(id)) state.marks.add(id);
+  function saveMarks() {
     try {
       localStorage.setItem(marksKey(), JSON.stringify([...state.marks]));
     } catch {
       /* отметки останутся до закрытия страницы */
     }
     showMarks();
+  }
+  function toggleMark(id) {
+    if (!state.marks.delete(id)) state.marks.add(id);
+    saveMarks();
     Trace.motion.finish();
     if (state.view === 'risks') tables.renderRisks();
     else investigation.selectAccount(id);
+  }
+  // Все счета, где по расчёту лежат деньги пострадавших. Второе нажатие снимает отметки.
+  function markWhere() {
+    const ids = Trace.refundView.where(),
+      add = ids.some((id) => !state.marks.has(id));
+    for (const id of ids) add ? state.marks.add(id) : state.marks.delete(id);
+    saveMarks();
+    Trace.refundView.update();
+    document.querySelector('[data-action=mark-where]')?.focus();
   }
   function showMarked() {
     const own = [...state.marks];
@@ -9500,6 +10377,10 @@ if (globalThis.Trace?.started) return;
     if (view === 'graph') {
       openGraph(a, b, play === 'play');
       if (b) investigation.bringUp(changed);
+    }
+    if (view === 'refund') {
+      Trace.refundView.render(a);
+      if (a && !changed) Trace.refundView.bringUp();
     }
     if (view === 'ai') Trace.aiPage.render(a);
     if (view === 'data') {
@@ -9624,6 +10505,8 @@ if (globalThis.Trace?.started) return;
     'print-scheme': () => Trace.report.printScheme(state.caseId),
     'print-file': () => Trace.report.printFile(),
     mark: (b) => toggleMark(b.dataset.id),
+    'mark-where': markWhere,
+    'copy-letter': () => Trace.refundView.copy(),
     'ai-ask': (b) => Trace.aiView.ask(b.dataset.id),
     'ai-close': (b) => Trace.aiView.close(b.dataset.id)
   };
@@ -9680,6 +10563,11 @@ if (globalThis.Trace?.started) return;
     }
     if (button?.dataset.depth) {
       investigation.setDepth(Number(button.dataset.depth));
+      return;
+    }
+    const moment = event.target.closest('[data-moment]');
+    if (moment) {
+      Trace.refundView.pick(Number(moment.dataset.moment));
       return;
     }
     // Промах рядом с галочкой ставит отметку, а не открывает справку.
@@ -9740,6 +10628,8 @@ if (globalThis.Trace?.started) return;
     e.target.value = '';
     if (file) Trace.openAnswers(file);
   });
+  $('board-cards').addEventListener('input', (e) => e.target.dataset.effect && Trace.effectView.change(e.target));
+  $('board-cards').addEventListener('change', (e) => e.target.dataset.effect && Trace.effectView.settle(e.target));
   $('data-search').addEventListener('input', () => {
     Trace.motion.finish();
     state.dataPage = 0;
@@ -9759,6 +10649,16 @@ if (globalThis.Trace?.started) return;
     e.preventDefault();
     $('ai-list').querySelector('a')?.click();
   });
+  $('refund-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const typed = $('refund-input').value.trim(),
+      id = typed && Trace.refundView.find(typed);
+    if (!id) return;
+    if (narrow.matches) $('refund-input').blur();
+    go(link.refund(id));
+  });
+  $('refund-exact').addEventListener('change', (e) => Trace.refundView.pickTime(e.target.value));
+  $('refund-exact').addEventListener('blur', () => Trace.refundView.update());
   // Счёт из подсказки открывается сразу, без отдельной кнопки.
   $('account-input').addEventListener('input', (e) => {
     $('account-note').textContent = '';

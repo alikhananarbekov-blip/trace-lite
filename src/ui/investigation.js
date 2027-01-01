@@ -272,7 +272,10 @@
     setHeading(s.title, `${day(steps[0].time)}. ${s.summary}`);
     const now = Trace.pathEnd(state.result.transactions, s);
     $('money-now').hidden = !now;
-    $('money-now').innerHTML = now ? `<b>Конец пути.</b> ${esc(now.text)}` : '';
+    const paid = s.transactions.find((h) => Trace.refundView.has(h.tx.id));
+    $('money-now').innerHTML = now
+      ? `<b>Конец пути.</b> ${esc(now.text)}${paid ? ` <a href="${esc(link.refund(paid.tx.id))}">Что ещё можно вернуть</a>` : ''}`
+      : '';
     Trace.graphView.draw({
       nodes: Object.keys(positions).map(nodeOf),
       edges: Trace.graph.mergeEdges(steps),

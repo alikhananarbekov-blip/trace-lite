@@ -12,7 +12,14 @@ const rules = zero(),
   largest = zero(),
   net = zero(),
   crypto = zero(),
-  byScheme = {};
+  refund = { ...zero(), cases: 0, same: 0 },
+  // Схемы, где человек теряет деньги. Счета людей в учебных месяцах начинаются с буквы P.
+  LOSES = ['chain', 'scatter', 'collector', 'stranger', 'nightBurst'],
+  byScheme = {},
+  // Те же месяцы, разрезанные на короткие файлы: столько дней может быть в выгрузке.
+  DAY = 86400000,
+  MIN_ROWS = 10,
+  short = Object.fromEntries([1, 3, 7].map((days) => [days, { ...zero(), files: 0 }]));
 let operations = 0,
   netFoundMissed = 0; // пропустили правила, но заметила нейросеть
 
@@ -34,6 +41,15 @@ for (let month = 1; month <= MONTHS; month++) {
         .slice(0, limit)
         .map((t) => t.id)
     );
+  for (const days of Object.keys(short)) {
+    const parts = Map.groupBy(data, (t) => Math.floor(t.time / (days * DAY)));
+    for (const part of parts.values()) {
+      if (part.length < MIN_ROWS) continue;
+      short[days].files++;
+      for (const t of Trace.analyze(part.map((x) => ({ ...x }))).transactions)
+        count(short[days], t.level === 'high', t.scheme !== null);
+    }
+  }
   const picked = top('unusual'),
     // Простой способ без программы: проверить столько же самых крупных переводов.
     big = top('amount');
@@ -51,6 +67,13 @@ for (let month = 1; month <= MONTHS; month++) {
       else if (t.level === 'medium') s.medium++;
     }
   }
+  // Возврат: верно ли названы пострадавшие и сходятся ли два способа считать, где деньги.
+  const cases = Trace.refund.all(result),
+    named = new Set(cases.flatMap((c) => c.paid.map((t) => t.id)));
+  for (const t of result.transactions)
+    count(refund, named.has(t.id), LOSES.includes(t.scheme) && t.from.startsWith('P'));
+  refund.cases += cases.length;
+  refund.same += cases.filter((c) => Trace.refund.agrees(result, c)).length;
   // Крипто-модуль: сколько спрятанных связей счёта с кошельком нашлось.
   const { transfers, truth } = makeCrypto(result, month),
     { links } = Trace.crypto.findLinks(result.transactions, transfers);
@@ -74,6 +97,8 @@ const report = {
   largest: summary(largest),
   net: { ...summary(net), foundMissed: netFoundMissed },
   crypto: summary(crypto),
+  refund: summary(refund),
+  short: Object.fromEntries(Object.entries(short).map(([days, v]) => [days, summary(v)])),
   schemes: Object.fromEntries(
     Object.entries(byScheme).map(([k, v]) => [k, { ...v, recall: percent(v.found, v.total) }])
   )

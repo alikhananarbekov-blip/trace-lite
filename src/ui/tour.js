@@ -1,4 +1,4 @@
-// Короткий показ: шесть остановок по открытому файлу, от находки до решения человека. Ничего в файле не меняет.
+// Короткий показ: семь остановок по открытому файлу, от находки до возврата денег и решения человека. Ничего в файле не меняет.
 (function (Trace) {
   const { state, $, link, bySize, narrow } = Trace.ui;
   const { number, plural } = Trace.helpers;
@@ -32,7 +32,8 @@
       text: 'Точность проверена на данных с известными ответами. Здесь же показано, что она пропускает и что отмечает зря.'
     };
     if (!scheme) return [found, honest];
-    const page = link.scheme(scheme.id),
+    const paid = scheme.transactions.find((h) => Trace.refundView.has(h.tx.id)),
+      page = link.scheme(scheme.id),
       top = scheme.transactions.map((h) => state.transactions.get(h.tx.id)).sort((a, b) => b.score - a.score)[0];
     return [
       found,
@@ -48,6 +49,16 @@
         title: 'Куда ушли деньги',
         text: 'Счета стоят по ходу денег, стрелка это перевод. Под графом каждый шаг: когда, сколько и кому.'
       },
+      ...(paid
+        ? [
+            {
+              hash: link.refund(paid.tx.id),
+              spot: '#refund-main .box',
+              title: 'Что ещё можно вернуть',
+              text: 'Подвиньте ползунок: видно, сколько денег ещё на счетах, если банк узнал раньше или позже.'
+            }
+          ]
+        : []),
       {
         hash: page,
         spot: '#what-if',

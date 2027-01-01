@@ -38,6 +38,41 @@
     "missed": 129,
     "falseAlarm": 22
   },
+  "refund": {
+    "precision": 96.5,
+    "recall": 97.6,
+    "found": 2022,
+    "missed": 49,
+    "falseAlarm": 73,
+    "cases": 551,
+    "same": 536
+  },
+  "short": {
+    "1": {
+      "precision": 98.5,
+      "recall": 64.6,
+      "found": 2726,
+      "missed": 1494,
+      "falseAlarm": 41,
+      "files": 1200
+    },
+    "3": {
+      "precision": 97.2,
+      "recall": 82.3,
+      "found": 3471,
+      "missed": 749,
+      "falseAlarm": 99,
+      "files": 400
+    },
+    "7": {
+      "precision": 96.4,
+      "recall": 91.2,
+      "found": 3848,
+      "missed": 373,
+      "falseAlarm": 142,
+      "files": 200
+    }
+  },
   "schemes": {
     "nightBurst": {
       "total": 605,

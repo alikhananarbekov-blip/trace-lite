@@ -2,7 +2,7 @@
 (function (Trace) {
   const { state, $, esc, download, nextSort, sheet, narrow, link } = Trace.ui;
   const { tables, overview, investigation } = Trace;
-  const VIEWS = ['overview', 'risks', 'graph', 'ai', 'data', 'method'];
+  const VIEWS = ['overview', 'risks', 'graph', 'refund', 'ai', 'data', 'method'];
   const { number } = Trace.helpers;
 
   // ---------- Файл ----------
@@ -80,7 +80,7 @@
     state.marks = loadMarks();
     Trace.work.load(marksKey().replace('trace-marks', 'trace-work'));
     Trace.aiView.reset();
-    for (const id of ['data-search', 'risk-search', 'account-input', 'ai-search']) $(id).value = '';
+    for (const id of ['data-search', 'risk-search', 'account-input', 'ai-search', 'refund-input']) $(id).value = '';
     $('file-name').textContent = name;
     $('tabs').hidden = false;
     document.querySelector('[data-tab=ai]').hidden = !Trace.config.ai.server;
@@ -139,17 +139,29 @@
     $('marked').hidden = !state.marks.size;
     $('marked').textContent = `Отмечено: ${number.format(state.marks.size)}`;
   }
-  function toggleMark(id) {
-    if (!state.marks.delete(id)) state.marks.add(id);
+  function saveMarks() {
     try {
       localStorage.setItem(marksKey(), JSON.stringify([...state.marks]));
     } catch {
       /* отметки останутся до закрытия страницы */
     }
     showMarks();
+  }
+  function toggleMark(id) {
+    if (!state.marks.delete(id)) state.marks.add(id);
+    saveMarks();
     Trace.motion.finish();
     if (state.view === 'risks') tables.renderRisks();
     else investigation.selectAccount(id);
+  }
+  // Все счета, где по расчёту лежат деньги пострадавших. Второе нажатие снимает отметки.
+  function markWhere() {
+    const ids = Trace.refundView.where(),
+      add = ids.some((id) => !state.marks.has(id));
+    for (const id of ids) add ? state.marks.add(id) : state.marks.delete(id);
+    saveMarks();
+    Trace.refundView.update();
+    document.querySelector('[data-action=mark-where]')?.focus();
   }
   function showMarked() {
     const own = [...state.marks];
@@ -271,6 +283,10 @@
     if (view === 'graph') {
       openGraph(a, b, play === 'play');
       if (b) investigation.bringUp(changed);
+    }
+    if (view === 'refund') {
+      Trace.refundView.render(a);
+      if (a && !changed) Trace.refundView.bringUp();
     }
     if (view === 'ai') Trace.aiPage.render(a);
     if (view === 'data') {
@@ -395,6 +411,8 @@
     'print-scheme': () => Trace.report.printScheme(state.caseId),
     'print-file': () => Trace.report.printFile(),
     mark: (b) => toggleMark(b.dataset.id),
+    'mark-where': markWhere,
+    'copy-letter': () => Trace.refundView.copy(),
     'ai-ask': (b) => Trace.aiView.ask(b.dataset.id),
     'ai-close': (b) => Trace.aiView.close(b.dataset.id)
   };
@@ -451,6 +469,11 @@
     }
     if (button?.dataset.depth) {
       investigation.setDepth(Number(button.dataset.depth));
+      return;
+    }
+    const moment = event.target.closest('[data-moment]');
+    if (moment) {
+      Trace.refundView.pick(Number(moment.dataset.moment));
       return;
     }
     // Промах рядом с галочкой ставит отметку, а не открывает справку.
@@ -511,6 +534,8 @@
     e.target.value = '';
     if (file) Trace.openAnswers(file);
   });
+  $('board-cards').addEventListener('input', (e) => e.target.dataset.effect && Trace.effectView.change(e.target));
+  $('board-cards').addEventListener('change', (e) => e.target.dataset.effect && Trace.effectView.settle(e.target));
   $('data-search').addEventListener('input', () => {
     Trace.motion.finish();
     state.dataPage = 0;
@@ -530,6 +555,16 @@
     e.preventDefault();
     $('ai-list').querySelector('a')?.click();
   });
+  $('refund-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const typed = $('refund-input').value.trim(),
+      id = typed && Trace.refundView.find(typed);
+    if (!id) return;
+    if (narrow.matches) $('refund-input').blur();
+    go(link.refund(id));
+  });
+  $('refund-exact').addEventListener('change', (e) => Trace.refundView.pickTime(e.target.value));
+  $('refund-exact').addEventListener('blur', () => Trace.refundView.update());
   // Счёт из подсказки открывается сразу, без отдельной кнопки.
   $('account-input').addEventListener('input', (e) => {
     $('account-note').textContent = '';

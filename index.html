@@ -8,8 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="src/ui/icon.svg">
   <link rel="apple-touch-icon" href="src/ui/icon.png">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('trace-theme') ?? 'light'; } catch { /* останется светлая тема */ }</script>
-  <link rel="stylesheet" href="dist/styles.css?v=c1497466">
-  <script id="program" src="dist/app.js?v=8e33be8d" defer></script>
+  <link rel="stylesheet" href="dist/styles.css?v=ec7e8b4d">
+  <script id="program" src="dist/app.js?v=6267d5fa" defer></script>
   <script>
     // Скрипт завис по дороге: запрашиваем его ещё раз, а потом честно говорим об этом. Ранний клик по демо не теряется.
     addEventListener('click', (e) => { if (!window.Trace?.started) window.earlyDemo = e.target.closest?.('[data-action=demo], [data-action=tour]')?.dataset.action ?? window.earlyDemo; });
@@ -30,6 +30,7 @@
       <a href="#overview" data-tab="overview"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6" height="8" rx="1.5"/><rect x="11" y="3" width="6" height="4" rx="1.5"/><rect x="3" y="13" width="6" height="4" rx="1.5"/><rect x="11" y="9" width="6" height="8" rx="1.5"/></svg>Обзор</a>
       <a href="#risks" data-tab="risks"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 2.8 16h14.4zM10 8.5v3.5M10 14.2v.1"/></svg>Риски</a>
       <a href="#graph" data-tab="graph"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="2"/><circle cx="15" cy="4.5" r="2"/><circle cx="15" cy="15.5" r="2"/><path d="m6.3 9 6.9-3.6M6.3 11l6.9 3.6"/></svg>Граф</a>
+      <a href="#refund" data-tab="refund"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4 3.5 8l4 4M4 8h8.5a4 4 0 0 1 0 8H8"/></svg>Возврат</a>
       <a href="#ai" data-tab="ai"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 14h-5l-3.5 3v-3H4a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 4 4zM6.5 7.5h7M6.5 10.5h4"/></svg><span><span class="long">Справка </span>ИИ</span></a>
       <a href="#data" data-tab="data"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M3 8h14M3 12h14M8.5 8v8.5"/></svg>Данные</a>
       <a href="#method" data-tab="method"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 1 1 2.8 1.9c-.5.2-.8.6-.8 1.1v.5M10 14v.1"/></svg>Как считаем</a>
@@ -71,6 +72,7 @@
       <section class="box own">
         <h2>Что придумали мы</h2>
         <ul>
+          <li><h3>Возврат денег</h3><p>Человек пожаловался на перевод. Видно, где его деньги сейчас, сколько ещё можно вернуть и кто ещё пострадал.</p></li>
           <li><h3>Пять своих признаков</h3><p>Деньги по кругу, карта в двух городах и ещё три. Их нет среди примеров кейса.</p></li>
           <li><h3>Своя нейросеть</h3><p>Обучили сами. Работает в браузере без интернета и даёт второе мнение об операции.</p></li>
           <li><h3>Можно ли обмануть программу</h3><p>Подвиньте два ползунка и посмотрите, какой риск получит осторожный мошенник.</p></li>
@@ -99,6 +101,7 @@
       <section class="box own">
         <h2>Что придумали мы</h2>
         <ul>
+          <li><h3>Возврат денег</h3><p>Человек пожаловался на перевод. Видно, где его деньги сейчас, сколько ещё можно вернуть и кто ещё пострадал.</p><a href="#refund">Открыть возврат</a></li>
           <li><h3>Пять своих признаков</h3><p>Деньги по кругу, карта в двух городах и ещё три. Их нет среди примеров кейса.</p><a href="#method">Все признаки</a></li>
           <li><h3>Своя нейросеть</h3><p>Обучили сами. Работает в браузере без интернета и даёт второе мнение об операции.</p><a href="#risks">Открыть риски</a></li>
           <li><h3>Можно ли обмануть программу</h3><p>Подвиньте два ползунка и посмотрите, какой риск получит осторожный мошенник.</p><a href="#method/careful">Попробовать самим</a></li>
@@ -180,6 +183,41 @@
       </div>
     </section>
 
+    <section id="panel-refund" hidden>
+      <h1 class="hidden">Возврат</h1>
+      <div class="refund-layout">
+        <aside class="cases">
+          <form id="refund-form">
+            <label for="refund-input">На какой перевод жалуются?</label>
+            <input type="search" id="refund-input" placeholder="Операция или счёт" autocomplete="off">
+            <p id="refund-note" role="status"></p>
+          </form>
+          <div id="refund-list"></div>
+        </aside>
+        <div id="refund-main">
+          <section class="box">
+            <h2 id="refund-title"></h2>
+            <p id="refund-about"></p>
+            <div class="refund-ask"><p>Банк узнал о переводе <b id="refund-when"></b></p><label>Точное время <input type="datetime-local" id="refund-exact"></label></div>
+            <div id="refund-chart"></div>
+            <div class="legend"><span class="bar here">ещё на счетах</span><span class="bar gone">уже не догнать</span><span class="bar wait">ещё не отправили</span></div>
+            <div id="refund-verdict" aria-live="polite"></div>
+          </section>
+          <div class="refund-pair">
+            <section class="box" id="refund-where"></section>
+            <section class="box" id="refund-people"></section>
+          </div>
+          <details class="box" id="refund-letter">
+            <summary>Черновик запроса в банк получателя</summary>
+            <p class="muted">Программа ничего не отправляет. Прочитайте текст и исправьте, если нужно.</p>
+            <pre id="letter-ru" lang="ru"></pre><pre id="letter-kk" lang="kk"></pre>
+            <button type="button" class="button" id="letter-copy" data-action="copy-letter">Скопировать</button>
+          </details>
+          <p class="muted">Остатков на счетах в файле нет, поэтому это предположение: первыми считаем потраченными деньги, которые пришли последними. На оценку риска возврат не влияет.</p>
+        </div>
+      </div>
+    </section>
+
     <section id="panel-ai" hidden>
       <h1 class="hidden">Справка ИИ</h1>
       <div class="ai-page">
@@ -207,6 +245,7 @@
         <input type="search" id="data-search" placeholder="Номер, город или сумма" aria-label="Поиск по операциям">
       </div>
       <div id="problems"></div>
+      <p id="short-file" class="muted"></p>
       <div class="table-wrap"><table id="data-table"></table></div>
       <div class="pager" id="data-pager"></div>
     </section>
@@ -245,6 +284,12 @@
           <div id="method-case"></div>
         </details>
         <div id="method-more"></div>
+        <details id="method/refund">
+          <summary>Возврат: где деньги пострадавшего</summary>
+          <p>Программа берёт первый перевод схемы и ведёт эти деньги по файлу до конца. Снятые наличными и потраченные в магазинах деньги она считает потерянными, остальные ещё можно найти на счетах.</p>
+          <p>Остатков на счетах в файле нет, поэтому считаем двумя способами. Первый: сначала уходят деньги, которые пришли последними. Второй: каждый перевод забирает поровну от всех денег на счёте.</p>
+          <div id="method-refund"></div>
+        </details>
         <details>
           <summary>Путь любого перевода</summary>
           <p>У каждой операции есть кнопка пути: откуда пришли деньги и куда ушли потом. На счёте деньги смешиваются, поэтому программа считает, что первыми уходят те, что пришли последними, не раньше чем за три дня. Это предположение, на оценку оно не влияет.</p>
@@ -272,6 +317,7 @@
     <nav aria-label="О проекте">
       <a href="https://youtu.be/4c2rOZPiAKo" target="_blank" rel="noopener">Видео</a>
       <a href="docs/TRACE-Lite.pdf" target="_blank">Документация в PDF</a>
+      <a href="docs/TRACE-Lite-pilot.pdf" target="_blank">План запуска в банке</a>
       <a href="https://github.com/alikhananarbekov-blip/trace-lite" target="_blank" rel="noopener">Код на GitHub</a>
     </nav>
   </footer>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>TRACE Lite. План пробного запуска</title>
+<link rel="stylesheet" href="../../vendor/fonts/fonts.css">
+<style>
+/* Источник docs/TRACE-Lite-pilot.pdf: откройте в Chrome и напечатайте в PDF (A4, без полей, с фоном). */
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #18191c; font: 400 9.3pt/13pt "Golos Text Variable", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { position: relative; width: 210mm; height: 297mm; padding: 16mm 18mm 15mm; overflow: hidden; break-after: page; }
+.page:last-child { break-after: auto; }
+.head, .foot { position: absolute; left: 18mm; right: 18mm; display: flex; justify-content: space-between; color: #5f646b; font-size: 8pt; line-height: 11pt; }
+.head { top: 7mm; padding-bottom: 1.5mm; border-bottom: .25mm solid #c6cace; } .foot { bottom: 7mm; }
+h1 { margin: 0; font-size: 20pt; line-height: 25pt; font-weight: 600; }
+h2 { margin: 4.4mm 0 1.4mm; font-size: 13pt; line-height: 17pt; font-weight: 600; }
+h3 { margin: 2.6mm 0 .8mm; font-size: 10pt; line-height: 13.5pt; font-weight: 600; }
+.head + h2 { margin-top: 0; }
+p { margin: 0 0 1.8mm; } a { color: inherit; } b { font-weight: 600; }
+.sub { margin: .5mm 0 3mm; color: #5f646b; font-size: 11pt; line-height: 15pt; }
+ul, ol { margin: 0 0 1.8mm; padding-left: 5mm; } li { margin-bottom: .7mm; }
+table { width: 100%; margin: 0 0 2.5mm; border-collapse: collapse; font-size: 8.5pt; line-height: 11.5pt; }
+th, td { padding: .7mm 2mm; border: .25mm solid #c6cace; text-align: left; vertical-align: top; }
+th { background: #eff0f2; font-weight: 600; }
+.num { text-align: right; white-space: nowrap; }
+.name { margin: 2mm 0 1mm; color: #5f646b; font-size: 8.5pt; line-height: 11.5pt; }
+figure { margin: 2mm 0 2.5mm; } figure img { display: block; margin: 0 auto; border: .25mm solid #c6cace; } figcaption { margin-top: 1mm; text-align: center; color: #5f646b; font-size: 8.5pt; line-height: 11.5pt; }
+.toc { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 10mm; } .toc a { display: flex; justify-content: space-between; text-decoration: none; }
+code { font: 500 8.5pt/11pt Consolas, monospace; }
+</style>
+</head><body>
+<div class="page" lang="ru">
+  <div class="head"><span>TRACE Lite. План пробного запуска</span><span>QUATATHON 2027, Lepestok team</span></div>
+  <h1 style="margin-top:2mm">Пробный запуск в банке: план на 4 недели</h1>
+  <p class="sub">Проверяем программу на прошлых операциях. Клиентов и работу банка это не затрагивает.</p>
+  <h2>Зачем</h2><p>До сих пор мы проверяли программу только на вымышленных данных. Пробный запуск покажет, помогает ли она аналитику на настоящих операциях и сколько денег пострадавших ещё можно было найти на счетах.</p>
+  <h2>Четыре недели</h2><table><colgroup><col style="width:30mm"><col style="width:92mm"><col style="width:52mm"></colgroup><thead><tr><th>Неделя</th><th>Что делаем</th><th>Что получаем</th></tr></thead><tbody><tr><td><b>1. Данные</b></td><td>Банк берёт один прошлый месяц, заменяет номера счетов кодами, убирает имена и телефоны. Нужны восемь колонок CSV. Ответы, где был обман, хранит отдельно.</td><td>Файл открывается без ошибок</td></tr>
+<tr><td><b>2. Настройка</b></td><td>На первой половине месяца подбираем пороги под суммы банка и разбираем ложные тревоги.</td><td>Записанные пороги. Дальше их не меняем</td></tr>
+<tr><td><b>3. Проверка вслепую</b></td><td>Вторую половину разбирают два аналитика: один с программой, другой как обычно. Ответов они не видят.</td><td>Находки и время на каждое дело</td></tr>
+<tr><td><b>4. Итог</b></td><td>Открываем ответы, сравниваем и решаем, продолжать ли.</td><td>Отчёт на одну страницу</td></tr></tbody></table>
+  <h2>Что измеряем</h2><table><colgroup><col style="width:46mm"><col style="width:70mm"><col style="width:58mm"></colgroup><thead><tr><th>Показатель</th><th>Сейчас, на вымышленных данных</th><th>Успех, наше предложение</th></tr></thead><tbody><tr><td>Верных среди отмеченных</td><td>98,8% на своих месяцах, 61,2% на чужом наборе</td><td>верна хотя бы половина отметок</td></tr>
+<tr><td>Найдено подозрительных</td><td>97,7% на своих, 55,8% на чужом наборе</td><td>больше, чем нашёл аналитик без программы</td></tr>
+<tr><td>Время на одно дело</td><td>ещё не измеряли</td><td>меньше хотя бы на треть</td></tr>
+<tr><td>Деньги ещё на счетах</td><td>в демо-файле 100% через час, 64% через 3 часа</td><td>известно, сколько банк успел бы найти</td></tr></tbody></table><p>Банк может поставить другие цели, но до начала проверки, а не после.</p>
+  <h2>Кто нужен</h2><ul><li><b>От банка:</b> два аналитика, сотрудник, который выгрузит данные, и специалист по безопасности.</li><li><b>От нас:</b> Алдияр настраивает правила, Айбол проверяет пути денег, Алихан показывает аналитикам сайт, Али ведёт записи и пишет отчёт.</li></ul>
+  <h2>Безопасность</h2><ul><li>Программа работает на компьютере банка без интернета. Справку от ИИ на время пилота не включаем.</li><li>Оценка только подсказывает. Решает аналитик, счета программа не блокирует.</li><li>Владельцам счетов о проверке не сообщаем: это запрещает закон РК № 191-IV, статья 11, пункт 5.</li><li>В конце банк удаляет файл и отметки из браузера.</li></ul>
+  <h2>Когда остановиться</h2><p>Если верна меньше чем каждая третья отметка или с программой разбор идёт дольше, чем без неё, пилот заканчиваем и честно пишем, что не сработало.</p>
+  <div class="foot"><span>alikhananarbekov-blip.github.io/trace-lite</span><span>1</span></div>
+</div>
+<div class="page" lang="kk">
+  <div class="head"><span>TRACE Lite. Сынақ іске қосу жоспары</span><span>QUATATHON 2027, Lepestok team</span></div>
+  <h1 style="margin-top:2mm">Банктегі сынақ іске қосу: 4 апталық жоспар</h1>
+  <p class="sub">Бағдарламаны өткен операцияларда тексереміз. Бұл клиенттерге де, банк жұмысына да әсер етпейді.</p>
+  <h2>Не үшін керек</h2><p>Осы уақытқа дейін бағдарламаны тек ойдан шығарылған деректерде тексердік. Сынақ оның нақты операцияларда аналитикке көмектесетінін және зардап шеккендердің қанша ақшасын шоттардан әлі табуға болғанын көрсетеді.</p>
+  <h2>Төрт апта</h2><table><colgroup><col style="width:30mm"><col style="width:92mm"><col style="width:52mm"></colgroup><thead><tr><th>Апта</th><th>Не істейміз</th><th>Не аламыз</th></tr></thead><tbody><tr><td><b>1. Деректер</b></td><td>Банк өткен бір айды алып, шот нөмірлерін кодтармен ауыстырады, аты-жөні мен телефондарды алып тастайды. CSV-де сегіз баған керек. Қай жерде алдау болғаны туралы жауаптарды бөлек сақтайды.</td><td>Файл қатесіз ашылады</td></tr>
+<tr><td><b>2. Баптау</b></td><td>Айдың бірінші жартысында шектерді банктегі сомаларға сай таңдап, жалған дабылдарды талдаймыз.</td><td>Жазылған шектер. Кейін оларды өзгертпейміз</td></tr>
+<tr><td><b>3. Жауапсыз тексеру</b></td><td>Екінші жартысын екі аналитик тексереді: бірі бағдарламамен, екіншісі әдеттегідей. Жауаптарды олар көрмейді.</td><td>Табылған операциялар және әр іске кеткен уақыт</td></tr>
+<tr><td><b>4. Қорытынды</b></td><td>Жауаптарды ашып, салыстырамыз және жалғастыру-жалғастырмауды шешеміз.</td><td>Бір беттік есеп</td></tr></tbody></table>
+  <h2>Нені өлшейміз</h2><table><colgroup><col style="width:46mm"><col style="width:70mm"><col style="width:58mm"></colgroup><thead><tr><th>Көрсеткіш</th><th>Қазір, ойдан шығарылған деректерде</th><th>Табыс, біздің ұсыныс</th></tr></thead><tbody><tr><td>Белгіленгендердің дұрысы</td><td>өз айларымызда 98,8%, бөтен жинақта 61,2%</td><td>белгілердің кемінде жартысы дұрыс</td></tr>
+<tr><td>Табылған күдікті операциялар</td><td>өз айларымызда 97,7%, бөтен жинақта 55,8%</td><td>бағдарламасыз аналитик тапқаннан көп</td></tr>
+<tr><td>Бір іске кететін уақыт</td><td>әлі өлшенген жоқ</td><td>кемінде үштен бірге аз</td></tr>
+<tr><td>Шоттарда қалған ақша</td><td>демо файлда бір сағаттан кейін 100%, 3 сағаттан кейін 64%</td><td>банк қанша ақша тауып үлгеретіні белгілі</td></tr></tbody></table><p>Банк басқа мақсат қоя алады, бірақ тексеру басталғанға дейін, кейін емес.</p>
+  <h2>Кім керек</h2><ul><li><b>Банктен:</b> екі аналитик, деректерді шығаратын қызметкер және қауіпсіздік маманы.</li><li><b>Бізден:</b> Алдияр ережелерді баптайды, Айбол ақша жолдарын тексереді, Алихан аналитиктерге сайтты көрсетеді, Али жазба жүргізіп, есеп жазады.</li></ul>
+  <h2>Қауіпсіздік</h2><ul><li>Бағдарлама банктің компьютерінде интернетсіз жұмыс істейді. Сынақ кезінде ЖИ анықтамасын қоспаймыз.</li><li>Баға тек көмектеседі. Аналитик шешеді, бағдарлама шоттарды бұғаттамайды.</li><li>Шот иелеріне тексеру туралы айтпаймыз: бұған ҚР № 191-IV заңының 11-бабы 5-тармағы тыйым салады.</li><li>Соңында банк файлды және браузердегі белгілерді өшіреді.</li></ul>
+  <h2>Қашан тоқтаймыз</h2><p>Егер әр үшінші белгінің бірінен азы дұрыс болса немесе бағдарламамен тексеру онсыз тексеруден ұзақ болса, сынақты аяқтап, ненің жұмыс істемегенін ашық жазамыз.</p>
+  <div class="foot"><span>alikhananarbekov-blip.github.io/trace-lite</span><span>2</span></div>
+</div>
+</body></html>

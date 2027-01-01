@@ -78,6 +78,7 @@
     group: (id) => `#graph/group/${id}`,
     wallet: (id) => `#graph/crypto/${encodeURIComponent(id)}`,
     path: (id) => `#graph/path/${encodeURIComponent(id)}`,
+    refund: (id) => `#refund/${encodeURIComponent(id)}`,
     risk: (id) => `#risks/${encodeURIComponent(id)}`,
     ai: (id) => `#ai/${encodeURIComponent(id)}`
   };

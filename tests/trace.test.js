@@ -1579,7 +1579,141 @@ test('простой способ: правила находят больше, �
   assert.match(file('README.md'), /Столько же самых крупных переводов \| 60,7% \| 60% \| 1688 \| 1641/);
 });
 
+const demoResult = () => Trace.analyze(Trace.parseCsv(file('data/transactions.csv')).transactions);
+const HOUR = 3600000;
+
+test('возврат: деньги не теряются и не двоятся ни в один момент', () => {
+  for (const r of [demoResult(), ...[3, 17, 29].map((m) => Trace.analyze(Trace.makeMonth(m)))]) {
+    const cases = Trace.refund.all(r);
+    assert.ok(cases.length > 5);
+    for (const c of cases)
+      for (const m of Trace.refund.moments(r, c)) {
+        const s = Trace.refund.at(c, m.time),
+          name = `${c.id} ${m.minutes}`;
+        assert.ok(Math.abs(s.sent - s.reach - s.cash - s.spent) <= c.flow.length + 2, name);
+        assert.equal(s.sent + s.later.amount, c.total, name);
+        const shares = Trace.refund.split(c.people, s.reach);
+        assert.equal(shares.reduce((a, p) => a + p.back, 0), s.reach, name);
+      }
+    const ids = cases.flatMap((c) => c.paid.map((t) => t.id));
+    assert.equal(new Set(ids).size, ids.length); // перевод только в одном деле
+    const all = Trace.refund.overall(r);
+    assert.ok(all.reach <= all.total && all.total <= cases.reduce((a, c) => a + c.total, 0));
+  }
+});
+
+test('возврат: демо-файл, числа на сайте и в README', () => {
+  const r = demoResult(),
+    all = Trace.refund.overall(r),
+    cases = Trace.refund.all(r);
+  assert.deepEqual([all.cases, all.people, all.total, all.reach], [16, 36, 7456600, 4821010]);
+  const chain = cases.find((c) => c.id === 'T000921'),
+    at = (h) => Trace.refund.at(chain, chain.start + h * HOUR);
+  assert.deepEqual([at(1).reach, at(1).cash], [763000, 0]);
+  assert.deepEqual([at(1.5).reach, at(1.5).cash], [89900, 673100]);
+  assert.equal(at(1).loss.kind, 'cash');
+  // Сборщик: через полчаса заплатил один человек, остальных ещё можно предупредить.
+  const collector = cases.find((c) => c.people.length === 11),
+    early = Trace.refund.at(collector, collector.start + HOUR / 2);
+  assert.equal(early.later.people, 10);
+  const curve = Trace.refund.curve(cases, [60, 180]).map((x) => Math.round(x.share * 100));
+  assert.deepEqual(curve, [100, 64]);
+  const { refund } = require('../data/evaluation.js') && Trace.evaluation;
+  const readme = file('README.md').replace(/\u00a0/g, ' ');
+  for (const text of ['36 человек', '7 456 600 ₸', '4 821 010 ₸', `${refund.recall}%`.replace('.', ','), `${refund.precision}%`.replace('.', ',')])
+    assert.ok(readme.includes(text), text);
+});
+
+test('возврат: кто передал чужие деньги, тот не пострадавший, а сбор на подарок не обман', () => {
+  // Ж отправил крупную сумму посреднику, тот через два дня отдал её дальше: пострадал только Ж.
+  const list = [
+    ...past('Ж'),
+    ...past('П'),
+    op(8, 12, 0, 'Ж', 'П', 400000),
+    op(10, 12, 0, 'П', 'К', 395000)
+  ];
+  const r = Trace.analyze(list),
+    people = Trace.refund.all(r).flatMap((c) => c.people.map((p) => p.id));
+  assert.ok(people.includes('Ж'));
+  assert.ok(!people.includes('П'));
+  const gift = Trace.analyze(many(8, (i) => op(3, 10 + i, 0, `G${i}`, 'D', 5000)));
+  assert.deepEqual(Trace.refund.all(gift), []);
+  assert.deepEqual(Trace.refund.overall(gift), { cases: 0, people: 0, total: 0, reach: 0, accounts: 0 });
+});
+
+test('возврат: жалоба на перевод из середины схемы открывает дело, с которого начались деньги', () => {
+  const r = demoResult(),
+    paid = new Set(Trace.refund.all(r).flatMap((c) => c.paid.map((t) => t.id)));
+  // Посредник отдал дальше чужие деньги, последний перевод снял их в банкомате: дело то же.
+  for (const id of ['T000922', 'T000923', 'T000924']) assert.equal(Trace.refund.forTransfer(r, id).id, 'T000921');
+  // Операция из схемы никогда не остаётся без схемы.
+  for (const t of r.transactions.filter((x) => x.schemes.length && !paid.has(x.id)))
+    assert.ok(Trace.refund.forTransfer(r, t.id).schemes.length, t.id);
+  // В круге деньги возвращаются тому, кто их отправил.
+  const loop = Trace.refund.forTransfer(r, 'T000367');
+  assert.equal(loop.schemes[0].type, 'loop');
+  const end = Trace.refund.moments(r, loop).at(-1);
+  assert.equal(Trace.refund.at(loop, end.time).where[0].id, loop.people[0].id);
+});
+
+test('короткий файл: отметкам верить можно, пропусков больше, числа в README те же', () => {
+  const { short, rules } = require('../data/evaluation.js') && Trace.evaluation,
+    readme = file('README.md');
+  assert.ok(short[1].recall < short[3].recall && short[3].recall < short[7].recall && short[7].recall < rules.recall);
+  for (const s of Object.values(short)) {
+    assert.ok(s.precision > 95);
+    assert.ok(readme.includes(`${s.precision}% | ${s.recall}%`.replaceAll('.', ',')), `${s.precision}`);
+  }
+});
+
+test('возврат: деньги, которые прошли круг и вернулись отправителю, не считаются потраченными', () => {
+  const r = Trace.analyze(Trace.parseCsv(file('data/transactions.csv')).transactions),
+    one = Trace.refund.forTransfer(r, 'T000367'),
+    end = Trace.refund.at(one, Trace.refund.moments(r, one).at(-1).time),
+    home = end.where.find((w) => w.id === one.people[0].id);
+  assert.equal(one.people[0].id, 'ACC0071');
+  assert.ok(home.amount >= one.total * 0.9, 'почти вся сумма вернулась отправителю');
+  assert.ok(Math.abs(end.reach + end.cash + end.spent - one.total) <= 2, 'деньги не потерялись');
+  for (const m of Trace.refund.moments(r, one)) {
+    const seen = Trace.refund.at(one, m.time);
+    assert.ok(!seen.loss || seen.loss.tx.from !== 'ACC0071', 'траты самого отправителя не потеря');
+    for (const lang of ['ru', 'kk'])
+      assert.ok(!Trace.refundLetter(one, seen, lang).includes('. ACC0071:'), 'счёт пострадавшего банк не проверяет');
+  }
+});
+
+test('возврат: жалоба на любой перевод и черновик запроса без обвинений', () => {
+  const r = demoResult(),
+    usual = r.transactions.find((t) => t.level === 'low' && t.channel === 'mobile');
+  const one = Trace.refund.forTransfer(r, usual.id);
+  assert.equal(one.total, usual.amount);
+  assert.deepEqual(one.schemes, []);
+  assert.equal(Trace.refund.forTransfer(r, 'НЕТ'), null);
+  const last = Trace.refund.forTransfer(r, r.transactions.at(-1).id);
+  assert.equal(Trace.refund.moments(r, last).length, 1);
+  for (const c of Trace.refund.all(r))
+    for (const m of Trace.refund.moments(r, c))
+      for (const lang of ['ru', 'kk']) {
+        const text = Trace.refundLetter(c, Trace.refund.at(c, m.time), lang);
+        assert.doesNotMatch(text, /заблокир|мошенник [A-Z]|виновен|бұғатта|undefined|NaN/i);
+        assert.match(text, lang === 'ru' ? /черновик[^]*не доказывает вину/ : /жоба[^]*дәлелдемейді/);
+        // Закон запрещает говорить владельцу счёта, что его проверяют.
+        assert.doesNotMatch(text, /связаться с владельцами|иелерімен хабарлас/);
+      }
+});
+
 test('собранные файлы сайта свежие: иначе выполните npm run build', () => {
   const { build } = require('../scripts/build.js');
   for (const [name, text] of Object.entries(build())) assert.equal(file(name).replace(/\r/g, ''), text, name);
+});
+
+test('эффект: 102 операции в 27 делах, деньги между первым и третьим часом, числа в README те же', () => {
+  const r = demoResult(),
+    e = Trace.effect(r),
+    readme = file('README.md').replace(/\u00a0/g, ' ');
+  assert.deepEqual(e, { rows: 102, cases: 27, lostWhileWaiting: 2328500 });
+  assert.ok(readme.includes('2 328 500 ₸'), 'в README та же сумма');
+  // Файл без подозрительных операций: обещать нечего.
+  const calm = run(row('12:00:00', 'A', 'B', 5000), row('13:00:00', 'B', 'C', 4000));
+  assert.deepEqual(Trace.effect(calm), { rows: 0, cases: 0, lostWhileWaiting: 0 });
 });

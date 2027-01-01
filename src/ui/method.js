@@ -118,6 +118,15 @@
   const fold = (title, html, id) =>
     `<details${id ? ` id="method/${id}"` : ''}><summary>${title}</summary>${html}</details>`;
 
+  // Те же учебные месяцы, разрезанные на короткие файлы.
+  const shortFile = (e) => `<p>Мы разрезали те же ${e.months} учебных месяцев на короткие файлы и проверили каждый отдельно.</p>
+      <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody>
+        <tr><td>Файл за 1 день</td>${cells(e.short[1])}</tr>
+        <tr><td>Файл за 3 дня</td>${cells(e.short[3])}</tr>
+        <tr><td>Файл за неделю</td>${cells(e.short[7])}</tr>
+        <tr><td><b>Файл за месяц</b></td>${cells(e.rules)}</tr></tbody></table></div>
+      <p>Отметкам можно верить почти так же, но пропусков больше: сбор денег или круг тянутся несколько дней, и в коротком файле видна только их часть.</p>`;
+
   // Пороги в тенге подстраиваются под файл с мелкими переводами: см. fit в config.js.
   function scaleNote() {
     const { scale } = state.result,
@@ -231,6 +240,7 @@
     $('method-more').innerHTML = [
       fold('Сколько операций каждой схемы находят правила', schemeBars(e.schemes)),
       fold('Если сдвинуть пороги', SHIFTED),
+      fold('Если файл короткий', shortFile(e), 'short'),
       fold('Если мошенник осторожнее', Trace.carefulView.html() + CAREFUL, 'careful'),
       fold('На чужих данных', FOREIGN, 'foreign')
     ].join('');
@@ -242,6 +252,9 @@
       )
       .join('')}</ul>`;
     const c = Trace.config.crypto;
+    const r = e.refund;
+    $('method-refund').innerHTML =
+      `<p>На ${e.months} учебных месяцах программа нашла ${number.format(r.found)} из ${number.format(r.found + r.missed)} переводов, где люди потеряли деньги. Лишних было ${number.format(r.falseAlarm)}. Два способа назвали один и тот же главный счёт в ${number.format(r.same)} делах из ${number.format(r.cases)}.</p>`;
     $('method-crypto').innerHTML =
       `<p>Номера счёта в крипто-файле нет, поэтому программа ищет совпадение: на счёт пришли деньги, и не позже чем через ${c.window / 3600000} часа на кошельке появилось от ${number.format(c.keep * 100)}% этой суммы. Связь показывается, если случайно она нашлась бы не чаще чем в ${number.format(c.maxChance * 100)}% случаев. На оценку риска она не влияет.</p>
       <div class="table-wrap"><table class="compare"><thead><tr><th></th>${HEAD}</tr></thead><tbody><tr><td><b>Связи с кошельками</b></td>${cells(e.crypto)}</tr></tbody></table></div>

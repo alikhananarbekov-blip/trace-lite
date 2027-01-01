@@ -379,6 +379,13 @@ kbd + kbd { margin-left: 0; }
   body:not([data-view=start]) .side-file .button { padding: 8px 4px; font-size: 12px; line-height: 16px; white-space: normal; }
   .graph-layout { grid-template-columns: 232px minmax(0, 1fr) 304px; }
 }
+/* Невысокий экран ноутбука: меню целиком, с языком и темой */
+@media (min-width: 901px) and (max-height: 760px) { body:not([data-view=start]) .side { overflow-y: auto; scrollbar-width: thin; } body:not([data-view=start]) #tabs { margin-top: 16px; } }
+@media (max-width: 1380px) and (min-width: 901px) and (max-height: 760px) {
+  body:not([data-view=start]) .side { padding-top: 8px; } body:not([data-view=start]) .brand { padding: 4px; }
+  body:not([data-view=start]) #tabs { gap: 0; margin-top: 4px; } body:not([data-view=start]) #tabs a { gap: 2px; min-height: 48px; padding: 4px; }
+  body:not([data-view=start]) .side-file { padding-top: 8px; } .theme span { display: none; } body:not([data-view=start]) .theme { margin-top: 4px; }
+}
 @media (max-width: 1160px) and (min-width: 901px) {
   .graph-layout { grid-template-columns: minmax(0, 1fr) 304px; }
   .cases { position: static; grid-column: 1 / -1; } #case-list { max-height: 208px; }
@@ -516,9 +523,41 @@ kbd + kbd { margin-left: 0; }
 @media (prefers-reduced-motion: reduce) { .route-map .flow { display: none; } .route-map .dir { display: block; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 
+/* Возврат: чёрное это деньги на счетах, серое уже не догнать, пунктир ещё не отправили */
+.refund-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+#refund-list { max-height: calc(100vh - 88px); margin-top: 8px; padding: 8px; overflow-y: auto; border-radius: 24px; background: var(--paper); box-shadow: var(--shadow); scrollbar-width: thin; }
+#refund-note { padding: 0 8px; color: var(--high); } #refund-note:not(:empty) { margin-top: 8px; }
+#refund-main { display: grid; gap: 16px; scroll-margin-top: 12px; } #refund-main > .muted { padding: 0 8px; font-size: 14px; line-height: 20px; }
+#refund-about { margin-top: 4px; color: var(--second); }
+#refund-form label { display: block; margin: 0 8px 8px; font-weight: 600; }
+.refund-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-top: 24px; font-size: 18px; line-height: 24px; } .refund-ask b { white-space: nowrap; }
+.refund-ask label { color: var(--muted); font-size: 14px; line-height: 20px; } #refund-exact { min-height: 44px; margin-left: 8px; padding: 8px 12px; border: 1px solid var(--edge); border-radius: 22px; background: var(--paper); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.time-bars { --gap: 4px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--gap); margin: 16px 0 0; padding: 0; list-style: none; }
+.time-bars li { cursor: pointer; text-align: center; }
+.time-bars div { display: flex; flex-direction: column; height: 148px; gap: 2px; }
+.time-bars i { display: block; flex: none; border-radius: 4px; background: var(--quiet); transition: height .4s var(--ease), background-color .15s var(--ease); } .time-bars i[style="height:0%"] { display: none; }
+.time-bars i { flex: 0 1 auto; } .time-bars i.here { background: var(--low); } .time-bars li:hover i.here { background: var(--second); } .time-bars li.now i.here, .time-bars.small i.here { background: var(--strong); }
+.time-bars i.wait { border: 1px dashed var(--edge); background: none; } .time-bars i.gone { background: var(--quiet); }
+.time-bars span { display: block; margin-top: 6px; overflow: hidden; color: var(--muted); font-size: 13px; line-height: 18px; white-space: nowrap; } .time-bars li.now span { color: var(--ink); font-weight: 600; }
+#refund-time { display: block; width: calc(100% - 100% / var(--n) + 18px); height: 44px; margin: 0 auto; accent-color: var(--ink); cursor: pointer; }
+.legend .bar::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 3px; background: var(--strong); vertical-align: -1px; } .legend .bar.gone::before { background: var(--quiet); } .legend .bar.wait::before { border: 1px dashed var(--muted); background: none; }
+#refund-main .legend { margin-top: 4px; }
+#refund-verdict { min-height: 88px; margin-top: 20px; } .refund-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-bottom: 4px; } .refund-sum b { font-size: 32px; line-height: 40px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.refund-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } .refund-pair h3, #refund-letter summary { font-size: 18px; line-height: 24px; }
+.money-rows { margin: 8px 0 16px; padding: 0; list-style: none; } .money-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--hair); }
+.money-rows b { font-variant-numeric: tabular-nums; } .money-rows i { grid-column: 1 / -1; height: 6px; min-width: 2px; border-radius: 3px; background: var(--strong); transition: width .4s var(--ease); } .money-rows .lost i { background: var(--quiet); } .money-rows .lost { color: var(--muted); } .money-rows small { grid-column: 1 / -1; color: var(--muted); font-size: 14px; line-height: 20px; }
+#refund-people table { margin: 8px 0 12px; } #refund-people :is(th, td) { padding-inline: 0 12px; } #refund-people :is(th, td):last-child { padding-right: 0; }
+#refund-letter summary { font-weight: 600; cursor: pointer; } #refund-letter pre { margin: 12px 0; padding: 16px; overflow-x: auto; border-radius: 16px; background: var(--raised); font: inherit; white-space: pre-wrap; }
+html[lang=ru] #letter-kk, html[lang=kk] #letter-ru { display: none; }
+.board .refund-card { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 40px; align-items: center; } .refund-card p { margin-top: 8px; color: var(--second); } .refund-card .button { margin-top: 16px; }
+.time-bars.small { margin: 0; } .time-bars.small li { cursor: default; } .time-bars.small div { height: 96px; } .time-bars.small b { display: block; margin-top: 6px; font-variant-numeric: tabular-nums; } .time-bars.small span { margin: 0; }
+@media (max-width: 1160px) and (min-width: 901px) { .refund-pair { grid-template-columns: minmax(0, 1fr); } .refund-layout { grid-template-columns: 232px minmax(0, 1fr); } .refund-layout .cases { position: sticky; grid-column: auto; } }
+@media (max-width: 900px) { .refund-layout, .refund-pair { grid-template-columns: minmax(0, 1fr); gap: 12px; } #refund-main { gap: 12px; } #refund-list { max-height: 168px; } .refund-layout .cases { min-width: 0; } .refund-pair .button { width: 100%; } .refund-pair .button, #refund-letter .button { white-space: normal; } }
+@media (max-width: 600px) { .board .refund-card { grid-template-columns: minmax(0, 1fr); } .refund-card .button { width: 100%; } .time-bars { --gap: 2px; } .time-bars div { height: 120px; } .time-bars:not(.small) li:not(.now, :first-child, :last-child) span { visibility: hidden; } .time-bars:not(.small) span { overflow: visible; display: flex; justify-content: center; } .time-bars:not(.small) li:first-child span { justify-content: flex-start; } .time-bars:not(.small) li:last-child span { justify-content: flex-end; } }
+
 /* Что придумали мы: на первом экране и в обзоре */
 .own { grid-column: 1 / -1; padding: 24px; } #panel-overview .own { margin-top: 16px; }
-.own ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px 24px; margin: 16px 0 0; padding: 0; list-style: none; }
+.own ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 20px 24px; margin: 16px 0 0; padding: 0; list-style: none; }
 .own h3 { margin: 0 0 4px; font-size: 16px; } .own p { margin: 0; color: var(--second); } .own a { display: inline-block; margin-top: 8px; }
 .folds { margin-top: 16px; border-bottom: 1px solid var(--hair); } .folds details { border-top: 1px solid var(--hair); } .folds summary { padding: 14px 0; font-weight: 600; }
 .folds details[open] { padding-bottom: 20px; } .folds details[id] { scroll-margin-top: 40px; } .folds ul.case-check { margin-top: 12px; }
@@ -526,3 +565,7 @@ kbd + kbd { margin-left: 0; }
 #try-result { margin-top: 12px; } .method .try-chains { margin: 16px 0; padding: 0; list-style: none; } .method .try-chains li { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 8px 0; border-top: 1px solid var(--hair); } .try-chains span { display: flex; flex-wrap: wrap; gap: 8px; } .try-chains small { color: var(--second); font-size: 14px; }
 @media (max-width: 600px) { .try { grid-template-columns: minmax(0, 1fr) 108px; padding: 8px 0; } .try span { grid-column: 1 / -1; } }
 .method p + p, #method-net { margin-top: 12px; } #method-answers .row { margin-top: 24px; }
+#short-file:not(:empty) { margin: 0 0 16px; }
+.board .effect-card { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 40px; align-items: center; } .effect-card p { margin-top: 8px; color: var(--second); } .effect-card .money-rows { margin: 0 0 8px; }
+.effect-minutes { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 16px 0; } .effect-minutes label { display: flex; align-items: center; gap: 8px; } .effect-minutes input { width: 80px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--edge); border-radius: 22px; background: var(--paper); text-align: center; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .board .effect-card { grid-template-columns: minmax(0, 1fr); } .effect-minutes label { width: 100%; justify-content: space-between; } }
